@@ -29,6 +29,8 @@ docker compose ps                                      # every container must be
 docker compose --profile identity down -v              # stop and drop the data volumes
 ```
 
+> **Important**: If you change any password in `.env` (e.g., `POSTGRES_ADMIN_PASSWORD`, `SERVICE_DB_PASSWORD`, `KAFKA_ADMIN_PASSWORD`, etc.), you **must** run `docker compose --profile identity down -v` before the next `up`. The PostgreSQL data volume persists the initial database cluster with the old credentials, and PostgreSQL will skip re-initialization on subsequent starts, causing authentication failures in the provisioner.
+
 | Endpoint on localhost | Use                                                                    |
 | --------------------- | ---------------------------------------------------------------------- |
 | `localhost:5432`      | PostgreSQL. Admin `postgres`; one database and one role per service    |

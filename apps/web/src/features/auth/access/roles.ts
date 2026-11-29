@@ -8,6 +8,18 @@ export const ROLES = {
   externalConsultant: "EXTERNAL_CONSULTANT",
 } as const;
 
+export const ROLE_DASHBOARDS = [
+  { role: ROLES.member, path: "/member", title: "Inicio del socio" },
+  { role: ROLES.teller, path: "/teller", title: "Panel de ventanilla" },
+  { role: ROLES.board, path: "/board", title: "Panel de junta directiva" },
+  { role: ROLES.accountant, path: "/accounting", title: "Panel de contabilidad" },
+  {
+    role: ROLES.externalConsultant,
+    path: "/consulting",
+    title: "Panel de consultoría externa",
+  },
+] as const;
+
 export const FUNCTIONS = {
   president: "PRESIDENT",
   compliance: "COMPLIANCE",
@@ -37,6 +49,12 @@ export const CAN_RESET_STAFF_AUTHENTICATOR: AccessRequirement = {
   roles: [ROLES.board],
   functions: [FUNCTIONS.president, FUNCTIONS.compliance],
 };
+
+export function dashboardPathForRoles(roles: readonly string[]): string | undefined {
+  const distinctRoles = [...new Set(roles)];
+  if (distinctRoles.length !== 1) return undefined;
+  return ROLE_DASHBOARDS.find(({ role }) => role === distinctRoles[0])?.path;
+}
 
 export function satisfies(claims: AuthClaims | undefined, requirement: AccessRequirement): boolean {
   if (!claims) return false;

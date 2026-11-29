@@ -1,16 +1,17 @@
 import { isAuthError } from "@solidariaplus/auth";
 import { useEffect, useRef } from "react";
-import { useNavigate } from "react-router";
+import { Navigate, useNavigate } from "react-router";
 import { FullPageProgress } from "../components/FullPageProgress";
 import { useAuth } from "../hooks/useAuth";
 import type { SignInErrorState } from "./SignInErrorPage";
 
 export function SignInRedirectPage() {
-  const { signIn } = useAuth();
+  const { status, signIn } = useAuth();
   const navigate = useNavigate();
   const started = useRef(false);
 
   useEffect(() => {
+    if (status === "authenticated") return;
     if (started.current) return;
     started.current = true;
     signIn().catch((error: unknown) => {
@@ -19,7 +20,8 @@ export function SignInRedirectPage() {
       };
       navigate("/signin-error", { replace: true, state });
     });
-  }, [signIn, navigate]);
+  }, [status, signIn, navigate]);
 
+  if (status === "authenticated") return <Navigate to="/" replace />;
   return <FullPageProgress message="Te llevamos al inicio de sesión seguro de Solidaria+…" />;
 }

@@ -3,7 +3,12 @@ import { createAuthClient } from "./auth-client.js";
 import { parseRuntimeConfig } from "./config/runtime-config.js";
 import { base64UrlEncode } from "./crypto/base64url.js";
 import type { AuthorizationTransaction } from "./oauth/authorization-request.js";
-import { MemoryRefreshTokenVault, type PlatformAdapter } from "./platform/platform-adapter.js";
+import {
+  HttpOnlyCookieRefreshVault,
+  MemoryRefreshTokenVault,
+  type PlatformAdapter,
+  type RefreshTokenVault,
+} from "./platform/platform-adapter.js";
 
 const config = parseRuntimeConfig({
   issuer: "https://id.test",
@@ -25,11 +30,11 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function fakePlatform() {
+function fakePlatform(refreshTokenVault: RefreshTokenVault = new MemoryRefreshTokenVault()) {
   let pending: AuthorizationTransaction | undefined;
   let opened: URL | undefined;
   const platform: PlatformAdapter = {
-    refreshTokenVault: new MemoryRefreshTokenVault(),
+    refreshTokenVault,
     transactionStore: {
       save: async (transaction) => {
         pending = transaction;
@@ -128,7 +133,47 @@ describe("AuthClient", () => {
     const deleteCall = send.mock.calls.find(([, init]) => init?.method === "DELETE");
     expect(deleteCall?.[0]).toBe(expectedUrl);
     expect(new Headers(deleteCall?.[1]?.headers).get("Authorization")).toMatch(/^Bearer /);
+    expect(deleteCall?.[1]?.credentials).toBe("same-origin");
     expect(await platform.refreshTokenVault.read()).toBeUndefined();
     expect(client.isAuthenticated()).toBe(false);
+  });
+
+  it("includes the web cookie when revoking its session", async () => {
+    const { platform } = fakePlatform(new HttpOnlyCookieRefreshVault());
+    const send = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === "DELETE") return new Response(null, { status: 204 });
+      return json({
+        access_token: jwt({ sub: "u-1" }),
+        token_type: "Bearer",
+        expires_in: 600,
+      });
+    });
+    const client = createAuthClient(config, platform, { fetch: send });
+    await client.restoreSession();
+
+    await client.signOut("current");
+
+    const deleteCall = send.mock.calls.find(([, init]) => init?.method === "DELETE");
+    expect(deleteCall?.[1]?.credentials).toBe("include");
+  });
+
+  it("does not report sign-out success when the server fails to revoke the session", async () => {
+    const { platform } = fakePlatform();
+    await platform.refreshTokenVault.write("rt-1");
+    const send = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === "DELETE") return new Response(null, { status: 503 });
+      return json({
+        access_token: jwt({ sub: "u-1" }),
+        token_type: "Bearer",
+        expires_in: 600,
+        refresh_token: "rt-2",
+      });
+    });
+    const client = createAuthClient(config, platform, { fetch: send });
+    await client.restoreSession();
+
+    await expect(client.signOut()).rejects.toMatchObject({ code: "temporarily_unavailable" });
+    expect(client.isAuthenticated()).toBe(true);
+    expect(await platform.refreshTokenVault.read()).toBe("rt-2");
   });
 });

@@ -108,9 +108,12 @@ class OAuthClient implements AuthClient {
 
   async signOut(scope: SignOutScope = "current"): Promise<void> {
     const { session, revoker, platform } = this.deps;
-    const accessToken =
-      session.currentAccessToken() ?? (await session.getValidAccessToken().catch(() => undefined));
-    if (accessToken) await revoker.revoke(scope, accessToken);
+    const accessToken = await session.getValidAccessToken();
+    if (!(await revoker.revoke(scope, accessToken)))
+      throw new AuthError(
+        "temporarily_unavailable",
+        "The server did not confirm session revocation",
+      );
     await platform.refreshTokenVault.clear();
     session.clear();
   }
@@ -179,7 +182,11 @@ export function createAuthClient(
     crypto: dependencies.crypto ?? webCryptoProvider,
     codeExchanger: tokenEndpoint,
     session,
-    revoker: new SessionRevoker({ sessionsUrl: config.endpoints.sessions, fetch: fetchFn }),
+    revoker: new SessionRevoker({
+      sessionsUrl: config.endpoints.sessions,
+      fetch: fetchFn,
+      sendCredentials: platform.refreshTokenVault.managedByCookie === true,
+    }),
     authorizedFetch,
   });
 }

@@ -53,7 +53,7 @@ done
 echo "Private address ${PRIVATE_IP}, public address ${PUBLIC_IP}"
 
 install -d -m 0755 "$RUNTIME" "$TLS"
-install -d -m 0700 "$USERS"
+install -d -m 0700 -o 1000 -g 1000 "$USERS"
 printf '%s\n' "$CERTIFICATE" > "$TLS/server.pem"
 secret "$PREFIX/private-key" > "$TLS/server.key"
 parameter "/solidaria/${ENVIRONMENT}/pki/ca-certificate" > "$TLS/ca.pem"
@@ -68,7 +68,9 @@ RABBITMQ_ADMIN_PASSWORD="$(secret "$PREFIX/rabbitmq-admin-password")"
 grep -Ev '^[[:space:]]*(#|$)' "$MESSAGING/kafka/users.conf" | while read -r user; do
   secret "/solidaria/${ENVIRONMENT}/kafka/users/${user}" > "$USERS/$user"
 done
-chmod 0644 "$USERS"/*
+# Only the kafka container user (uid 1000) of the provisioning step reads the SCRAM passwords.
+chown 1000:1000 "$USERS"/*
+chmod 0600 "$USERS"/*
 
 cat > "$RUNTIME/30-tls.conf" <<EOF
 listeners.tcp = none

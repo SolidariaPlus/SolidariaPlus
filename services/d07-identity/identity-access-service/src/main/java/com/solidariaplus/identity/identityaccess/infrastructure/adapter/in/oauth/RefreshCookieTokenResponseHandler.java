@@ -25,7 +25,7 @@ import org.springframework.web.util.WebUtils;
  *
  * <p>All other clients receive the standard JSON response unchanged.
  */
-final class RefreshCookieTokenResponseHandler implements AuthenticationSuccessHandler {
+public final class RefreshCookieTokenResponseHandler implements AuthenticationSuccessHandler {
 
     static final String COOKIE_NAME = "__Host-refresh";
     private static final String WEB_CLIENT_ID = "solidaria-web";
@@ -80,5 +80,10 @@ final class RefreshCookieTokenResponseHandler implements AuthenticationSuccessHa
     static String extractRefreshCookie(HttpServletRequest request) {
         Cookie raw = WebUtils.getCookie(request, COOKIE_NAME);
         return raw != null ? raw.getValue() : null;
+    }
+
+    public static void clearRefreshCookie(HttpServletResponse response) {
+        String cookie = COOKIE_NAME + "=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0";
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie);
     }
 }

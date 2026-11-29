@@ -10,20 +10,31 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.ExceptionMappingAuthenticationFailureHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
+import org.springframework.security.web.savedrequest.RequestCache;
 
 @Configuration(proxyBeanMethods = false)
 class PagesSecurityConfig {
 
     @Bean
+    RequestCache authorizationRequestCache() {
+        return new HttpSessionRequestCache();
+    }
+
+    @Bean
     @Order(3)
     SecurityFilterChain pagesFilterChain(
-            HttpSecurity http, SecondFactorSuccessHandler successHandler, SignInRateLimitUseCase rateLimit)
+            HttpSecurity http,
+            SecondFactorSuccessHandler successHandler,
+            SignInRateLimitUseCase rateLimit,
+            RequestCache authorizationRequestCache)
             throws Exception {
         ExceptionMappingAuthenticationFailureHandler failureHandler =
                 new ExceptionMappingAuthenticationFailureHandler();
         failureHandler.setDefaultFailureUrl("/login?error=credentials");
         failureHandler.setExceptionMappings(Map.of(LockedException.class.getName(), "/login?error=locked"));
-        http.addFilterBefore(new SignInRateLimitFilter(rateLimit), UsernamePasswordAuthenticationFilter.class)
+        http.requestCache(cache -> cache.requestCache(authorizationRequestCache))
+                .addFilterBefore(new SignInRateLimitFilter(rateLimit), UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(requests -> requests.requestMatchers(
                                 "/login",
                                 "/activate",
