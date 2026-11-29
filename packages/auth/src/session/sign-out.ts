@@ -5,6 +5,7 @@ export type SignOutScope = "current" | "all";
 export interface SessionRevokerOptions {
   readonly sessionsUrl: string;
   readonly fetch: FetchLike;
+  readonly sendCredentials?: boolean;
 }
 
 export class SessionRevoker {
@@ -20,6 +21,7 @@ export class SessionRevoker {
       const response = await this.options.fetch(url, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${accessToken}` },
+        credentials: this.options.sendCredentials ? "include" : "same-origin",
       });
       return response.ok;
     } catch {

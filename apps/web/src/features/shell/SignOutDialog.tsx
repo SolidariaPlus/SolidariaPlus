@@ -1,5 +1,5 @@
 import { Checkbox, FormControlLabel, Typography } from "@mui/material";
-import { ConfirmDialog } from "@solidariaplus/ui";
+import { ConfirmDialog, NoticeBanner } from "@solidariaplus/ui";
 import { useState } from "react";
 import { useAuth } from "../auth/hooks/useAuth";
 
@@ -12,10 +12,19 @@ export function SignOutDialog({ open, onClose }: SignOutDialogProps) {
   const { signOut } = useAuth();
   const [everywhere, setEverywhere] = useState(false);
   const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const confirm = () => {
     setPending(true);
-    signOut(everywhere ? "all" : "current").finally(() => setPending(false));
+    setFailed(false);
+    signOut(everywhere ? "all" : "current")
+      .catch(() => setFailed(true))
+      .finally(() => setPending(false));
+  };
+
+  const cancel = () => {
+    setFailed(false);
+    onClose();
   };
 
   return (
@@ -25,11 +34,16 @@ export function SignOutDialog({ open, onClose }: SignOutDialogProps) {
       confirmLabel="Cerrar sesión"
       pending={pending}
       onConfirm={confirm}
-      onCancel={onClose}
+      onCancel={cancel}
     >
       <Typography variant="body2" color="text.secondary">
         Cerraremos tu sesión en este navegador. Tus datos quedan guardados.
       </Typography>
+      {failed && (
+        <NoticeBanner tone="error">
+          No se pudo invalidar la sesión en el servidor. Sigues conectado; inténtalo de nuevo.
+        </NoticeBanner>
+      )}
       <FormControlLabel
         control={
           <Checkbox

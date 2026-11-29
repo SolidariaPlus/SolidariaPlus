@@ -16,14 +16,18 @@ public final class SignInSession {
 
     private SignInSession() {}
 
-    record Pending(Authentication authentication, SecondFactor secondFactor) {
+    record Pending(Authentication authentication, SecondFactor secondFactor, String redirectUrl, String flowId) {
         SubjectId sub() {
             return new SubjectId(UUID.fromString(authentication.getName()));
         }
     }
 
-    static void begin(HttpSession session, Authentication authentication, SecondFactor secondFactor) {
-        session.setAttribute(PENDING, new Pending(authentication, secondFactor));
+    static Pending begin(
+            HttpSession session, Authentication authentication, SecondFactor secondFactor, String redirectUrl) {
+        Pending pending = new Pending(
+                authentication, secondFactor, redirectUrl, UUID.randomUUID().toString());
+        session.setAttribute(PENDING, pending);
+        return pending;
     }
 
     static Optional<Pending> pending(HttpServletRequest request) {

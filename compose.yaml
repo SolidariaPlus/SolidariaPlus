@@ -30,6 +30,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 30s
 
   postgres-provisioner:
     <<: *provisioner
@@ -167,7 +168,7 @@ services:
         condition: service_healthy
 
   localstack:
-    image: localstack/localstack:4.9
+    image: localstack/localstack:3.8
     profiles: [identity]
     environment:
       SERVICES: s3,dynamodb,lambda,secretsmanager,ssm

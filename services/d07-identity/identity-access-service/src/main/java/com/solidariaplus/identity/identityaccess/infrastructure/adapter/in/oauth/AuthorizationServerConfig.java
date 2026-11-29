@@ -6,6 +6,8 @@ import com.nimbusds.jose.proc.SecurityContext;
 import com.solidariaplus.identity.identityaccess.application.port.in.RevokeSessionsUseCase;
 import com.solidariaplus.identity.identityaccess.application.port.in.SessionStatusUseCase;
 import com.solidariaplus.identity.identityaccess.application.port.in.SessionTokenUseCase;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,20 +36,27 @@ import org.springframework.security.web.authentication.LoginUrlAuthenticationEnt
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.header.writers.CacheControlHeadersWriter;
 import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.savedrequest.RequestCache;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration(proxyBeanMethods = false)
 class AuthorizationServerConfig {
 
     @Bean
     @Order(1)
-    SecurityFilterChain authorizationServerFilterChain(HttpSecurity http, RegisteredClientRepository clients)
+    SecurityFilterChain authorizationServerFilterChain(
+            HttpSecurity http, RegisteredClientRepository clients, RequestCache authorizationRequestCache)
             throws Exception {
         PublicClientRefreshAuthentication publicRefresh = new PublicClientRefreshAuthentication(clients);
         LoopbackAwareRequestValidator loopbackValidator = new LoopbackAwareRequestValidator();
         RefreshCookieRequestFilter cookieFilter = new RefreshCookieRequestFilter();
-        http.oauth2AuthorizationServer(server -> {
+        http.requestCache(cache -> cache.requestCache(authorizationRequestCache))
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .oauth2AuthorizationServer(server -> {
                     http.securityMatcher(server.getEndpointsMatcher());
                     server.oidc(Customizer.withDefaults())
                             .clientAuthentication(client -> client.authenticationConverters(
@@ -112,5 +121,17 @@ class AuthorizationServerConfig {
             RevokeSessionsUseCase revocations) {
         return new SessionTrackingAuthorizationService(
                 new JdbcOAuth2AuthorizationService(jdbc, clients), sessionTokens, revocations);
+    }
+
+    @Bean
+    CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOrigins(List.of("http://localhost:5173"));
+        config.setAllowedMethods(Arrays.asList("GET", "POST", "OPTIONS"));
+        config.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "X-Requested-With"));
+        config.setAllowCredentials(true);
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", config);
+        return source;
     }
 }
