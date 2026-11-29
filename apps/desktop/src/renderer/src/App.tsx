@@ -1,10 +1,13 @@
-import { Button } from "@solidariaplus/ui";
+import { createBrowserRouter, RouterProvider } from "react-router";
+import { AppProviders } from "./app/AppProviders";
+import { routes } from "./app/AppRoutes";
+
+const router = createBrowserRouter(routes);
 
 export function App() {
   return (
-    <main>
-      <h1>SolidariaPlus · Desktop</h1>
-      <Button>Comenzar</Button>
-    </main>
+    <AppProviders>
+      <RouterProvider router={router} />
+    </AppProviders>
   );
 }
