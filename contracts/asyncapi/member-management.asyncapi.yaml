@@ -1,0 +1,1543 @@
+# MS-01 member-management-service: event contract (KAN-15 D-01).
+# Source: KAN-15 D-01 §1.1–§1.3; KAN-15 §3.3 (CloudEvents envelope), §3.4 (channels), §5.1 (AuditRecord).
+# Events never carry personal data (KAN-2 P-05): people are opaque subjects, members are memberId.
+asyncapi: 3.0.0
+
+info:
+  title: Solidaria+ member-management-service (MS-01) events
+  version: 1.0.0
+  description: |
+    Events published and consumed by MS-01 member-management-service (bounded context D-01).
+
+    - Publishes seven domain events on `member-management.events` and one restricted event on
+      `member-management.screening` (KAN-15 D-01 §1.1).
+    - Consumes six events from MS-02, MS-04, MS-07 (KAN-15 D-01 §1.2).
+    - Publishes AuditRecord on the restricted topic `audit.records`, read by MS-15 (KAN-15 §5.1).
+
+    Every message is a CloudEvent 1.0 in structured mode (`application/cloudevents+json`);
+    the Kafka key equals the CloudEvents `subject`. Within a version only additive changes are
+    allowed and consumers ignore unknown fields; an incompatible change is a new type `…v2`.
+
+    Failed consumption is retried on `<consumer>.<topic>.retry` and parked on `<consumer>.<topic>.dlt`
+    (KAN-2 ADR-049, `infra/messaging/kafka`).
+  contact:
+    name: Solidaria+ team
+    url: https://solidariaplus.atlassian.net/wiki/spaces/SO/pages/21430274
+  license:
+    name: Proprietary
+  tags:
+    - name: membership
+    - name: eligibility
+    - name: screening
+    - name: audit
+
+defaultContentType: application/cloudevents+json
+
+servers:
+  local:
+    host: localhost:9094
+    protocol: kafka
+    description: Kafka of compose.yaml (EXTERNAL listener, SASL_PLAINTEXT with SCRAM-SHA-512).
+    security:
+      - $ref: "#/components/securitySchemes/scram"
+  a1:
+    host: "{brokerHost}:9092"
+    protocol: kafka-secure
+    description: Self-hosted Kafka of account A1 (KAN-2 ADR-122), SASL_SSL with SCRAM-SHA-512.
+    variables:
+      brokerHost:
+        description: Private address of the broker instance of the environment (QA or PROD).
+        default: broker.a1.solidaria.internal
+    security:
+      - $ref: "#/components/securitySchemes/scram"
+
+channels:
+  memberManagementEvents:
+    address: member-management.events
+    title: member-management.events
+    description: Domain events of MS-01; key = memberId (or heartbeat for EligibilityHeartbeat).
+    messages:
+      MemberRegistered:
+        $ref: "#/components/messages/MemberRegistered"
+      MemberAdmitted:
+        $ref: "#/components/messages/MemberAdmitted"
+      MemberSuspended:
+        $ref: "#/components/messages/MemberSuspended"
+      MembershipEnded:
+        $ref: "#/components/messages/MembershipEnded"
+      EligibilityChanged:
+        $ref: "#/components/messages/EligibilityChanged"
+      EligibilityHeartbeat:
+        $ref: "#/components/messages/EligibilityHeartbeat"
+    bindings:
+      $ref: "#/components/channelBindings/sevenDayTopic"
+
+  memberManagementScreening:
+    address: member-management.screening
+    title: member-management.screening (restricted)
+    description: Restricted-list screening matches reported to MS-14; no personal data (ADR-081).
+    messages:
+      ScreeningMatchFound:
+        $ref: "#/components/messages/ScreeningMatchFound"
+    bindings:
+      $ref: "#/components/channelBindings/sevenDayTopic"
+
+  smartKycOnboardingEvents:
+    address: smart-kyc-onboarding.events
+    title: smart-kyc-onboarding.events
+    description: Events from MS-02; MS-01 consumes BondCertified and BondRejected.
+    messages:
+      BondCertified:
+        $ref: "#/components/messages/BondCertified"
+      BondRejected:
+        $ref: "#/components/messages/BondRejected"
+    bindings:
+      $ref: "#/components/channelBindings/sevenDayTopic"
+
+  interestAndContributionsEvents:
+    address: interest-and-contributions.events
+    title: interest-and-contributions.events
+    description: Events from MS-04; MS-01 consumes MemberInArrears and ArrearsCleared.
+    messages:
+      MemberInArrears:
+        $ref: "#/components/messages/MemberInArrears"
+      ArrearsCleared:
+        $ref: "#/components/messages/ArrearsCleared"
+    bindings:
+      $ref: "#/components/channelBindings/sevenDayTopic"
+
+  portfolioRecoveryEvents:
+    address: portfolio-recovery.events
+    title: portfolio-recovery.events
+    description: Events from MS-07; MS-01 consumes MemberDelinquent and DelinquencyCleared.
+    messages:
+      MemberDelinquent:
+        $ref: "#/components/messages/MemberDelinquent"
+      DelinquencyCleared:
+        $ref: "#/components/messages/DelinquencyCleared"
+    bindings:
+      $ref: "#/components/channelBindings/sevenDayTopic"
+
+  auditRecords:
+    address: audit.records
+    title: audit.records (restricted)
+    description: Cross-cutting audit trail written by every service and read only by MS-15 (KAN-15 §5.1).
+    messages:
+      AuditRecord:
+        $ref: "#/components/messages/AuditRecord"
+    bindings:
+      $ref: "#/components/channelBindings/sevenDayTopic"
+
+operations:
+  publishMemberRegistered:
+    action: send
+    channel:
+      $ref: "#/channels/memberManagementEvents"
+    title: Publish MemberRegistered
+    summary: A candidate was registered and is Pending.
+    description: Published through the outbox when a teller registers a candidate (RF-01-01).
+    messages:
+      - $ref: "#/channels/memberManagementEvents/messages/MemberRegistered"
+    bindings:
+      $ref: "#/components/operationBindings/producer"
+
+  publishMemberAdmitted:
+    action: send
+    channel:
+      $ref: "#/channels/memberManagementEvents"
+    title: Publish MemberAdmitted
+    summary: The Board admitted the candidate; the member is Active.
+    description: Published through the outbox when the Board admits a candidate (RF-01-03).
+    messages:
+      - $ref: "#/channels/memberManagementEvents/messages/MemberAdmitted"
+    bindings:
+      $ref: "#/components/operationBindings/producer"
+
+  publishMemberSuspended:
+    action: send
+    channel:
+      $ref: "#/channels/memberManagementEvents"
+    title: Publish MemberSuspended
+    summary: The member was suspended; eligibility changes in the same transaction.
+    description: Published through the outbox when the Board suspends a member (RF-01-05).
+    messages:
+      - $ref: "#/channels/memberManagementEvents/messages/MemberSuspended"
+    bindings:
+      $ref: "#/components/operationBindings/producer"
+
+  publishMembershipEnded:
+    action: send
+    channel:
+      $ref: "#/channels/memberManagementEvents"
+    title: Publish MembershipEnded
+    summary: The member was excluded or withdrew.
+    description: Published through the outbox when a member is excluded by the assembly or withdraws (RF-01-06, RF-01-07).
+    messages:
+      - $ref: "#/channels/memberManagementEvents/messages/MembershipEnded"
+    bindings:
+      $ref: "#/components/operationBindings/producer"
+
+  publishEligibilityChanged:
+    action: send
+    channel:
+      $ref: "#/channels/memberManagementEvents"
+    title: Publish EligibilityChanged
+    summary: The member's rights to transact, apply for credit or vote changed.
+    description: Published through the outbox in the same transaction that updates the eligibility row; version increments by one (RF-01-08, ADR-001).
+    messages:
+      - $ref: "#/channels/memberManagementEvents/messages/EligibilityChanged"
+    bindings:
+      $ref: "#/components/operationBindings/producer"
+
+  publishEligibilityHeartbeat:
+    action: send
+    channel:
+      $ref: "#/channels/memberManagementEvents"
+    title: Publish EligibilityHeartbeat
+    summary: Emitted every minute so replicas can measure their freshness (ADR-002).
+    description: Scheduled emission; key is the literal string "heartbeat".
+    messages:
+      - $ref: "#/channels/memberManagementEvents/messages/EligibilityHeartbeat"
+    bindings:
+      $ref: "#/components/operationBindings/producer"
+
+  publishScreeningMatchFound:
+    action: send
+    channel:
+      $ref: "#/channels/memberManagementScreening"
+    title: Publish ScreeningMatchFound
+    summary: A member matched an entry of a restricted list (ADR-081).
+    description: Published through the outbox when a screening run finds a match; restricted topic, no personal data.
+    messages:
+      - $ref: "#/channels/memberManagementScreening/messages/ScreeningMatchFound"
+    bindings:
+      $ref: "#/components/operationBindings/producer"
+
+  publishAuditRecord:
+    action: send
+    channel:
+      $ref: "#/channels/auditRecords"
+    title: Publish AuditRecord
+    summary: Records an action or an access of MS-01 in the immutable audit ledger.
+    description: Published through the outbox for every auditable action (KAN-15 §5.1).
+    messages:
+      - $ref: "#/channels/auditRecords/messages/AuditRecord"
+    bindings:
+      $ref: "#/components/operationBindings/producer"
+
+  receiveBondCertified:
+    action: receive
+    channel:
+      $ref: "#/channels/smartKycOnboardingEvents"
+    title: Consume BondCertified
+    summary: The Board certified the common bond; admit the member.
+    description: Idempotent by CloudEvents `id` (table processed_events). Triggers member admission.
+    messages:
+      - $ref: "#/channels/smartKycOnboardingEvents/messages/BondCertified"
+    bindings:
+      $ref: "#/components/operationBindings/consumer"
+
+  receiveBondRejected:
+    action: receive
+    channel:
+      $ref: "#/channels/smartKycOnboardingEvents"
+    title: Consume BondRejected
+    summary: The Board rejected the common bond; reject the candidate.
+    description: Idempotent by CloudEvents `id` (table processed_events). Triggers candidate rejection.
+    messages:
+      - $ref: "#/channels/smartKycOnboardingEvents/messages/BondRejected"
+    bindings:
+      $ref: "#/components/operationBindings/consumer"
+
+  receiveMemberInArrears:
+    action: receive
+    channel:
+      $ref: "#/channels/interestAndContributionsEvents"
+    title: Consume MemberInArrears
+    summary: A member fell into contribution arrears; eligibility restricted.
+    description: Idempotent by CloudEvents `id` (table processed_events). Adds CONTRIBUTION_ARREARS restriction.
+    messages:
+      - $ref: "#/channels/interestAndContributionsEvents/messages/MemberInArrears"
+    bindings:
+      $ref: "#/components/operationBindings/consumer"
+
+  receiveArrearsCleared:
+    action: receive
+    channel:
+      $ref: "#/channels/interestAndContributionsEvents"
+    title: Consume ArrearsCleared
+    summary: A member cleared contribution arrears; restriction lifted.
+    description: Idempotent by CloudEvents `id` (table processed_events). Removes CONTRIBUTION_ARREARS restriction.
+    messages:
+      - $ref: "#/channels/interestAndContributionsEvents/messages/ArrearsCleared"
+    bindings:
+      $ref: "#/components/operationBindings/consumer"
+
+  receiveMemberDelinquent:
+    action: receive
+    channel:
+      $ref: "#/channels/portfolioRecoveryEvents"
+    title: Consume MemberDelinquent
+    summary: A member became delinquent on a loan; eligibility restricted.
+    description: Idempotent by CloudEvents `id` (table processed_events). Adds CREDIT_DELINQUENCY restriction.
+    messages:
+      - $ref: "#/channels/portfolioRecoveryEvents/messages/MemberDelinquent"
+    bindings:
+      $ref: "#/components/operationBindings/consumer"
+
+  receiveDelinquencyCleared:
+    action: receive
+    channel:
+      $ref: "#/channels/portfolioRecoveryEvents"
+    title: Consume DelinquencyCleared
+    summary: A member cleared loan delinquency; restriction lifted.
+    description: Idempotent by CloudEvents `id` (table processed_events). Removes CREDIT_DELINQUENCY restriction.
+    messages:
+      - $ref: "#/channels/portfolioRecoveryEvents/messages/DelinquencyCleared"
+    bindings:
+      $ref: "#/components/operationBindings/consumer"
+
+components:
+  securitySchemes:
+    scram:
+      type: scramSha512
+      description: One SCRAM-SHA-512 user per service (infra/messaging/kafka/users.conf); ACLs in acls.conf.
+
+  channelBindings:
+    sevenDayTopic:
+      kafka:
+        partitions: 3
+        topicConfiguration:
+          retention.ms: 604800000
+          cleanup.policy: [delete]
+        bindingVersion: 0.5.0
+
+  operationBindings:
+    producer:
+      kafka:
+        clientId:
+          type: string
+          const: member-management-service
+        bindingVersion: 0.5.0
+    consumer:
+      kafka:
+        groupId:
+          type: string
+          const: member-management-service
+        clientId:
+          type: string
+          const: member-management-service
+        bindingVersion: 0.5.0
+
+  messages:
+    MemberRegistered:
+      name: MemberRegistered
+      title: MemberRegistered v1
+      summary: A candidate was registered and is Pending (KAN-15 D-01 §1.1).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/MemberRegisteredEvent"
+      bindings:
+        kafka:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.5.0
+      examples:
+        - name: candidateRegistered
+          summary: Candidate registered with bond type SAME_GUILD_OR_INSTITUTION
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f10
+            source: /services/member-management-service
+            type: ec.solidariaplus.membership.MemberRegistered.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            time: "2026-11-24T10:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:MemberRegistered:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a80
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              memberNumber: "000124"
+              bondType: SAME_GUILD_OR_INSTITUTION
+              registeredAt: "2026-11-24T10:00:00Z"
+
+    MemberAdmitted:
+      name: MemberAdmitted
+      title: MemberAdmitted v1
+      summary: The Board admitted the candidate; the member is Active (KAN-15 D-01 §1.1).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/MemberAdmittedEvent"
+      bindings:
+        kafka:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.5.0
+      examples:
+        - name: memberAdmitted
+          summary: Member 000123 is admitted
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f01
+            source: /services/member-management-service
+            type: ec.solidariaplus.membership.MemberAdmitted.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            time: "2026-11-24T21:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:MemberAdmitted:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a76
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              memberNumber: "000123"
+              certificateNumber: 123
+              admissionDate: "2026-11-24"
+              admittedAt: "2026-11-24T21:00:00Z"
+
+    MemberSuspended:
+      name: MemberSuspended
+      title: MemberSuspended v1
+      summary: The member was suspended; eligibility changes in the same transaction (KAN-15 D-01 §1.1).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/MemberSuspendedEvent"
+      bindings:
+        kafka:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.5.0
+      examples:
+        - name: memberSuspended
+          summary: Member suspended by Board
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f04
+            source: /services/member-management-service
+            type: ec.solidariaplus.membership.MemberSuspended.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a91
+            time: "2026-11-25T14:30:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:MemberSuspended:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a81
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a91
+              suspendedAt: "2026-11-25T14:30:00Z"
+
+    MembershipEnded:
+      name: MembershipEnded
+      title: MembershipEnded v1
+      summary: The member was excluded or withdrew (KAN-15 D-01 §1.1).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/MembershipEndedEvent"
+      bindings:
+        kafka:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.5.0
+      examples:
+        - name: memberExcluded
+          summary: The assembly excluded a member
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f02
+            source: /services/member-management-service
+            type: ec.solidariaplus.membership.MembershipEnded.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a92
+            time: "2026-11-25T16:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:MembershipEnded:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a72
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a92
+              endType: EXCLUDED
+              assemblyMinutes:
+                number: AG-2026-07
+                date: "2026-11-22"
+              endedAt: "2026-11-25T16:00:00Z"
+        - name: memberWithdrew
+          summary: A member withdrew voluntarily
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f03
+            source: /services/member-management-service
+            type: ec.solidariaplus.membership.MembershipEnded.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a93
+            time: "2026-11-25T17:30:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:MembershipEnded:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a77
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a93
+              endType: WITHDRAWN
+              endedAt: "2026-11-25T17:30:00Z"
+
+    EligibilityChanged:
+      name: EligibilityChanged
+      title: EligibilityChanged v1
+      summary: The member's rights to transact, apply for credit or vote changed (KAN-15 D-01 §1.1).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/EligibilityChangedEvent"
+      bindings:
+        kafka:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.5.0
+      examples:
+        - name: eligibilityRestricted
+          summary: Member suspended - transact and credit restricted
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f05
+            source: /services/member-management-service
+            type: ec.solidariaplus.membership.EligibilityChanged.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a91
+            time: "2026-11-25T14:30:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:EligibilityChanged:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a81
+            causationid: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f04
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a91
+              version: 2
+              canTransact: false
+              canApplyForCredit: false
+              canVote: false
+              restrictions:
+                - SUSPENDED
+              effectiveAt: "2026-11-25T14:30:00Z"
+        - name: eligibilityRestored
+          summary: Member reinstated - all rights restored
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f06
+            source: /services/member-management-service
+            type: ec.solidariaplus.membership.EligibilityChanged.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a91
+            time: "2026-11-26T09:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:EligibilityChanged:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a82
+            causationid: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f05
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a91
+              version: 3
+              canTransact: true
+              canApplyForCredit: true
+              canVote: true
+              restrictions: []
+              effectiveAt: "2026-11-26T09:00:00Z"
+
+    EligibilityHeartbeat:
+      name: EligibilityHeartbeat
+      title: EligibilityHeartbeat v1
+      summary: Emitted every minute so replicas can measure their freshness (ADR-002).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/EligibilityHeartbeatEvent"
+      bindings:
+        kafka:
+          key:
+            type: string
+            const: heartbeat
+          bindingVersion: 0.5.0
+      examples:
+        - name: heartbeatEmitted
+          summary: Minute heartbeat with watermark
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f07
+            source: /services/member-management-service
+            type: ec.solidariaplus.membership.EligibilityHeartbeat.v1
+            subject: heartbeat
+            time: "2026-11-25T15:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:EligibilityHeartbeat:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a83
+            data:
+              watermark: "2026-11-25T15:00:00Z"
+              lastEventId: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f06
+              emittedAt: "2026-11-25T15:00:00Z"
+
+    ScreeningMatchFound:
+      name: ScreeningMatchFound
+      title: ScreeningMatchFound v1
+      summary: A member matched an entry of a restricted list (ADR-081).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/ScreeningMatchFoundEvent"
+      bindings:
+        kafka:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.5.0
+      examples:
+        - name: identityNumberMatch
+          summary: Member matched by identity number on OFAC list
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f08
+            source: /services/member-management-service
+            type: ec.solidariaplus.membership.ScreeningMatchFound.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a94
+            time: "2026-11-25T12:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:ScreeningMatchFound:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a84
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a94
+              screeningRunId: 0193a1e0-0c01-7d2e-8f3a-4b5c6d7e8f09
+              listId: 0192a1b0-7c41-7b2e-9a4d-3f5e8c1b2a95
+              listEntryRef: "OFAC-2026-001234"
+              matchType: IDENTITY_NUMBER
+              score: 1.0
+              detectedAt: "2026-11-25T12:00:00Z"
+        - name: nameSimilarityMatch
+          summary: Member matched by name similarity on UN list
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1f0-3c01-7d2e-8f3a-4b5c6d7e8f09
+            source: /services/member-management-service
+            type: ec.solidariaplus.membership.ScreeningMatchFound.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a95
+            time: "2026-11-25T12:05:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:ScreeningMatchFound:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a85
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a95
+              screeningRunId: 0193a1e0-0c01-7d2e-8f3a-4b5c6d7e8f09
+              listId: 0192a1b0-7c41-7b2e-9a4d-3f5e8c1b2a96
+              listEntryRef: "UN-2026-005678"
+              matchType: NAME_SIMILARITY
+              score: 0.92
+              detectedAt: "2026-11-25T12:05:00Z"
+
+    BondCertified:
+      name: BondCertified
+      title: BondCertified v1
+      summary: The Board certified the common bond (KAN-15 D-01 §1.2).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/BondCertifiedEvent"
+      bindings:
+        kafka:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.5.0
+      examples:
+        - name: bondCertified
+          summary: Board certified SAME_GUILD_OR_INSTITUTION bond
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0d01-7d2e-8f3a-4b5c6d7e8f10
+            source: /services/smart-kyc-onboarding-service
+            type: ec.solidariaplus.membership.BondCertified.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            time: "2026-11-24T20:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:BondCertified:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a76
+            causationid: 0193a1e0-0c01-7d2e-8f3a-4b5c6d7e8f11
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              kycFileId: 0193a1d0-1111-7aaa-8bbb-ccccdddd0001
+              bondType: SAME_GUILD_OR_INSTITUTION
+              decidedAt: "2026-11-24T20:00:00Z"
+
+    BondRejected:
+      name: BondRejected
+      title: BondRejected v1
+      summary: The Board rejected the common bond (KAN-15 D-01 §1.2).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/BondRejectedEvent"
+      bindings:
+        kafka:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.5.0
+      examples:
+        - name: bondRejected
+          summary: Board rejected bond due to missing evidence
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0d01-7d2e-8f3a-4b5c6d7e8f12
+            source: /services/smart-kyc-onboarding-service
+            type: ec.solidariaplus.membership.BondRejected.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a96
+            time: "2026-11-24T20:30:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:BondRejected:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a86
+            causationid: 0193a1e0-0c01-7d2e-8f3a-4b5c6d7e8f11
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a96
+              kycFileId: 0193a1d0-1111-7aaa-8bbb-ccccdddd0002
+              reasonCode: EVIDENCE_MISSING
+              decidedAt: "2026-11-24T20:30:00Z"
+
+    MemberInArrears:
+      name: MemberInArrears
+      title: MemberInArrears v1
+      summary: A member fell into contribution arrears (KAN-15 D-01 §1.2).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/MemberInArrearsEvent"
+      bindings:
+        kafka:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.5.0
+      examples:
+        - name: memberInArrears
+          summary: Member 000123 has contribution arrears of $150.00
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0e01-7d2e-8f3a-4b5c6d7e8f13
+            source: /services/interest-and-contributions-service
+            type: ec.solidariaplus.deposits.MemberInArrears.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            time: "2026-11-25T08:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:deposits:MemberInArrears:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a87
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              arrearsCents: 15000
+              sinceDate: "2026-11-01"
+              detectedAt: "2026-11-25T08:00:00Z"
+
+    ArrearsCleared:
+      name: ArrearsCleared
+      title: ArrearsCleared v1
+      summary: A member cleared contribution arrears (KAN-15 D-01 §1.2).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/ArrearsClearedEvent"
+      bindings:
+        kafka:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.5.0
+      examples:
+        - name: arrearsCleared
+          summary: Member 000123 cleared arrears
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0e01-7d2e-8f3a-4b5c6d7e8f14
+            source: /services/interest-and-contributions-service
+            type: ec.solidariaplus.deposits.ArrearsCleared.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            time: "2026-11-26T10:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:deposits:ArrearsCleared:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a88
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              clearedAt: "2026-11-26T10:00:00Z"
+
+    MemberDelinquent:
+      name: MemberDelinquent
+      title: MemberDelinquent v1
+      summary: A member became delinquent on a loan (KAN-15 D-01 §1.2).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/MemberDelinquentEvent"
+      bindings:
+        kafka:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.5.0
+      examples:
+        - name: memberDelinquent
+          summary: Member 000123 is 30 days past due on loan
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0f01-7d2e-8f3a-4b5c6d7e8f15
+            source: /services/portfolio-recovery-service
+            type: ec.solidariaplus.loans.MemberDelinquent.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            time: "2026-11-25T09:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:loans:MemberDelinquent:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a89
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              loanId: 0192l4b0-7c41-7b2e-9a4d-3f5e8c1b2a97
+              daysPastDue: 30
+              detectedAt: "2026-11-25T09:00:00Z"
+
+    DelinquencyCleared:
+      name: DelinquencyCleared
+      title: DelinquencyCleared v1
+      summary: A member cleared loan delinquency (KAN-15 D-01 §1.2).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/DelinquencyClearedEvent"
+      bindings:
+        kafka:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.5.0
+      examples:
+        - name: delinquencyCleared
+          summary: Member 000123 cleared loan delinquency
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0f01-7d2e-8f3a-4b5c6d7e8f16
+            source: /services/portfolio-recovery-service
+            type: ec.solidariaplus.loans.DelinquencyCleared.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            time: "2026-11-27T11:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:loans:DelinquencyCleared:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a90
+            data:
+              memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              loanId: 0192l4b0-7c41-7b2e-9a4d-3f5e8c1b2a97
+              clearedAt: "2026-11-27T11:00:00Z"
+
+    AuditRecord:
+      name: AuditRecord
+      title: AuditRecord v1
+      summary: An action or an access recorded by MS-01 for the immutable audit ledger (KAN-15 §5.1).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/AuditRecordEvent"
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: entityId of the record.
+          bindingVersion: 0.5.0
+      examples:
+        - name: candidateRegisteredAudit
+          summary: Teller registered a candidate
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0b01-7b2c-8d3e-4f5a6b7c8d20
+            source: /services/member-management-service
+            type: ec.solidariaplus.compliance.AuditRecord.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            time: "2026-11-24T10:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:compliance:AuditRecord:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a80
+            data:
+              recordId: 0193a1e0-0b02-7b2c-8d3e-4f5a6b7c8d21
+              recordType: ACTION
+              action: CANDIDATE_REGISTERED
+              actorSub: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e73
+              actorRole: TELLER
+              workstationId: VENTANILLA-01
+              entityType: Member
+              entityId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              outcome: SUCCESS
+              occurredAt: "2026-11-24T10:00:00Z"
+        - name: memberAdmittedAudit
+          summary: Board admitted a member
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0b01-7b2c-8d3e-4f5a6b7c8d22
+            source: /services/member-management-service
+            type: ec.solidariaplus.compliance.AuditRecord.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            time: "2026-11-24T21:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:compliance:AuditRecord:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a76
+            data:
+              recordId: 0193a1e0-0b02-7b2c-8d3e-4f5a6b7c8d23
+              recordType: ACTION
+              action: MEMBER_ADMITTED
+              actorSub: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e70
+              actorRole: BOARD
+              entityType: Member
+              entityId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              outcome: SUCCESS
+              occurredAt: "2026-11-24T21:00:00Z"
+        - name: restrictedListUploadAudit
+          summary: Compliance delegate uploaded a restricted list
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0b01-7b2c-8d3e-4f5a6b7c8d24
+            source: /services/member-management-service
+            type: ec.solidariaplus.compliance.AuditRecord.v1
+            subject: 0192a1b0-7c41-7b2e-9a4d-3f5e8c1b2a95
+            time: "2026-11-25T11:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:compliance:AuditRecord:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a91
+            data:
+              recordId: 0193a1e0-0b02-7b2c-8d3e-4f5a6b7c8d25
+              recordType: ACTION
+              action: RESTRICTED_LIST_UPLOADED
+              actorSub: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e70
+              actorRole: BOARD
+              entityType: RestrictedList
+              entityId: 0192a1b0-7c41-7b2e-9a4d-3f5e8c1b2a95
+              outcome: SUCCESS
+              occurredAt: "2026-11-25T11:00:00Z"
+
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+      description: UUIDv7 in canonical text form (KAN-15 §3.2).
+      pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+
+    KafkaHeaders:
+      type: object
+      description: Kafka record headers of a structured-mode CloudEvent.
+      required: [content-type]
+      properties:
+        content-type:
+          type: string
+          const: application/cloudevents+json
+
+    CloudEventEnvelope:
+      type: object
+      description: CloudEvents 1.0 structured envelope (KAN-15 §3.3).
+      required:
+        - specversion
+        - id
+        - source
+        - type
+        - subject
+        - time
+        - datacontenttype
+        - dataschema
+        - correlationid
+        - data
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+        id:
+          $ref: "#/components/schemas/Uuid"
+          description: Event identifier; the idempotency key of every consumer.
+        source:
+          type: string
+          format: uri-reference
+          description: "`/services/<service-name>` of the producer."
+        type:
+          type: string
+          description: "`ec.solidariaplus.<context>.<Event>.v<major>`."
+          pattern: "^ec\\.solidariaplus\\.[a-z]+\\.[A-Za-z]+\\.v[0-9]+$"
+        subject:
+          type: string
+          description: Aggregate identifier; equals the Kafka key.
+          minLength: 1
+        time:
+          type: string
+          format: date-time
+          description: When the fact happened (UTC).
+        datacontenttype:
+          type: string
+          const: application/json
+        dataschema:
+          type: string
+          format: uri
+          description: "`urn:solidariaplus:schema:<context>:<Event>:v<major>`."
+        correlationid:
+          $ref: "#/components/schemas/Uuid"
+          description: Propagated from the request that started the flow.
+        causationid:
+          $ref: "#/components/schemas/Uuid"
+          description: Identifier of the event or command that caused this one (optional).
+        traceparent:
+          type: string
+          description: W3C trace context (optional), for AWS X-Ray.
+          pattern: "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+        data:
+          type: object
+
+    MemberRegisteredEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/member-management-service
+            type:
+              const: ec.solidariaplus.membership.MemberRegistered.v1
+            dataschema:
+              const: urn:solidariaplus:schema:membership:MemberRegistered:v1
+            data:
+              $ref: "#/components/schemas/MemberRegisteredData"
+
+    MemberRegisteredData:
+      type: object
+      description: Data of MemberRegistered v1 (KAN-15 D-01 §1.1).
+      required: [memberId, memberNumber, bondType, registeredAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        memberNumber:
+          type: string
+          description: Short number of the membership card; used as sign-in identifier (not personal data, KAN-15 §8).
+          pattern: "^[0-9]{1,10}$"
+        bondType:
+          type: string
+          enum:
+            - SAME_GUILD_OR_INSTITUTION
+            - COMMON_EMPLOYER
+            - FAMILY_GROUP
+            - NEIGHBOURHOOD
+            - OTHER_COOPERATIVE_MEMBERSHIP
+        registeredAt:
+          type: string
+          format: date-time
+
+    MemberAdmittedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/member-management-service
+            type:
+              const: ec.solidariaplus.membership.MemberAdmitted.v1
+            dataschema:
+              const: urn:solidariaplus:schema:membership:MemberAdmitted:v1
+            data:
+              $ref: "#/components/schemas/MemberAdmittedData"
+
+    MemberAdmittedData:
+      type: object
+      description: Data of MemberAdmitted v1 (KAN-15 D-01 §1.1).
+      required: [memberId, memberNumber, certificateNumber, admissionDate, admittedAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        memberNumber:
+          type: string
+          description: Short number of the membership card; MS-17 uses it as the sign-in identifier (not personal data, KAN-15 §8).
+          pattern: "^[0-9]{1,10}$"
+        certificateNumber:
+          type: integer
+          minimum: 1
+          description: Number of the contribution certificate.
+        admissionDate:
+          type: string
+          format: date
+          description: Business date of the admission (America/Guayaquil).
+        admittedAt:
+          type: string
+          format: date-time
+
+    MemberSuspendedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/member-management-service
+            type:
+              const: ec.solidariaplus.membership.MemberSuspended.v1
+            dataschema:
+              const: urn:solidariaplus:schema:membership:MemberSuspended:v1
+            data:
+              $ref: "#/components/schemas/MemberSuspendedData"
+
+    MemberSuspendedData:
+      type: object
+      description: Data of MemberSuspended v1 (KAN-15 D-01 §1.1).
+      required: [memberId, suspendedAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        suspendedAt:
+          type: string
+          format: date-time
+
+    MembershipEndedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/member-management-service
+            type:
+              const: ec.solidariaplus.membership.MembershipEnded.v1
+            dataschema:
+              const: urn:solidariaplus:schema:membership:MembershipEnded:v1
+            data:
+              $ref: "#/components/schemas/MembershipEndedData"
+
+    MembershipEndedData:
+      type: object
+      description: Data of MembershipEnded v1 (KAN-15 D-01 §1.1).
+      required: [memberId, endType, endedAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        endType:
+          type: string
+          enum: [EXCLUDED, WITHDRAWN]
+        assemblyMinutes:
+          type: object
+          description: Minutes of the assembly that decided the exclusion (optional).
+          required: [number, date]
+          properties:
+            number:
+              type: string
+            date:
+              type: string
+              format: date
+        endedAt:
+          type: string
+          format: date-time
+
+    EligibilityChangedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/member-management-service
+            type:
+              const: ec.solidariaplus.membership.EligibilityChanged.v1
+            dataschema:
+              const: urn:solidariaplus:schema:membership:EligibilityChanged:v1
+            data:
+              $ref: "#/components/schemas/EligibilityChangedData"
+
+    EligibilityChangedData:
+      type: object
+      description: Data of EligibilityChanged v1 (KAN-15 D-01 §1.1).
+      required:
+        [memberId, version, canTransact, canApplyForCredit, canVote, restrictions, effectiveAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        version:
+          type: integer
+          minimum: 1
+          description: Monotonically increasing version; source of EligibilityChanged (ADR-001).
+        canTransact:
+          type: boolean
+          description: Member can perform transactions (deposits, withdrawals, transfers).
+        canApplyForCredit:
+          type: boolean
+          description: Member can apply for new loans.
+        canVote:
+          type: boolean
+          description: Member can vote in assemblies.
+        restrictions:
+          type: array
+          items:
+            type: string
+            enum:
+              - PENDING
+              - SUSPENDED
+              - EXCLUDED
+              - WITHDRAWN
+              - CONTRIBUTION_ARREARS
+              - CREDIT_DELINQUENCY
+              - SETTLEMENT_IN_PROGRESS
+          description: Active restrictions limiting eligibility.
+        effectiveAt:
+          type: string
+          format: date-time
+          description: When the eligibility change takes effect (UTC).
+
+    EligibilityHeartbeatEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/member-management-service
+            type:
+              const: ec.solidariaplus.membership.EligibilityHeartbeat.v1
+            dataschema:
+              const: urn:solidariaplus:schema:membership:EligibilityHeartbeat:v1
+            data:
+              $ref: "#/components/schemas/EligibilityHeartbeatData"
+
+    EligibilityHeartbeatData:
+      type: object
+      description: Data of EligibilityHeartbeat v1 (ADR-002).
+      required: [watermark, emittedAt]
+      properties:
+        watermark:
+          type: string
+          format: date-time
+          description: High-water mark of eligibility events processed; consumers can compare to their last processed event.
+        lastEventId:
+          $ref: "#/components/schemas/Uuid"
+          description: ID of the last EligibilityChanged event included in this watermark (optional).
+        emittedAt:
+          type: string
+          format: date-time
+          description: When this heartbeat was emitted (UTC).
+
+    ScreeningMatchFoundEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/member-management-service
+            type:
+              const: ec.solidariaplus.membership.ScreeningMatchFound.v1
+            dataschema:
+              const: urn:solidariaplus:schema:membership:ScreeningMatchFound:v1
+            data:
+              $ref: "#/components/schemas/ScreeningMatchFoundData"
+
+    ScreeningMatchFoundData:
+      type: object
+      description: Data of ScreeningMatchFound v1 (ADR-081). No personal data.
+      required: [memberId, screeningRunId, listId, listEntryRef, matchType, score, detectedAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        screeningRunId:
+          $ref: "#/components/schemas/Uuid"
+          description: Identifier of the screening run that found the match.
+        listId:
+          $ref: "#/components/schemas/Uuid"
+          description: Identifier of the restricted list (metadata in MS-01, content in S3).
+        listEntryRef:
+          type: string
+          description: Reference to the matched entry within the list (e.g., OFAC-2026-001234).
+        matchType:
+          type: string
+          enum: [IDENTITY_NUMBER, NAME_SIMILARITY]
+          description: How the match was detected.
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Match confidence score (1.0 for exact identity number match).
+        detectedAt:
+          type: string
+          format: date-time
+          description: When the match was detected (UTC).
+
+    BondCertifiedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/smart-kyc-onboarding-service
+            type:
+              const: ec.solidariaplus.membership.BondCertified.v1
+            dataschema:
+              const: urn:solidariaplus:schema:membership:BondCertified:v1
+            data:
+              $ref: "#/components/schemas/BondCertifiedData"
+
+    BondCertifiedData:
+      type: object
+      description: Data of BondCertified v1 (KAN-15 D-01 §1.2).
+      required: [memberId, kycFileId, bondType, decidedAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        kycFileId:
+          $ref: "#/components/schemas/Uuid"
+        bondType:
+          type: string
+          enum:
+            - SAME_GUILD_OR_INSTITUTION
+            - COMMON_EMPLOYER
+            - FAMILY_GROUP
+            - NEIGHBOURHOOD
+            - OTHER_COOPERATIVE_MEMBERSHIP
+        decidedAt:
+          type: string
+          format: date-time
+
+    BondRejectedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/smart-kyc-onboarding-service
+            type:
+              const: ec.solidariaplus.membership.BondRejected.v1
+            dataschema:
+              const: urn:solidariaplus:schema:membership:BondRejected:v1
+            data:
+              $ref: "#/components/schemas/BondRejectedData"
+
+    BondRejectedData:
+      type: object
+      description: Data of BondRejected v1 (KAN-15 D-01 §1.2).
+      required: [memberId, kycFileId, reasonCode, decidedAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        kycFileId:
+          $ref: "#/components/schemas/Uuid"
+        reasonCode:
+          type: string
+          enum:
+            - EVIDENCE_MISSING
+            - EVIDENCE_INCONSISTENT
+            - BOND_TYPE_NOT_MET
+            - DOCUMENT_INVALID
+            - OTHER
+        decidedAt:
+          type: string
+          format: date-time
+
+    MemberInArrearsEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/interest-and-contributions-service
+            type:
+              const: ec.solidariaplus.deposits.MemberInArrears.v1
+            dataschema:
+              const: urn:solidariaplus:schema:deposits:MemberInArrears:v1
+            data:
+              $ref: "#/components/schemas/MemberInArrearsData"
+
+    MemberInArrearsData:
+      type: object
+      description: Data of MemberInArrears v1 (KAN-15 D-01 §1.2).
+      required: [memberId, arrearsCents, sinceDate, detectedAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        arrearsCents:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Arrears amount in US dollar cents.
+        sinceDate:
+          type: string
+          format: date
+          description: Business date from which arrears started accumulating (America/Guayaquil).
+        detectedAt:
+          type: string
+          format: date-time
+
+    ArrearsClearedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/interest-and-contributions-service
+            type:
+              const: ec.solidariaplus.deposits.ArrearsCleared.v1
+            dataschema:
+              const: urn:solidariaplus:schema:deposits:ArrearsCleared:v1
+            data:
+              $ref: "#/components/schemas/ArrearsClearedData"
+
+    ArrearsClearedData:
+      type: object
+      description: Data of ArrearsCleared v1 (KAN-15 D-01 §1.2).
+      required: [memberId, clearedAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        clearedAt:
+          type: string
+          format: date-time
+
+    MemberDelinquentEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/portfolio-recovery-service
+            type:
+              const: ec.solidariaplus.loans.MemberDelinquent.v1
+            dataschema:
+              const: urn:solidariaplus:schema:loans:MemberDelinquent:v1
+            data:
+              $ref: "#/components/schemas/MemberDelinquentData"
+
+    MemberDelinquentData:
+      type: object
+      description: Data of MemberDelinquent v1 (KAN-15 D-01 §1.2).
+      required: [memberId, loanId, daysPastDue, detectedAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        loanId:
+          $ref: "#/components/schemas/Uuid"
+        daysPastDue:
+          type: integer
+          minimum: 1
+        detectedAt:
+          type: string
+          format: date-time
+
+    DelinquencyClearedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/portfolio-recovery-service
+            type:
+              const: ec.solidariaplus.loans.DelinquencyCleared.v1
+            dataschema:
+              const: urn:solidariaplus:schema:loans:DelinquencyCleared:v1
+            data:
+              $ref: "#/components/schemas/DelinquencyClearedData"
+
+    DelinquencyClearedData:
+      type: object
+      description: Data of DelinquencyCleared v1 (KAN-15 D-01 §1.2).
+      required: [memberId, loanId, clearedAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        loanId:
+          $ref: "#/components/schemas/Uuid"
+        clearedAt:
+          type: string
+          format: date-time
+
+    AuditRecordEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/member-management-service
+            type:
+              const: ec.solidariaplus.compliance.AuditRecord.v1
+            dataschema:
+              const: urn:solidariaplus:schema:compliance:AuditRecord:v1
+            data:
+              $ref: "#/components/schemas/AuditRecordData"
+
+    AuditRecordData:
+      type: object
+      description: Data of AuditRecord v1 (KAN-15 §5.1); the CloudEvents subject equals entityId.
+      required:
+        - recordId
+        - recordType
+        - action
+        - actorSub
+        - actorRole
+        - entityType
+        - entityId
+        - outcome
+        - occurredAt
+      properties:
+        recordId:
+          $ref: "#/components/schemas/Uuid"
+        recordType:
+          type: string
+          enum: [ACTION, ACCESS]
+        action:
+          type: string
+          description: |
+            Action code. MS-01 records CANDIDATE_REGISTERED, MEMBER_ADMITTED, MEMBER_REJECTED,
+            MEMBER_SUSPENDED, MEMBER_REINSTATED, MEMBER_EXCLUDED, MEMBER_WITHDREW,
+            CONTACT_DETAILS_CHANGED, RESTRICTED_LIST_UPLOADED, CERTIFICATE_DOWNLOADED.
+          pattern: "^[A-Z][A-Z0-9_]*$"
+        actorSub:
+          type: string
+          description: Opaque subject of the actor (issued by MS-17).
+          minLength: 1
+          maxLength: 64
+        actorRole:
+          type: string
+          description: Role of the actor when the action happened.
+        workstationId:
+          type: string
+          description: Teller window or workstation (optional).
+        entityType:
+          type: string
+          description: Type of the entity affected.
+        entityId:
+          type: string
+          minLength: 1
+          description: Identifier of the entity affected.
+        amountCents:
+          type: integer
+          format: int64
+          description: Amount in US dollar cents (optional; MS-01 sets for settlement-related actions).
+        outcome:
+          type: string
+          enum: [SUCCESS, FAILURE, DENIED]
+        occurredAt:
+          type: string
+          format: date-time
+        retroactive:
+          type: boolean
+          description: True when the record is written after the fact (optional).
