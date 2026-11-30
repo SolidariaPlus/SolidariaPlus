@@ -1,4 +1,4 @@
-import { AuthError, type FetchLike } from "@solidariaplus/auth";
+import { AuthError, trimTrailingSlash, type FetchLike } from "@solidariaplus/auth";
 import {
   MEMBER_NUMBER_PATTERN,
   type AuthenticatorReset,
@@ -28,7 +28,7 @@ export interface IdentityAccessApiOptions {
 }
 
 export function createIdentityAccessApi(options: IdentityAccessApiOptions): IdentityAccessApi {
-  const baseUrl = options.baseUrl.replace(/\/+$/, "");
+  const baseUrl = trimTrailingSlash(options.baseUrl);
 
   const post = async (path: string, body?: unknown): Promise<unknown> => {
     let response: Response;

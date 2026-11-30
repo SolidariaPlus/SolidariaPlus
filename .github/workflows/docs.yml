@@ -1,6 +1,7 @@
 name: Docs
 on:
   workflow_dispatch:
+permissions: {}
 jobs:
   placeholder:
     runs-on: ubuntu-latest

@@ -1,113 +1,69 @@
-import { test, expect, _electron as electron } from "@playwright/test";
+import {
+  test,
+  expect,
+  _electron as electron,
+  type ElectronApplication,
+  type Page,
+} from "@playwright/test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+// Covers what runs without an identity provider; flows behind a real session need a live MS-17.
 const APP_PATH = join(__dirname, "../../out/main/index.js");
 
-test.describe("Desktop Authentication Flow", () => {
-  let electronApp: Awaited<ReturnType<typeof electron.launch>>;
-  let page: Awaited<ReturnType<typeof electronApp.firstWindow>>;
+type RecordingGlobal = typeof globalThis & { openedUrls: string[] };
+
+test.describe("Desktop sign-in without a session", () => {
+  let userData: string;
+  let electronApp: ElectronApplication;
+  let page: Page;
 
   test.beforeAll(async () => {
-    electronApp = await electron.launch({
-      args: [APP_PATH],
-      env: {
-        ...process.env,
-        NODE_ENV: "development",
-      },
+    userData = mkdtempSync(join(tmpdir(), "solidaria-e2e-"));
+    electronApp = await electron.launch({ args: [APP_PATH, `--user-data-dir=${userData}`] });
+    // Record the system-browser hand-off instead of opening it.
+    await electronApp.evaluate(({ shell }) => {
+      const recording = globalThis as RecordingGlobal;
+      recording.openedUrls = [];
+      shell.openExternal = async (url) => {
+        recording.openedUrls.push(url);
+      };
     });
     page = await electronApp.firstWindow();
-    await page.waitForLoadState("domcontentloaded");
   });
 
   test.afterAll(async () => {
-    await electronApp.close();
+    await electronApp?.close();
+    rmSync(userData, { recursive: true, force: true });
   });
 
-  test("should show sign-in page when not authenticated", async () => {
-    await expect(page.locator("text=Iniciar sesión")).toBeVisible({ timeout: 10000 });
-    await expect(page.locator("text=SolidariaPlus")).toBeVisible();
+  test("redirects an anonymous user to the system browser with PKCE", async () => {
+    await expect(page.getByText("Te llevamos al inicio de sesión seguro")).toBeVisible();
+
+    const openedUrls = () => electronApp.evaluate(() => (globalThis as RecordingGlobal).openedUrls);
+    await expect.poll(openedUrls).toHaveLength(1);
+
+    const [opened] = await openedUrls();
+    const url = new URL(opened!);
+    expect(url.pathname).toMatch(/\/oauth2\/authorize$/);
+    expect(url.searchParams.get("client_id")).toBe("solidaria-desktop");
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(url.searchParams.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
   });
 
-  test("should initiate sign-in flow when clicking sign in", async () => {
-    const signInButton = page.locator("button:has-text('Iniciar sesión')").first();
-    await expect(signInButton).toBeVisible();
-
-    const newPagePromise = electronApp.waitForEvent("window");
-    await signInButton.click();
-
-    const authWindow = await newPagePromise;
-    await authWindow.waitForLoadState("domcontentloaded");
-
-    await expect(authWindow.locator("text=Inicia sesión")).toBeVisible({ timeout: 15000 });
-    await authWindow.close();
+  test("exposes only the preload bridge to the renderer", async () => {
+    const globals = await page.evaluate(() => ({
+      bridge: Object.keys((window as unknown as { solidaria: object }).solidaria).sort(),
+      node: typeof (window as unknown as { require?: unknown }).require,
+    }));
+    expect(globals).toEqual({ bridge: ["app", "auth", "platform", "window"], node: "undefined" });
   });
 
-  test("should handle sign-out correctly", async () => {
-    await page.reload();
-    await page.waitForLoadState("domcontentloaded");
-
-    await expect(page.locator("text=Iniciar sesión")).toBeVisible({ timeout: 10000 });
-  });
-
-  test("should persist session after restart", async () => {
-    await electronApp.close();
-
-    electronApp = await electron.launch({
-      args: [APP_PATH],
-      env: {
-        ...process.env,
-        NODE_ENV: "development",
-      },
+  test("shows the signed-out page without reopening the browser", async () => {
+    await page.evaluate(() => {
+      window.location.hash = "#/session-ended";
     });
-    page = await electronApp.firstWindow();
-    await page.waitForLoadState("domcontentloaded");
-
-    await expect(page.locator("text=Panel de control")).toBeVisible({ timeout: 10000 });
-  });
-});
-
-test.describe("Session Management", () => {
-  let electronApp: Awaited<ReturnType<typeof electron.launch>>;
-  let page: Awaited<ReturnType<typeof electronApp.firstWindow>>;
-
-  test.beforeAll(async () => {
-    electronApp = await electron.launch({
-      args: [join(__dirname, "../../out/main/index.js")],
-      env: {
-        ...process.env,
-        NODE_ENV: "development",
-      },
-    });
-    page = await electronApp.firstWindow();
-    await page.waitForLoadState("domcontentloaded");
-  });
-
-  test.afterAll(async () => {
-    await electronApp.close();
-  });
-
-  test("should show user menu with role", async () => {
-    await page.locator("[aria-label='Cuenta de usuario']").click();
-    await expect(page.locator("text=Directorio")).toBeVisible();
-  });
-
-  test("should sign out current session", async () => {
-    await page.locator("[aria-label='Cuenta de usuario']").click();
-    await page.locator("text=Cerrar esta sesión").click();
-    await page.locator("button:has-text('Cerrar sesión')").click();
-
-    await expect(page.locator("text=Iniciar sesión")).toBeVisible({ timeout: 10000 });
-  });
-
-  test("should sign out all sessions", async () => {
-    await page.reload();
-    await page.waitForLoadState("domcontentloaded");
-
-    await page.locator("[aria-label='Cuenta de usuario']").click();
-    await page.locator("text=Cerrar todas las sesiones").click();
-    await page.locator("input[value='all']").check();
-    await page.locator("button:has-text('Cerrar sesión')").click();
-
-    await expect(page.locator("text=Iniciar sesión")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("button", { name: "Iniciar sesión de nuevo" })).toBeVisible();
   });
 });

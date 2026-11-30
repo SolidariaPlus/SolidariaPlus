@@ -157,7 +157,9 @@ class SecondFactorSuccessHandler implements AuthenticationSuccessHandler {
                 }
             }
             String path = uri.getRawPath();
-            return safe.append(path == null || path.isEmpty() ? "/" : path).toString();
+            safe.append(path == null || path.isEmpty() ? "/" : path);
+            // The result is logged and derives from the request: no line break may forge an entry.
+            return safe.toString().replace('\n', '_').replace('\r', '_');
         } catch (IllegalArgumentException e) {
             return "invalid";
         }

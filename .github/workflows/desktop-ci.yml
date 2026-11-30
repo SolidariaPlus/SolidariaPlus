@@ -117,10 +117,19 @@ jobs:
         with:
           name: desktop-build
           path: apps/desktop/out
-      - name: Install Playwright browsers
-        run: pnpm --filter @solidariaplus/desktop exec playwright install --with-deps chromium
+      # Electron no longer downloads its binary on postinstall.
+      - name: Install Electron binary
+        run: pnpm --filter @solidariaplus/desktop exec install-electron
+      - name: Install Playwright system dependencies
+        run: pnpm --filter @solidariaplus/desktop exec playwright install-deps chromium
+      # Ubuntu 24.04 blocks the unprivileged user namespaces the Electron sandbox needs.
+      - name: Allow the Electron sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run Playwright tests
-        run: pnpm --filter @solidariaplus/desktop test:e2e
+        run: xvfb-run --auto-servernum pnpm --filter @solidariaplus/desktop test:e2e
+        env:
+          # Keeps the sign-in redirect from spawning a real browser on the runner.
+          BROWSER: "true"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
