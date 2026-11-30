@@ -1,5 +1,7 @@
 package com.solidariaplus.membership.membermanagement.application.event;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.solidariaplus.membership.membermanagement.domain.event.*;
 import com.solidariaplus.membership.membermanagement.domain.model.OutboxEvent;
 import com.solidariaplus.membership.membermanagement.domain.port.out.EventPublisherPort;
@@ -13,9 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class DomainEventPublisher implements EventPublisherPort {
 
     private final OutboxRepository outboxRepository;
+    private final ObjectMapper objectMapper;
 
-    public DomainEventPublisher(OutboxRepository outboxRepository) {
+    public DomainEventPublisher(OutboxRepository outboxRepository, ObjectMapper objectMapper) {
         this.outboxRepository = outboxRepository;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -70,7 +74,10 @@ public class DomainEventPublisher implements EventPublisherPort {
     }
 
     private String toJson(Object event) {
-        // In real implementation, use Jackson ObjectMapper
-        return event.toString();
+        try {
+            return objectMapper.writeValueAsString(event);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Unable to serialize domain event");
+        }
     }
 }

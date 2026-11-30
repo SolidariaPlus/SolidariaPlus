@@ -85,6 +85,72 @@
           "legendFormat": "{{service}}"
         }
       ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Member-management GraphQL p95 latency (s)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (service, le) (rate(http_server_requests_seconds_bucket{service=~\"$service\", uri=\"/api/membership/member-management/graphql\"}[5m])))",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Eligibility heartbeat age (s)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "member_management_eligibility_heartbeat_age_seconds{service=~\"$service\"}",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Kafka consumer lag (records)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 28 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "member_management_kafka_consumer_lag_records{service=~\"$service\"}",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Outbox pending and dependency failures",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 28 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "member_management_outbox_pending{service=~\"$service\"}",
+          "legendFormat": "{{service}} pending outbox"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (service, dependency) (rate(member_management_dependency_failures_total{service=~\"$service\"}[5m]))",
+          "legendFormat": "{{service}} {{dependency}} failures/s"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (service) (rate(member_management_screening_failures_total{service=~\"$service\"}[5m]))",
+          "legendFormat": "{{service}} screening failures/s"
+        }
+      ]
     }
   ]
 }

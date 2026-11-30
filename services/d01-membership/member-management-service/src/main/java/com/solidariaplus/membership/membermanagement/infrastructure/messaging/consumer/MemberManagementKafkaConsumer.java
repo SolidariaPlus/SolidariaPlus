@@ -3,6 +3,7 @@ package com.solidariaplus.membership.membermanagement.infrastructure.messaging.c
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.solidariaplus.membership.membermanagement.application.event.handler.*;
 import com.solidariaplus.membership.membermanagement.domain.event.*;
+import com.solidariaplus.membership.membermanagement.infrastructure.observability.MemberManagementMetrics;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,6 +22,7 @@ public class MemberManagementKafkaConsumer {
     private final ArrearsClearedHandler arrearsClearedHandler;
     private final MemberDelinquentHandler memberDelinquentHandler;
     private final DelinquencyClearedHandler delinquencyClearedHandler;
+    private final MemberManagementMetrics metrics;
 
     public MemberManagementKafkaConsumer(
             ObjectMapper objectMapper,
@@ -29,7 +31,8 @@ public class MemberManagementKafkaConsumer {
             MemberInArrearsHandler memberInArrearsHandler,
             ArrearsClearedHandler arrearsClearedHandler,
             MemberDelinquentHandler memberDelinquentHandler,
-            DelinquencyClearedHandler delinquencyClearedHandler) {
+            DelinquencyClearedHandler delinquencyClearedHandler,
+            MemberManagementMetrics metrics) {
         this.objectMapper = objectMapper;
         this.bondCertifiedHandler = bondCertifiedHandler;
         this.bondRejectedHandler = bondRejectedHandler;
@@ -37,6 +40,7 @@ public class MemberManagementKafkaConsumer {
         this.arrearsClearedHandler = arrearsClearedHandler;
         this.memberDelinquentHandler = memberDelinquentHandler;
         this.delinquencyClearedHandler = delinquencyClearedHandler;
+        this.metrics = metrics;
     }
 
     @KafkaListener(
@@ -56,10 +60,19 @@ public class MemberManagementKafkaConsumer {
                     BondRejected event = objectMapper.readValue(wrapper.data(), BondRejected.class);
                     bondRejectedHandler.handle(event);
                 }
+                default -> throw new IllegalArgumentException("Unsupported smart-kyc-onboarding event type");
             }
+            metrics.recordConsumerResult("smart-kyc-onboarding.events", "success");
         } catch (Exception e) {
-            log.error("Failed to process smart-kyc-onboarding event: {}", e.getMessage(), e);
-            throw new RuntimeException(e);
+            metrics.recordConsumerResult("smart-kyc-onboarding.events", "failure");
+            log.error(
+                    "Kafka record processing failed (topic={}, partition={}, offset={}, error_type={})",
+                    record.topic(),
+                    record.partition(),
+                    record.offset(),
+                    e.getClass().getSimpleName());
+            throw new IllegalStateException("Unable to process Kafka record at " + record.topic() + "-"
+                    + record.partition() + "@" + record.offset());
         }
     }
 
@@ -80,10 +93,19 @@ public class MemberManagementKafkaConsumer {
                     ArrearsCleared event = objectMapper.readValue(wrapper.data(), ArrearsCleared.class);
                     arrearsClearedHandler.handle(event);
                 }
+                default -> throw new IllegalArgumentException("Unsupported interest-and-contributions event type");
             }
+            metrics.recordConsumerResult("interest-and-contributions.events", "success");
         } catch (Exception e) {
-            log.error("Failed to process interest-and-contributions event: {}", e.getMessage(), e);
-            throw new RuntimeException(e);
+            metrics.recordConsumerResult("interest-and-contributions.events", "failure");
+            log.error(
+                    "Kafka record processing failed (topic={}, partition={}, offset={}, error_type={})",
+                    record.topic(),
+                    record.partition(),
+                    record.offset(),
+                    e.getClass().getSimpleName());
+            throw new IllegalStateException("Unable to process Kafka record at " + record.topic() + "-"
+                    + record.partition() + "@" + record.offset());
         }
     }
 
@@ -104,10 +126,19 @@ public class MemberManagementKafkaConsumer {
                     DelinquencyCleared event = objectMapper.readValue(wrapper.data(), DelinquencyCleared.class);
                     delinquencyClearedHandler.handle(event);
                 }
+                default -> throw new IllegalArgumentException("Unsupported portfolio-recovery event type");
             }
+            metrics.recordConsumerResult("portfolio-recovery.events", "success");
         } catch (Exception e) {
-            log.error("Failed to process portfolio-recovery event: {}", e.getMessage(), e);
-            throw new RuntimeException(e);
+            metrics.recordConsumerResult("portfolio-recovery.events", "failure");
+            log.error(
+                    "Kafka record processing failed (topic={}, partition={}, offset={}, error_type={})",
+                    record.topic(),
+                    record.partition(),
+                    record.offset(),
+                    e.getClass().getSimpleName());
+            throw new IllegalStateException("Unable to process Kafka record at " + record.topic() + "-"
+                    + record.partition() + "@" + record.offset());
         }
     }
 

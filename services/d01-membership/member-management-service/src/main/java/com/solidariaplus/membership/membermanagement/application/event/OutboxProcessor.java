@@ -1,9 +1,12 @@
 package com.solidariaplus.membership.membermanagement.application.event;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.solidariaplus.membership.membermanagement.domain.event.*;
 import com.solidariaplus.membership.membermanagement.domain.model.OutboxEvent;
 import com.solidariaplus.membership.membermanagement.domain.port.out.KafkaEventPublisher;
 import com.solidariaplus.membership.membermanagement.domain.port.out.OutboxRepository;
+import com.solidariaplus.membership.membermanagement.infrastructure.observability.MemberManagementMetrics;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,25 +22,48 @@ public class OutboxProcessor {
 
     private final OutboxRepository outboxRepository;
     private final KafkaEventPublisher kafkaEventPublisher;
+    private final ObjectMapper objectMapper;
+    private final MemberManagementMetrics metrics;
 
-    public OutboxProcessor(OutboxRepository outboxRepository, KafkaEventPublisher kafkaEventPublisher) {
+    public OutboxProcessor(
+            OutboxRepository outboxRepository,
+            KafkaEventPublisher kafkaEventPublisher,
+            ObjectMapper objectMapper,
+            MemberManagementMetrics metrics) {
         this.outboxRepository = outboxRepository;
         this.kafkaEventPublisher = kafkaEventPublisher;
+        this.objectMapper = objectMapper;
+        this.metrics = metrics;
     }
 
     @Scheduled(fixedDelay = 1000)
     @Transactional
     public void processOutbox() {
-        List<OutboxEvent> events = outboxRepository.findUnpublished(BATCH_SIZE);
+        long startNanos = System.nanoTime();
+        try {
+            List<OutboxEvent> events = outboxRepository.findUnpublished(BATCH_SIZE);
 
-        for (OutboxEvent event : events) {
-            try {
-                publishToKafka(event);
-                outboxRepository.markPublished(event.getEventId());
-            } catch (Exception e) {
-                log.error("Failed to publish event {}: {}", event.getEventId(), e.getMessage(), e);
-                // Don't rethrow - let the scheduler retry on next run
+            for (OutboxEvent event : events) {
+                try {
+                    publishToKafka(event);
+                    outboxRepository.markPublished(event.getEventId());
+                    if ("EligibilityHeartbeat".equals(event.getEventType())) {
+                        metrics.heartbeatPublished();
+                    }
+                } catch (Exception e) {
+                    metrics.recordOutboxFailure(event.getEventType());
+                    log.error(
+                            "Outbox publish failed (event_id={}, event_type={}, error_type={})",
+                            event.getEventId(),
+                            metrics.eventTypeLabel(event.getEventType()),
+                            e.getClass().getSimpleName());
+                }
             }
+            metrics.setPendingOutbox(outboxRepository.countUnpublished());
+            metrics.recordOutboxProcessingDuration(startNanos, "success");
+        } catch (RuntimeException e) {
+            metrics.recordOutboxProcessingDuration(startNanos, "failure");
+            throw e;
         }
     }
 
@@ -50,12 +76,15 @@ public class OutboxProcessor {
             case "EligibilityChanged" -> kafkaEventPublisher.publish(parseEvent(event, EligibilityChanged.class));
             case "EligibilityHeartbeat" -> kafkaEventPublisher.publish(parseEvent(event, EligibilityHeartbeat.class));
             case "ScreeningMatchFound" -> kafkaEventPublisher.publish(parseEvent(event, ScreeningMatchFound.class));
-            default -> log.warn("Unknown event type: {}", event.getEventType());
+            default -> throw new IllegalArgumentException("Unsupported outbox event type");
         }
     }
 
     private <T> T parseEvent(OutboxEvent event, Class<T> clazz) {
-        // In real implementation, use Jackson ObjectMapper
-        throw new UnsupportedOperationException("JSON parsing not implemented");
+        try {
+            return objectMapper.readValue(event.getPayload(), clazz);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Invalid outbox payload for event type " + event.getEventType());
+        }
     }
 }
