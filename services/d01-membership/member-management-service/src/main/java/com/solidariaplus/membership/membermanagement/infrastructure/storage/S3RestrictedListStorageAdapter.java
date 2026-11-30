@@ -1,6 +1,6 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.storage;
 
-import com.solidariaplus.membership.membermanagement.domain.port.out.RestrictedListStoragePort;
+import com.solidariaplus.membership.membermanagement.domain.port.output.RestrictedListStoragePort;
 import java.net.URL;
 import java.time.Instant;
 import java.util.UUID;
@@ -13,13 +13,14 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 @Component
 public class S3RestrictedListStorageAdapter implements RestrictedListStoragePort {
 
-    @Value("${aws.s3.restricted-lists-bucket:restricted-lists}")
-    private String bucketName;
+    private final String bucketName;
 
     private final S3Presigner s3Presigner;
 
-    public S3RestrictedListStorageAdapter(S3Presigner s3Presigner) {
+    public S3RestrictedListStorageAdapter(
+            S3Presigner s3Presigner, @Value("${aws.s3.restricted-lists-bucket:restricted-lists}") String bucketName) {
         this.s3Presigner = s3Presigner;
+        this.bucketName = bucketName;
     }
 
     @Override

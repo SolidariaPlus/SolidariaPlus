@@ -1,46 +1,59 @@
 <!doctype html>
 <html lang="es" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#1E3A8A">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1E3A8A" />
     <title>Activa tu cuenta · Solidaria+</title>
-    <link rel="stylesheet" th:href="@{/portal/portal.css}">
+    <link rel="stylesheet" th:href="@{/portal/portal.css}" />
     <script type="module" th:src="@{/portal/portal.js}"></script>
-</head>
-<body>
-<div id="root"
-     data-page="activate"
-     th:data-action="@{/activate}"
-     th:data-csrf-parameter="${_csrf.parameterName}"
-     th:data-csrf-token="${_csrf.token}"
-     th:data-error="${error == null ? null : (error == 'VALIDATION_FAILED' ? 'VALIDATION_FAILED' : 'AUTH_ACTIVATION_CODE_INVALID')}"
-     th:data-login-url="@{/login}"
-     th:data-member-number="${memberNumber}">
-    <noscript>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-page="activate"
+      th:data-action="@{/activate}"
+      th:data-csrf-parameter="${_csrf.parameterName}"
+      th:data-csrf-token="${_csrf.token}"
+      th:data-error="${error == null ? null : (error == 'VALIDATION_FAILED' ? 'VALIDATION_FAILED' : 'AUTH_ACTIVATION_CODE_INVALID')}"
+      th:data-login-url="@{/login}"
+      th:data-member-number="${memberNumber}"
+    >
+      <noscript>
         <main>
-            <h1>Activa tu cuenta</h1>
-            <p role="alert" th:if="${error == 'VALIDATION_FAILED'}">
-                La contraseña no cumple las reglas: 12 caracteres o más, mayúscula, minúscula, número y símbolo.
-            </p>
-            <p role="alert" th:if="${error != null and error != 'VALIDATION_FAILED'}">
-                El código de ventanilla no es válido o ya venció. Pide uno nuevo en la ventanilla de tu caja.
-            </p>
-            <form method="post" th:action="@{/activate}">
-                <label>Número de socio
-                    <input name="memberNumber" inputmode="numeric" autocomplete="username" required>
-                </label>
-                <label>Código de ventanilla
-                    <input name="activationCode" autocomplete="off" required>
-                </label>
-                <label>Nueva contraseña
-                    <input name="newPassword" type="password" autocomplete="new-password" minlength="12" required>
-                </label>
-                <button type="submit">Activar cuenta</button>
-            </form>
-            <p><a th:href="@{/login}">Volver a iniciar sesión</a></p>
+          <h1>Activa tu cuenta</h1>
+          <p role="alert" th:if="${error == 'VALIDATION_FAILED'}">
+            La contraseña no cumple las reglas: 12 caracteres o más, mayúscula, minúscula, número y
+            símbolo.
+          </p>
+          <p role="alert" th:if="${error != null and error != 'VALIDATION_FAILED'}">
+            El código de ventanilla no es válido o ya venció. Pide uno nuevo en la ventanilla de tu
+            caja.
+          </p>
+          <form method="post" th:action="@{/activate}">
+            <label
+              >Número de socio
+              <input name="memberNumber" inputmode="numeric" autocomplete="username" required />
+            </label>
+            <label
+              >Código de ventanilla
+              <input name="activationCode" autocomplete="off" required />
+            </label>
+            <label
+              >Nueva contraseña
+              <input
+                name="newPassword"
+                type="password"
+                autocomplete="new-password"
+                minlength="12"
+                required
+              />
+            </label>
+            <button type="submit">Activar cuenta</button>
+          </form>
+          <p><a th:href="@{/login}">Volver a iniciar sesión</a></p>
         </main>
-    </noscript>
-</div>
-</body>
+      </noscript>
+    </div>
+  </body>
 </html>

@@ -2,11 +2,17 @@ package com.solidariaplus.membership.membermanagement.application.event;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.solidariaplus.membership.membermanagement.domain.event.*;
+import com.solidariaplus.membership.membermanagement.application.observability.MemberManagementMetrics;
+import com.solidariaplus.membership.membermanagement.domain.event.EligibilityChanged;
+import com.solidariaplus.membership.membermanagement.domain.event.EligibilityHeartbeat;
+import com.solidariaplus.membership.membermanagement.domain.event.MemberAdmitted;
+import com.solidariaplus.membership.membermanagement.domain.event.MemberRegistered;
+import com.solidariaplus.membership.membermanagement.domain.event.MemberSuspended;
+import com.solidariaplus.membership.membermanagement.domain.event.MembershipEnded;
+import com.solidariaplus.membership.membermanagement.domain.event.ScreeningMatchFound;
 import com.solidariaplus.membership.membermanagement.domain.model.OutboxEvent;
-import com.solidariaplus.membership.membermanagement.domain.port.out.KafkaEventPublisher;
-import com.solidariaplus.membership.membermanagement.domain.port.out.OutboxRepository;
-import com.solidariaplus.membership.membermanagement.infrastructure.observability.MemberManagementMetrics;
+import com.solidariaplus.membership.membermanagement.domain.port.output.KafkaEventPublisher;
+import com.solidariaplus.membership.membermanagement.domain.port.output.OutboxRepository;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class OutboxProcessor {
 
-    private static final Logger log = LoggerFactory.getLogger(OutboxProcessor.class);
+    private static final Logger LOG = LoggerFactory.getLogger(OutboxProcessor.class);
     private static final int BATCH_SIZE = 100;
 
     private final OutboxRepository outboxRepository;
@@ -52,7 +58,7 @@ public class OutboxProcessor {
                     }
                 } catch (Exception e) {
                     metrics.recordOutboxFailure(event.getEventType());
-                    log.error(
+                    LOG.error(
                             "Outbox publish failed (event_id={}, event_type={}, error_type={})",
                             event.getEventId(),
                             metrics.eventTypeLabel(event.getEventType()),

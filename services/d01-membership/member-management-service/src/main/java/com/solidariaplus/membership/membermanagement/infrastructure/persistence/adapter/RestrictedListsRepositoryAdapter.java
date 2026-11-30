@@ -1,7 +1,7 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.persistence.adapter;
 
 import com.solidariaplus.membership.membermanagement.domain.model.RestrictedList;
-import com.solidariaplus.membership.membermanagement.domain.port.out.RestrictedListsRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.RestrictedListsRepository;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.RestrictedListJpaEntity;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.RestrictedListJpaRepository;
 import java.util.List;

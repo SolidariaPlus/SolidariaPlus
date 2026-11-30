@@ -1,7 +1,7 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.persistence.adapter;
 
 import com.solidariaplus.membership.membermanagement.domain.model.OutboxEvent;
-import com.solidariaplus.membership.membermanagement.domain.port.out.OutboxRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.OutboxRepository;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.OutboxEventJpaEntity;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.OutboxEventJpaRepository;
 import java.time.Instant;

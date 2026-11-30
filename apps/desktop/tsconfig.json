@@ -3,6 +3,7 @@
   "compilerOptions": {
     "types": ["node", "vite/client"],
     "baseUrl": ".",
+    "ignoreDeprecations": "6.0",
     "paths": {
       "@main/*": ["src/main/*"],
       "@renderer/*": ["src/renderer/src/*"],

@@ -1,4 +1,5 @@
 import { hasAnyRole, type AuthClaims } from "@solidariaplus/auth";
+import { DASHBOARD_TITLES, describeRoles } from "@solidariaplus/ui";
 
 export const ROLES = {
   member: "MEMBER",
@@ -9,14 +10,14 @@ export const ROLES = {
 } as const;
 
 export const ROLE_DASHBOARDS = [
-  { role: ROLES.member, path: "/member", title: "Inicio del socio" },
-  { role: ROLES.teller, path: "/teller", title: "Panel de ventanilla" },
-  { role: ROLES.board, path: "/board", title: "Panel de junta directiva" },
-  { role: ROLES.accountant, path: "/accounting", title: "Panel de contabilidad" },
+  { role: ROLES.member, path: "/member", title: DASHBOARD_TITLES.MEMBER },
+  { role: ROLES.teller, path: "/teller", title: DASHBOARD_TITLES.TELLER },
+  { role: ROLES.board, path: "/board", title: DASHBOARD_TITLES.BOARD },
+  { role: ROLES.accountant, path: "/accounting", title: DASHBOARD_TITLES.ACCOUNTANT },
   {
     role: ROLES.externalConsultant,
     path: "/consulting",
-    title: "Panel de consultoría externa",
+    title: DASHBOARD_TITLES.EXTERNAL_CONSULTANT,
   },
 ] as const;
 
@@ -24,19 +25,6 @@ export const FUNCTIONS = {
   president: "PRESIDENT",
   compliance: "COMPLIANCE",
 } as const;
-
-const ROLE_LABELS: Readonly<Record<string, string>> = {
-  MEMBER: "Socio",
-  TELLER: "Cajero",
-  BOARD: "Junta directiva",
-  ACCOUNTANT: "Contabilidad",
-  EXTERNAL_CONSULTANT: "Consultoría externa",
-};
-
-const FUNCTION_LABELS: Readonly<Record<string, string>> = {
-  PRESIDENT: "Presidencia",
-  COMPLIANCE: "Cumplimiento",
-};
 
 export interface AccessRequirement {
   readonly roles?: readonly string[];
@@ -65,9 +53,5 @@ export function satisfies(claims: AuthClaims | undefined, requirement: AccessReq
 }
 
 export function roleLabels(claims: AuthClaims | undefined): readonly string[] {
-  if (!claims) return [];
-  return [
-    ...claims.roles.map((role) => ROLE_LABELS[role] ?? role),
-    ...claims.functions.map((fn) => FUNCTION_LABELS[fn] ?? fn),
-  ];
+  return claims ? describeRoles(claims.roles, claims.functions) : [];
 }

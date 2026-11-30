@@ -1,6 +1,12 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -36,7 +42,6 @@ public class SettlementJpaEntity {
     @Column(name = "authorized_at")
     private Instant authorizedAt;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
     private String status;
 

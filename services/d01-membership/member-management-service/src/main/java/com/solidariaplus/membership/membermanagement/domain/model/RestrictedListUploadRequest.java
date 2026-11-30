@@ -29,8 +29,12 @@ public final class RestrictedListUploadRequest {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         RestrictedListUploadRequest that = (RestrictedListUploadRequest) o;
         return Objects.equals(presignedUrl, that.presignedUrl)
                 && Objects.equals(listId, that.listId)

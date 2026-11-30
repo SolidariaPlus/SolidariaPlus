@@ -1,13 +1,13 @@
 package com.solidariaplus.membership.membermanagement.application.service;
 
+import com.solidariaplus.membership.membermanagement.application.observability.MemberManagementMetrics;
 import com.solidariaplus.membership.membermanagement.domain.error.ValidationException;
 import com.solidariaplus.membership.membermanagement.domain.model.RestrictedList;
 import com.solidariaplus.membership.membermanagement.domain.model.RestrictedListUploadRequest;
 import com.solidariaplus.membership.membermanagement.domain.port.in.RequestRestrictedListUploadUseCase;
-import com.solidariaplus.membership.membermanagement.domain.port.out.EventPublisherPort;
-import com.solidariaplus.membership.membermanagement.domain.port.out.RestrictedListStoragePort;
-import com.solidariaplus.membership.membermanagement.domain.port.out.RestrictedListsRepository;
-import com.solidariaplus.membership.membermanagement.infrastructure.observability.MemberManagementMetrics;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EventPublisherPort;
+import com.solidariaplus.membership.membermanagement.domain.port.output.RestrictedListStoragePort;
+import com.solidariaplus.membership.membermanagement.domain.port.output.RestrictedListsRepository;
 import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class RestrictedListUploadService implements RequestRestrictedListUploadUseCase {
 
-    private static final Logger log = LoggerFactory.getLogger(RestrictedListUploadService.class);
+    private static final Logger LOG = LoggerFactory.getLogger(RestrictedListUploadService.class);
     private final RestrictedListsRepository restrictedListsRepository;
     private final RestrictedListStoragePort storagePort;
     private final EventPublisherPort eventPublisher;
@@ -55,7 +55,7 @@ public class RestrictedListUploadService implements RequestRestrictedListUploadU
             presignedUrl = storagePort.generatePresignedUploadUrl(filename, contentType, listId, expiresAt);
         } catch (RuntimeException e) {
             metrics.recordDependencyFailure("s3", "presign_restricted_list_upload");
-            log.error(
+            LOG.error(
                     "S3 presigned URL generation failed (error_type={})",
                     e.getClass().getSimpleName());
             throw new IllegalStateException("Restricted-list upload is temporarily unavailable");

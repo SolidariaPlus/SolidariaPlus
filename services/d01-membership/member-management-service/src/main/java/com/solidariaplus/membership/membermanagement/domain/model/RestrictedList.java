@@ -48,8 +48,12 @@ public final class RestrictedList {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         RestrictedList that = (RestrictedList) o;
         return Objects.equals(listId, that.listId);
     }

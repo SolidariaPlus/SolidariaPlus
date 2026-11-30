@@ -1,6 +1,15 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa;
 
-import jakarta.persistence.*;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -31,7 +40,6 @@ public class EligibilityJpaEntity {
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "eligibility_restrictions", joinColumns = @JoinColumn(name = "member_id"))
     @Column(name = "restriction", nullable = false, length = 30)
-    @Enumerated(EnumType.STRING)
     private java.util.List<String> restrictions;
 
     @Column(name = "effective_at", nullable = false)

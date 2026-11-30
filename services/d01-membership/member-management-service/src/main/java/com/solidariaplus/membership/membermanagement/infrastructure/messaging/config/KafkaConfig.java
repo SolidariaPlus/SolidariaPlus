@@ -13,28 +13,36 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.config.TopicBuilder;
-import org.springframework.kafka.core.*;
+import org.springframework.kafka.core.ConsumerFactory;
+import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaAdmin;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.FixedBackOff;
 
 @Configuration
 public class KafkaConfig {
 
-    @Value("${spring.kafka.bootstrap-servers}")
-    private String bootstrapServers;
+    private final String bootstrapServers;
+    private final String groupId;
+    private final String securityProtocol;
+    private final String saslMechanism;
+    private final String jaasConfig;
 
-    @Value("${spring.kafka.consumer.group-id}")
-    private String groupId;
-
-    @Value("${spring.kafka.security.protocol}")
-    private String securityProtocol;
-
-    @Value("${spring.kafka.security.sasl.mechanism}")
-    private String saslMechanism;
-
-    @Value("${spring.kafka.security.sasl.jaas-config}")
-    private String jaasConfig;
+    public KafkaConfig(
+            @Value("${spring.kafka.bootstrap-servers}") String bootstrapServers,
+            @Value("${spring.kafka.consumer.group-id}") String groupId,
+            @Value("${spring.kafka.security.protocol}") String securityProtocol,
+            @Value("${spring.kafka.security.sasl.mechanism}") String saslMechanism,
+            @Value("${spring.kafka.security.sasl.jaas-config}") String jaasConfig) {
+        this.bootstrapServers = bootstrapServers;
+        this.groupId = groupId;
+        this.securityProtocol = securityProtocol;
+        this.saslMechanism = saslMechanism;
+        this.jaasConfig = jaasConfig;
+    }
 
     @Bean
     public ProducerFactory<String, String> producerFactory() {

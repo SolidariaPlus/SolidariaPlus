@@ -53,8 +53,12 @@ public final class BondCertified {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         BondCertified that = (BondCertified) o;
         return Objects.equals(eventId, that.eventId);
     }

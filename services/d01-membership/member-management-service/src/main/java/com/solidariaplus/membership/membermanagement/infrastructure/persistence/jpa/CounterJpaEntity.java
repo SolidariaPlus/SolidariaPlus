@@ -1,12 +1,14 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "counters")
 public class CounterJpaEntity {
     @Id
-    @Enumerated(EnumType.STRING)
     @Column(name = "name", nullable = false, length = 30)
     private String name;
 

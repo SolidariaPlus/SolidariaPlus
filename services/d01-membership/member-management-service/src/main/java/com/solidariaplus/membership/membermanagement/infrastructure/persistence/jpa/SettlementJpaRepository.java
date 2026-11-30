@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 @Repository
+// Underscores are Spring Data property traversal in derived queries.
+@SuppressWarnings("checkstyle:MethodName")
 public interface SettlementJpaRepository extends JpaRepository<SettlementJpaEntity, UUID> {
     Optional<SettlementJpaEntity> findByMember_MemberId(UUID memberId);
 

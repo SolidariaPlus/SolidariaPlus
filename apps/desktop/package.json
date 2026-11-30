@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "tsc --noEmit && electron-vite build",
-    "build:local": "cross-env NODE_ENV=development pnpm build",
-    "build:qa": "cross-env NODE_ENV=qa pnpm build",
-    "build:prod": "cross-env NODE_ENV=production pnpm build",
+    "build:local": "cross-env SOLIDARIA_ENV=local pnpm build",
+    "build:qa": "cross-env SOLIDARIA_ENV=qa pnpm build",
+    "build:prod": "cross-env SOLIDARIA_ENV=production pnpm build",
+    "dist:local": "pnpm build:local && electron-builder --win nsis -c.win.signAndEditExecutable=false",
+    "dist:qa": "pnpm build:qa && electron-builder --win nsis",
+    "dist:prod": "pnpm build:prod && electron-builder --win nsis",
     "preview": "electron-vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -17,8 +20,9 @@
     "clean": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@mui/icons-material": "^6.1.0",
-    "@mui/material": "^6.1.0",
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/material": "^9.6.0",
     "@solidariaplus/auth": "workspace:*",
     "@solidariaplus/ui": "workspace:*",
     "react": "^19.3.1",
@@ -127,10 +131,6 @@
       "icon": "build-resources/icon.png",
       "category": "Office"
     },
-    "appImage": {
-      "runtimeFileName": "AppRun"
-    },
-    "afterSign": "scripts/notarize.js",
     "publish": null
   }
 }

@@ -5,11 +5,13 @@ import com.solidariaplus.membership.membermanagement.domain.model.Member;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberNumber;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberStatus;
-import com.solidariaplus.membership.membermanagement.domain.port.out.MemberRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.MemberRepository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.stereotype.Service;
 
+@Service
 public class MemberQueryService {
 
     private final MemberRepository memberRepository;

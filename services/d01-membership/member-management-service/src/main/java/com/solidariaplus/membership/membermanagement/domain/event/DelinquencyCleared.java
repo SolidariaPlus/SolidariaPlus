@@ -46,8 +46,12 @@ public final class DelinquencyCleared {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         DelinquencyCleared that = (DelinquencyCleared) o;
         return Objects.equals(eventId, that.eventId);
     }

@@ -1,5 +1,5 @@
 import { Box } from "@mui/material";
-import { ActionCard, PlaceholderCard } from "@solidariaplus/ui";
+import { ActionCard, PlaceholderCard, RoleDashboard } from "@solidariaplus/ui";
 import { Link as RouterLink } from "react-router";
 import {
   CAN_ISSUE_ACTIVATION_CODES,
@@ -39,6 +39,13 @@ export function HomePage({ storage, title = "Tu inicio", dashboardRole }: HomePa
             : undefined
         }
       />
+      {claims && (
+        <RoleDashboard
+          subject={claims.subject}
+          roles={dashboardRole ? [dashboardRole] : claims.roles}
+          functions={claims.functions}
+        />
+      )}
       <Box
         sx={{
           display: "grid",

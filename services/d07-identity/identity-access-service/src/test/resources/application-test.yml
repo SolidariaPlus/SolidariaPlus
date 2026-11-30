@@ -1,4 +1,11 @@
 spring:
+  cloud:
+    aws:
+      # No AWS account or region in the tests.
+      secretsmanager:
+        enabled: false
+      parameterstore:
+        enabled: false
   flyway:
     enabled: true
     locations: classpath:db/migration,classpath:db/seed

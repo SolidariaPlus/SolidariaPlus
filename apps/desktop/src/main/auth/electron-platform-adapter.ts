@@ -27,6 +27,7 @@ export class ElectronPlatformAdapter implements PlatformAdapter {
   readonly transactionStore: TransactionStore;
   private readonly redirectUriBase: string;
   private loopbackPort: number | undefined;
+  private redirectReceiver: (() => Promise<URL>) | undefined;
 
   constructor(redirectUriBase: string = "http://127.0.0.1", vault?: RefreshTokenVault) {
     this.redirectUriBase = redirectUriBase;
@@ -38,11 +39,23 @@ export class ElectronPlatformAdapter implements PlatformAdapter {
     this.loopbackPort = port;
   }
 
+  setRedirectReceiver(receiver: (() => Promise<URL>) | undefined): void {
+    this.redirectReceiver = receiver;
+  }
+
   async prepareRedirectUri(configuredRedirectUri: string): Promise<string> {
-    if (this.loopbackPort) {
-      return `${this.redirectUriBase}:${this.loopbackPort}/callback`;
+    if (!this.loopbackPort) return configuredRedirectUri;
+
+    const redirectUri = new URL(configuredRedirectUri);
+    const configuredBase = new URL(this.redirectUriBase);
+    if (
+      !["127.0.0.1", "localhost", "::1"].includes(redirectUri.hostname) ||
+      redirectUri.hostname !== configuredBase.hostname
+    ) {
+      throw new Error("Desktop redirect URI must use a loopback host");
     }
-    return configuredRedirectUri;
+    redirectUri.port = String(this.loopbackPort);
+    return redirectUri.toString();
   }
 
   async openAuthorization(url: URL): Promise<void> {
@@ -50,7 +63,10 @@ export class ElectronPlatformAdapter implements PlatformAdapter {
   }
 
   async receiveRedirect(): Promise<URL> {
-    throw new Error("receiveRedirect should not be called directly; use LoopbackServer");
+    if (!this.redirectReceiver) {
+      throw new Error("No loopback callback receiver is available");
+    }
+    return this.redirectReceiver();
   }
 }
 

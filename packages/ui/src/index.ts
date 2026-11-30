@@ -43,3 +43,12 @@ export { StatusBadge } from "./components/StatusBadge";
 export type { StatusBadgeProps, StatusTone } from "./components/StatusBadge";
 export { StatusScreen } from "./components/StatusScreen";
 export type { StatusScreenProps } from "./components/StatusScreen";
+export {
+  DASHBOARD_TITLES,
+  describeRoles,
+  mockPersonFor,
+  mockRoleDataFor,
+} from "./dashboard/mock-data";
+export type { MockMetric, MockPerson, MockRoleData } from "./dashboard/mock-data";
+export { RoleDashboard } from "./dashboard/RoleDashboard";
+export type { RoleDashboardProps } from "./dashboard/RoleDashboard";

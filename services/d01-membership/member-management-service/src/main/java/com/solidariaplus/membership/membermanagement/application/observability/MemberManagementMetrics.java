@@ -1,4 +1,4 @@
-package com.solidariaplus.membership.membermanagement.infrastructure.observability;
+package com.solidariaplus.membership.membermanagement.application.observability;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;

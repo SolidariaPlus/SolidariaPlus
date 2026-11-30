@@ -22,8 +22,12 @@ public final class AssemblyMinutes {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         AssemblyMinutes that = (AssemblyMinutes) o;
         return Objects.equals(number, that.number) && Objects.equals(date, that.date);
     }

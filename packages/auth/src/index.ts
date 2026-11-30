@@ -4,12 +4,14 @@ export type {
   AuthClientDependencies,
   AuthStateListener,
   SignInOptions,
+  OAuthClientCollaborators,
 } from "./auth-client.js";
 
 export {
   jsonConfigSource,
   loadRuntimeConfig,
   parseRuntimeConfig,
+  trimTrailingSlash,
 } from "./config/runtime-config.js";
 export type {
   AuthEndpoints,

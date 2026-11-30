@@ -1,5 +1,4 @@
 import { Box, CircularProgress, Typography } from "@mui/material";
-import type { ReactNode } from "react";
 
 interface FullPageProgressProps {
   readonly message: string;

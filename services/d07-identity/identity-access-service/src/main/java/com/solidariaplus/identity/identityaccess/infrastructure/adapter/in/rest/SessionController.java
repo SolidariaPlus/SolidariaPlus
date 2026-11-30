@@ -40,6 +40,8 @@ class SessionController {
 
     private static void invalidateWebSession(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        if (session != null) session.invalidate();
+        if (session != null) {
+            session.invalidate();
+        }
     }
 }

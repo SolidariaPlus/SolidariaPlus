@@ -1,43 +1,19 @@
 import { createServer, IncomingMessage, Server, ServerResponse } from "node:http";
 import { URL } from "node:url";
-import { timingSafeEqual } from "node:crypto";
-import type { AuthorizationTransaction } from "@solidariaplus/auth";
-
-export interface LoopbackServerOptions {
-  readonly expectedState: string;
-  readonly transaction: AuthorizationTransaction;
-  readonly tokenEndpoint: string;
-  readonly clientId: string;
-  readonly codeVerifier: string;
-  readonly redirectUri: string;
-}
-
-export interface TokenResponse {
-  readonly accessToken: string;
-  readonly refreshToken?: string;
-  readonly idToken?: string;
-  readonly expiresIn: number;
-  readonly tokenType: string;
-  readonly scope: string;
-}
 
 export class LoopbackServer {
   private readonly server: Server;
-  private readonly options: LoopbackServerOptions;
-  private resolvePromise: (value: TokenResponse) => void;
-  private rejectPromise: (error: Error) => void;
-  private readonly promise: Promise<TokenResponse>;
+  private resolvePromise: (value: URL) => void;
+  private readonly promise: Promise<URL>;
   private port: number;
+  private callbackReceived = false;
 
-  constructor(options: LoopbackServerOptions) {
-    this.options = options;
+  constructor() {
     this.server = createServer(this.handleRequest.bind(this));
     this.port = 0;
     this.resolvePromise = () => {};
-    this.rejectPromise = () => {};
-    this.promise = new Promise((resolve, reject) => {
+    this.promise = new Promise((resolve) => {
       this.resolvePromise = resolve;
-      this.rejectPromise = reject;
     });
   }
 
@@ -64,98 +40,36 @@ export class LoopbackServer {
     return `http://127.0.0.1:${this.port}/callback`;
   }
 
-  async waitForCallback(): Promise<TokenResponse> {
+  async waitForCallback(): Promise<URL> {
     return this.promise;
   }
 
-  private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  private handleRequest(req: IncomingMessage, res: ServerResponse): void {
     if (!req.url) {
-      this.sendResponse(res, 400, "Bad Request", "Missing URL");
-      this.rejectPromise(new Error("Missing URL in callback"));
+      this.sendResponse(res, 400, "Solicitud inválida", "No se recibió una URL.");
+      return;
+    }
+
+    if (req.method !== "GET") {
+      this.sendResponse(res, 405, "Método no permitido", "Use el flujo de inicio de sesión.");
       return;
     }
 
     const url = new URL(req.url, `http://127.0.0.1:${this.port}`);
     if (url.pathname !== "/callback") {
-      this.sendResponse(res, 404, "Not Found", "Invalid callback path");
-      this.rejectPromise(new Error("Invalid callback path"));
+      this.sendResponse(res, 404, "No encontrado", "La ruta solicitada no existe.");
       return;
     }
 
-    const state = url.searchParams.get("state");
-    const code = url.searchParams.get("code");
-    const error = url.searchParams.get("error");
-    const errorDescription = url.searchParams.get("error_description");
-
-    if (error) {
-      this.sendResponse(res, 400, "Authorization Error", errorDescription ?? error);
-      this.rejectPromise(new Error(`Authorization failed: ${error} - ${errorDescription ?? ""}`));
-      this.shutdown();
+    if (this.callbackReceived) {
+      this.sendResponse(res, 409, "Respuesta ya recibida", "Vuelve a la aplicación.");
       return;
     }
 
-    if (!state || !code) {
-      this.sendResponse(res, 400, "Bad Request", "Missing state or code parameter");
-      this.rejectPromise(new Error("Missing state or code in callback"));
-      this.shutdown();
-      return;
-    }
-
-    if (!timingSafeEqual(Buffer.from(state), Buffer.from(this.options.expectedState))) {
-      this.sendResponse(res, 400, "Invalid State", "State parameter does not match");
-      this.rejectPromise(new Error("State mismatch in authorization response"));
-      this.shutdown();
-      return;
-    }
-
-    try {
-      const tokens = await this.exchangeCodeForTokens(code);
-      this.sendResponse(res, 200, "Success", this.getSuccessHtml());
-      this.resolvePromise(tokens);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Token exchange failed";
-      this.sendResponse(res, 500, "Token Exchange Failed", message);
-      this.rejectPromise(err instanceof Error ? err : new Error(message));
-    } finally {
-      this.shutdown();
-    }
-  }
-
-  private async exchangeCodeForTokens(code: string): Promise<TokenResponse> {
-    const params = new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: this.options.redirectUri,
-      code_verifier: this.options.codeVerifier,
-      client_id: this.options.clientId,
-    });
-
-    const response = await fetch(this.options.tokenEndpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Accept: "application/json",
-      },
-      body: params.toString(),
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => "");
-      throw new Error(
-        `Token endpoint error: ${response.status} ${response.statusText} - ${errorBody}`,
-      );
-    }
-
-    const data = (await response.json()) as Record<string, unknown>;
-
-    return {
-      accessToken: data.access_token as string,
-      refreshToken: data.refresh_token as string | undefined,
-      idToken: data.id_token as string | undefined,
-      expiresIn: (data.expires_in as number) ?? 3600,
-      tokenType: (data.token_type as string) ?? "Bearer",
-      scope: (data.scope as string) ?? "",
-    };
+    this.callbackReceived = true;
+    this.sendResponse(res, 200, "Respuesta recibida", this.getSuccessHtml());
+    this.resolvePromise(url);
+    this.shutdown();
   }
 
   private sendResponse(res: ServerResponse, statusCode: number, title: string, body: string): void {
@@ -189,26 +103,18 @@ export class LoopbackServer {
   }
 
   private getSuccessHtml(): string {
-    return `¡Inicio de sesión completado! Puedes cerrar esta ventana y volver a la aplicación.`;
+    return "Vuelve a la aplicación SolidariaPlus para continuar.";
   }
 
   private shutdown(): void {
     this.server.close();
   }
+
+  close(): void {
+    if (this.server.listening) this.shutdown();
+  }
 }
 
-export function createLoopbackServer(
-  transaction: AuthorizationTransaction,
-  tokenEndpoint: string,
-  clientId: string,
-  redirectUri: string,
-): LoopbackServer {
-  return new LoopbackServer({
-    expectedState: transaction.state,
-    transaction,
-    tokenEndpoint,
-    clientId,
-    codeVerifier: transaction.codeVerifier,
-    redirectUri,
-  });
+export function createLoopbackServer(): LoopbackServer {
+  return new LoopbackServer();
 }

@@ -1,5 +1,6 @@
 package com.solidariaplus.identity.identityaccess.infrastructure.adapter.in.rest;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -11,13 +12,13 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.authorization.AuthorityAuthorizationManager;
 import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -27,9 +28,10 @@ class ApiSecurityConfig {
 
     @Bean
     @Order(2)
-    SecurityFilterChain apiFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain apiFilterChain(HttpSecurity http, CorsConfigurationSource apiCorsConfigurationSource)
+            throws Exception {
         http.securityMatcher("/members/**", "/staff/**", "/sessions/**")
-                .cors(cors -> cors.configurationSource(apiCorsConfigurationSource()))
+                .cors(cors -> cors.configurationSource(apiCorsConfigurationSource))
                 .authorizeHttpRequests(requests -> requests.requestMatchers(
                                 HttpMethod.POST, "/members/*/activation-codes", "/members/by-number/*/activation-codes")
                         .hasRole("TELLER")
@@ -41,8 +43,14 @@ class ApiSecurityConfig {
                         .authenticated())
                 .oauth2ResourceServer(server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(authentication())))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(AbstractHttpConfigurer::disable);
+                // CSRF abuses credentials the browser attaches by itself. Requests without cookies carry none,
+                // and the resource server already exempts bearer-token requests.
+                .csrf(csrf -> csrf.requireCsrfProtectionMatcher(ApiSecurityConfig::isUnsafeCookieRequest));
         return http.build();
+    }
+
+    private static boolean isUnsafeCookieRequest(HttpServletRequest request) {
+        return CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request) && request.getCookies() != null;
     }
 
     @Bean

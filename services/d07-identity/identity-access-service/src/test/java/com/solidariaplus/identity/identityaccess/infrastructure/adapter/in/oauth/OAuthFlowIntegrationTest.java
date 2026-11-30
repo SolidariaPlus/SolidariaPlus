@@ -256,6 +256,13 @@ class OAuthFlowIntegrationTest extends ServiceIntegrationTest {
     }
 
     @Test
+    void cookieRequestWithoutBearerTokenIsRejectedByCsrfProtection() throws Exception {
+        mockMvc.perform(post("/members/by-number/1003/activation-codes")
+                        .cookie(new jakarta.servlet.http.Cookie("JSESSIONID", "forged")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void unknownOrMalformedMemberNumberIsNotFound() throws Exception {
         String token = accessTokenFor(TELLER_SUB);
         for (String number : List.of("9999999999", "12ab")) {

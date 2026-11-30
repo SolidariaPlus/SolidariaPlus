@@ -90,8 +90,11 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function trimTrailingSlash(value: string): string {
-  return value.replace(/\/+$/, "");
+// A loop instead of /\/+$/, which backtracks quadratically on long runs of "/".
+export function trimTrailingSlash(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end -= 1;
+  return value.slice(0, end);
 }
 
 function configurationError(detail: string): AuthError {
