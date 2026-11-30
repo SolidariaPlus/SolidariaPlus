@@ -23,7 +23,7 @@ jobs:
     name: Build Windows (NSIS)
     runs-on: windows-latest
     env:
-      NODE_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'qa' }}
+      SOLIDARIA_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'qa' }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,7 +49,7 @@ jobs:
     name: Build macOS (DMG)
     runs-on: macos-latest
     env:
-      NODE_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'qa' }}
+      SOLIDARIA_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'qa' }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
@@ -76,7 +76,7 @@ jobs:
     name: Build Linux (AppImage)
     runs-on: ubuntu-latest
     env:
-      NODE_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'qa' }}
+      SOLIDARIA_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'qa' }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

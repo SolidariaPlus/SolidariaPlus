@@ -1,4 +1,6 @@
 import { safeStorage, app } from "electron";
+import { readFileSync, writeFileSync, unlinkSync, existsSync } from "node:fs";
+import { join } from "node:path";
 import type { RefreshTokenVault } from "@solidariaplus/auth";
 
 const REFRESH_TOKEN_KEY = "solidaria.refresh_token";
@@ -26,7 +28,8 @@ export class SafeStorageRefreshTokenVault implements RefreshTokenVault {
 
   async write(refreshToken: string): Promise<void> {
     if (!safeStorage.isEncryptionAvailable()) {
-      throw new Error("safeStorage encryption is not available on this platform");
+      const cause = new Error("Encryption unavailable");
+      throw new Error("safeStorage encryption is not available on this platform", { cause });
     }
 
     try {
@@ -34,7 +37,8 @@ export class SafeStorageRefreshTokenVault implements RefreshTokenVault {
       this.storeBuffer(encrypted);
     } catch (error) {
       console.error("[safe-storage] Failed to encrypt refresh token:", error);
-      throw new Error("Failed to store refresh token securely");
+      if (error instanceof Error) throw error;
+      throw new Error("Failed to store refresh token securely", { cause: error });
     }
   }
 
@@ -48,13 +52,11 @@ export class SafeStorageRefreshTokenVault implements RefreshTokenVault {
 
   private getStoredBuffer(): Buffer | undefined {
     const userDataPath = app.getPath("userData");
-    const fs = require("node:fs");
-    const path = require("node:path");
-    const filePath = path.join(userDataPath, REFRESH_TOKEN_KEY);
+    const filePath = join(userDataPath, REFRESH_TOKEN_KEY);
 
     try {
-      if (fs.existsSync(filePath)) {
-        return fs.readFileSync(filePath);
+      if (existsSync(filePath)) {
+        return readFileSync(filePath);
       }
     } catch (error) {
       console.error("[safe-storage] Failed to read token file:", error);
@@ -64,12 +66,10 @@ export class SafeStorageRefreshTokenVault implements RefreshTokenVault {
 
   private storeBuffer(buffer: Buffer): void {
     const userDataPath = app.getPath("userData");
-    const fs = require("node:fs");
-    const path = require("node:path");
-    const filePath = path.join(userDataPath, REFRESH_TOKEN_KEY);
+    const filePath = join(userDataPath, REFRESH_TOKEN_KEY);
 
     try {
-      fs.writeFileSync(filePath, buffer, { mode: 0o600 });
+      writeFileSync(filePath, buffer, { mode: 0o600 });
     } catch (error) {
       console.error("[safe-storage] Failed to write token file:", error);
       throw error;
@@ -78,13 +78,11 @@ export class SafeStorageRefreshTokenVault implements RefreshTokenVault {
 
   private clearStoredBuffer(): void {
     const userDataPath = app.getPath("userData");
-    const fs = require("node:fs");
-    const path = require("node:path");
-    const filePath = path.join(userDataPath, REFRESH_TOKEN_KEY);
+    const filePath = join(userDataPath, REFRESH_TOKEN_KEY);
 
     try {
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
+      if (existsSync(filePath)) {
+        unlinkSync(filePath);
       }
     } catch (error) {
       console.error("[safe-storage] Failed to delete token file:", error);

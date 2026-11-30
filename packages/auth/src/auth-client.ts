@@ -44,7 +44,7 @@ export interface AuthClientDependencies {
   readonly onSignInRequired?: SignInRequiredHandler;
 }
 
-interface OAuthClientCollaborators {
+export interface OAuthClientCollaborators {
   readonly config: AuthRuntimeConfig;
   readonly platform: PlatformAdapter;
   readonly crypto: CryptoProvider;

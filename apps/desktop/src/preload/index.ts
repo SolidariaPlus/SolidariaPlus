@@ -1,10 +1,10 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { AuthClaims, SignOutScope } from "@solidariaplus/auth";
+import type { AuthConfigResponse, SessionResponse } from "@shared/ipc-types";
 
 const authApi = {
-  getConfig: (): Promise<any> => ipcRenderer.invoke("auth:getConfig"),
-  getSession: (): Promise<{ accessToken: string; claims: AuthClaims | undefined } | null> =>
-    ipcRenderer.invoke("auth:getSession"),
+  getConfig: (): Promise<AuthConfigResponse> => ipcRenderer.invoke("auth:getConfig"),
+  getSession: (): Promise<SessionResponse | null> => ipcRenderer.invoke("auth:getSession"),
   signIn: (): Promise<void> => ipcRenderer.invoke("auth:signIn"),
   signOut: (scope?: SignOutScope): Promise<void> => ipcRenderer.invoke("auth:signOut", scope),
   onAuthStateChange: (listener: (claims: AuthClaims | undefined) => void): (() => void) => {
@@ -31,9 +31,22 @@ const appApi = {
   quit: (): Promise<void> => ipcRenderer.invoke("app:quit"),
 };
 
-contextBridge.exposeInMainWorld("solidaria", {
-  platform: process.platform,
-  auth: authApi,
-  window: windowApi,
-  app: appApi,
-});
+console.log("[preload] Starting preload script");
+console.log("[preload] process.platform:", process.platform);
+console.log("[preload] contextBridge available:", typeof contextBridge !== "undefined");
+console.log("[preload] ipcRenderer available:", typeof ipcRenderer !== "undefined");
+
+try {
+  console.log("[preload] Exposing solidaria API");
+
+  contextBridge.exposeInMainWorld("solidaria", {
+    platform: process.platform,
+    auth: authApi,
+    window: windowApi,
+    app: appApi,
+  });
+
+  console.log("[preload] solidaria API exposed successfully");
+} catch (error) {
+  console.error("[preload] Error exposing API:", error);
+}

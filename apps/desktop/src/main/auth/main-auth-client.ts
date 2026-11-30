@@ -1,7 +1,6 @@
 import { ipcMain, BrowserWindow } from "electron";
 import {
   createAuthClient,
-  createAuthorizationRequest,
   type AuthClient,
   type AuthRuntimeConfig,
   type AuthClaims,
@@ -71,12 +70,21 @@ export class MainAuthClient {
       }
     });
     ipcMain.handle("auth:signIn", async () => this.startSignIn());
-    ipcMain.handle("auth:signOut", async (_event, scope: SignOutScope = "current") => {
-      return this.signOut(scope);
-    });
-    ipcMain.handle("auth:subscribe", (_event, _callbackId: string) => {
-      return true;
-    });
+    ipcMain.handle(
+      "auth:signOut",
+      async (_event: Electron.IpcMainInvokeEvent, scope: SignOutScope = "current") => {
+        void _event;
+        return this.signOut(scope);
+      },
+    );
+    ipcMain.handle(
+      "auth:subscribe",
+      async (_event: Electron.IpcMainInvokeEvent, _callbackId: string) => {
+        void _event;
+        void _callbackId;
+        return true;
+      },
+    );
 
     ipcMain.handle("auth:getAccessToken", async () => this.getAccessToken());
     ipcMain.handle("auth:getClaims", async () => this.getClaims());
@@ -95,64 +103,40 @@ export class MainAuthClient {
   }
 
   async startSignIn(): Promise<void> {
-    if (this.isSigningIn || !this.authClient || !this.platformAdapter || !this.config) {
-      throw new Error("Auth client not initialized or sign-in already in progress");
+    if (!this.authClient || !this.platformAdapter || !this.config) {
+      throw new Error("Auth client not initialized");
+    }
+    if (this.isSigningIn) {
+      return;
     }
 
     this.isSigningIn = true;
     this.events.onSignInStarted?.();
 
     try {
-      const { platform, crypto } = (this.authClient as any).deps;
-      const redirectUri = platform.prepareRedirectUri
-        ? await platform.prepareRedirectUri(this.config.redirectUri)
-        : this.config.redirectUri;
-      const request = await createAuthorizationRequest(this.config, { redirectUri }, crypto);
-      await platform.transactionStore.save(request.transaction);
+      const loopbackServer = createLoopbackServer();
+      this.loopbackServer = loopbackServer;
+      const port = await loopbackServer.start();
+      this.platformAdapter.setLoopbackPort(port);
+      this.platformAdapter.setRedirectReceiver(() => loopbackServer.waitForCallback());
 
-      this.loopbackServer = createLoopbackServer(
-        request.transaction,
-        this.config.endpoints.token,
-        this.config.clientId,
-        redirectUri,
-      );
-
-      const port = await this.loopbackServer.start();
-      platform.setLoopbackPort(port);
-
-      const authUrl = new URL(this.config.endpoints.authorization);
-      authUrl.searchParams.set("redirect_uri", this.loopbackServer.getRedirectUri());
-
-      await platform.openAuthorization(authUrl);
-
-      const tokens = await this.loopbackServer.waitForCallback();
+      await this.authClient.signIn();
+      const claims = await this.authClient.completeSignIn();
+      this.platformAdapter.setRedirectReceiver(undefined);
+      loopbackServer.close();
       this.loopbackServer = undefined;
-
-      if (tokens.refreshToken) {
-        await platform.refreshTokenVault.write(tokens.refreshToken);
-      }
-
-      const sessionManager = (this.authClient as any).deps?.session;
-      if (sessionManager) {
-        sessionManager.accept({
-          accessToken: tokens.accessToken,
-          refreshToken: tokens.refreshToken,
-          idToken: tokens.idToken,
-          expiresAt: Date.now() + tokens.expiresIn * 1000,
-          tokenType: tokens.tokenType,
-          scope: tokens.scope,
-        });
-      }
-
-      const claims = (this.authClient as any).claimsOf(tokens.accessToken);
       this.isSigningIn = false;
       this.events.onSignInCompleted?.(claims);
       this.notifyAuthStateChange(claims);
     } catch (error) {
+      this.loopbackServer?.close();
+      this.loopbackServer = undefined;
+      this.platformAdapter?.setRedirectReceiver(undefined);
       this.isSigningIn = false;
       this.events.onSignInFailed?.(error instanceof Error ? error : new Error(String(error)));
       throw error;
     }
+    this.loopbackServer = undefined;
   }
 
   async signOut(scope: SignOutScope = "current"): Promise<void> {

@@ -1,5 +1,6 @@
 import { Box, Button, Stack, Typography } from "@mui/material";
-import { AuthShell, PageHeading, StatusBadge } from "@solidariaplus/ui";
+import { AuthShell, StatusBadge } from "@solidariaplus/ui";
+import { PageHeading } from "@renderer/components/PageHeading";
 import { useNavigate } from "react-router";
 import type { SessionEnd } from "../context/ElectronAuthContext";
 

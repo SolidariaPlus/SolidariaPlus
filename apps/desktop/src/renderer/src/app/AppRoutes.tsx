@@ -1,3 +1,5 @@
+import { Box, Typography } from "@mui/material";
+import { DASHBOARD_TITLES, PlaceholderCard, RoleDashboard } from "@solidariaplus/ui";
 import { Navigate, Outlet, type RouteObject, useLocation } from "react-router";
 import { useAuth } from "../features/auth/hooks/useAuth";
 import { FullPageProgress } from "@renderer/components/FullPageProgress";
@@ -23,7 +25,6 @@ const protectedRoutes: RouteObject[] = [
     children: [
       { path: "", element: <Navigate to="/dashboard" replace /> },
       { path: "dashboard", element: <DashboardPage /> },
-      { path: "settings", element: <SettingsPage /> },
     ],
   },
 ];
@@ -37,12 +38,10 @@ function AuthenticatedLayout({ children }: { readonly children: React.ReactNode 
   }
 
   if (status === "anonymous") {
+    // An ended session must not reopen the system browser on its own.
+    if (sessionEnd === "signed-out") return <Navigate to="/session-ended" replace />;
+    if (sessionEnd === "expired") return <Navigate to="/session-expired" replace />;
     return <Navigate to="/signin" replace state={{ from: location }} />;
-  }
-
-  if (sessionEnd) {
-    const destination = sessionEnd === "signed-out" ? "/session-ended" : "/session-expired";
-    return <Navigate to={destination} replace />;
   }
 
   return <AppShell>{children}</AppShell>;
@@ -50,21 +49,24 @@ function AuthenticatedLayout({ children }: { readonly children: React.ReactNode 
 
 function DashboardPage() {
   const { claims } = useAuth();
-  return (
-    <div>
-      <h1>Panel de control</h1>
-      <p>Bienvenido, {claims?.subject ?? "Usuario"}</p>
-      <p>Rol: {claims?.roles?.join(", ") ?? "Ninguno"}</p>
-    </div>
-  );
-}
+  if (!claims) return null;
+  const [role, ...otherRoles] = claims.roles;
+  const title =
+    role && otherRoles.length === 0
+      ? DASHBOARD_TITLES[role as keyof typeof DASHBOARD_TITLES]
+      : undefined;
 
-function SettingsPage() {
   return (
-    <div>
-      <h1>Configuración</h1>
-      <p>Página de configuración</p>
-    </div>
+    <Box>
+      <Typography variant="h1" sx={{ mb: 3 }}>
+        {title ?? "Tu inicio"}
+      </Typography>
+      <RoleDashboard subject={claims.subject} roles={claims.roles} functions={claims.functions} />
+      <PlaceholderCard
+        title="Tus módulos aparecerán aquí"
+        description="Ahorros, créditos y caja se mostrarán según tu rol cuando estén disponibles."
+      />
+    </Box>
   );
 }
 

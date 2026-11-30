@@ -1,13 +1,13 @@
 {
-  "issuer": "http://localhost:5173/auth",
+  "issuer": "http://127.0.0.1:8097/auth",
   "clientId": "solidaria-desktop",
   "redirectUri": "http://127.0.0.1:0/callback",
   "apiEndpoint": "http://localhost:5173/api",
   "scopes": ["openid", "offline_access"],
   "endpoints": {
-    "authorization": "http://localhost:5173/auth/oauth2/authorize",
-    "token": "http://localhost:5173/auth/oauth2/token",
-    "sessions": "http://localhost:5173/auth/sessions",
-    "activation": "http://localhost:5173/auth/activate"
+    "authorization": "http://127.0.0.1:8097/auth/oauth2/authorize",
+    "token": "http://127.0.0.1:8097/auth/oauth2/token",
+    "sessions": "http://127.0.0.1:8097/auth/sessions",
+    "activation": "http://127.0.0.1:8097/auth/activate"
   }
 }

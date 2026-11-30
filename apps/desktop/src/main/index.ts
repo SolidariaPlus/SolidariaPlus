@@ -5,9 +5,11 @@ import { loadMainRuntimeConfig } from "./config/runtime-config.js";
 import { getMainAuthClient } from "./auth/main-auth-client.js";
 import { IPC_CHANNELS } from "./ipc/channels.js";
 
+const preloadPath = join(__dirname, "../preload/index.js");
+
 let mainWindow: BrowserWindow | undefined;
 const windowManager = createWindowManager({
-  preloadPath: join(__dirname, "../preload/index.js"),
+  preloadPath,
   rendererUrl: process.env["ELECTRON_RENDERER_URL"],
 });
 const authClient = getMainAuthClient();

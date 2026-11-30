@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { BrowserWindow, type BrowserWindowConstructorOptions, screen } from "electron";
+import { BrowserWindow, type BrowserWindowConstructorOptions, screen, shell } from "electron";
 
 export interface WindowManagerOptions {
   readonly preloadPath: string;
@@ -24,12 +24,7 @@ export class WindowManager {
       minWidth: 800,
       minHeight: 600,
       show: false,
-      titleBarStyle: "hidden",
-      titleBarOverlay: {
-        color: "#ffffff",
-        symbolColor: "#1a1a2e",
-        height: 36,
-      },
+      autoHideMenuBar: true,
       webPreferences: {
         preload: this.options.preloadPath,
         contextIsolation: true,
@@ -54,7 +49,7 @@ export class WindowManager {
     if (this.options.rendererUrl) {
       this.mainWindow.loadURL(this.options.rendererUrl);
     } else {
-      this.mainWindow.loadFile(join(__dirname, "../../renderer/index.html"));
+      this.mainWindow.loadFile(join(__dirname, "../renderer/index.html"));
     }
 
     return this.mainWindow;
@@ -78,7 +73,7 @@ export class WindowManager {
 
     webContents.setWindowOpenHandler(({ url }) => {
       if (url.startsWith("http:") || url.startsWith("https:")) {
-        require("electron").shell.openExternal(url);
+        shell.openExternal(url);
       }
       return { action: "deny" };
     });

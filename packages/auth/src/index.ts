@@ -4,6 +4,7 @@ export type {
   AuthClientDependencies,
   AuthStateListener,
   SignInOptions,
+  OAuthClientCollaborators,
 } from "./auth-client.js";
 
 export {

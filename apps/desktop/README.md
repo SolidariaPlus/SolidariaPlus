@@ -51,6 +51,7 @@ apps/desktop/
 │   │   ├── index.ts           # Application entry point
 │   │   ├── auth/
 │   │   │   ├── loopback-server.ts      # RFC 8252 loopback HTTP server
+│   │   │   ├── loopback-server.test.ts # Loopback callback and token exchange tests
 │   │   │   ├── safe-storage-vault.ts   # safeStorage refresh token vault
 │   │   │   ├── electron-platform-adapter.ts  # PlatformAdapter implementation
 │   │   │   └── main-auth-client.ts     # Main process AuthClient wrapper
@@ -109,9 +110,9 @@ apps/desktop/
 2. Renderer → IPC `auth:signIn` → Main Process
 3. Main: Starts loopback server on ephemeral port (e.g., `127.0.0.1:54321`)
 4. Main: Builds authorization URL with PKCE, `redirect_uri=http://127.0.0.1:54321/callback`
-5. Main: Opens system browser (`shell.openExternal`) to auth-portal
-6. User authenticates at auth-portal (web flow)
-7. Auth-portal redirects to `http://127.0.0.1:54321/callback?code=...&state=...`
+5. Main: Opens the system browser (`shell.openExternal`) to the identity-access-service
+6. User authenticates on the identity-access-service login and MFA pages
+7. The identity-access-service redirects to `http://127.0.0.1:54321/callback?code=...&state=...`
 8. Loopback server: Validates `state`, exchanges code for tokens
 9. Main: Encrypts `refresh_token` with `safeStorage.write()`
 10. Main: Stores `access_token` in memory (SessionManager), notifies renderer via IPC
@@ -125,19 +126,24 @@ apps/desktop/
 
 ## Development Setup
 
-```bash
-# From repository root
-pnpm install
+Start the local identity service first. From the repository root, in a PowerShell terminal:
 
-# Start development server (with hot reload)
+```powershell
+docker compose --profile identity up -d --wait
+$env:SPRING_PROFILES_ACTIVE = "local"
+.\gradlew.bat :identity-access-service:bootRun
+```
+
+Keep the service running on `http://localhost:8097`. In a second terminal, from the repository root:
+
+```bash
+pnpm install
 pnpm --filter @solidariaplus/desktop dev
 ```
 
-This starts:
+The desktop development command starts Electron, the React renderer with hot reload, and the preload build. Development automatically uses `runtime-config.local.json`; local OAuth sign-in opens the system browser and connects directly to MS-17 at `http://127.0.0.1:8097/auth`.
 
-- Vite dev server for renderer (React + HMR)
-- Electron main process with dev tools
-- Preload script compilation
+The web client (`localhost:5173`) and the desktop client can run at the same time: the desktop renderer uses port 5175, and `127.0.0.1` keeps its sign-in cookies apart from the web ones. Signing out of the desktop app does not end the MS-17 session of the system browser; to sign in as a different user, delete the browser cookies of `127.0.0.1` first.
 
 ## Building for Different Environments
 
@@ -147,8 +153,9 @@ This starts:
 pnpm --filter @solidariaplus/desktop build:local
 ```
 
-- Uses `runtime-config.local.json` (points to `http://localhost:5173/auth`)
+- Uses `runtime-config.local.json` (points directly to the local identity service at `http://127.0.0.1:8097/auth`)
 - Output: `apps/desktop/out/`
+- Start the local identity service at `http://localhost:8097` before signing in.
 
 ### QA Build
 
@@ -168,6 +175,24 @@ pnpm --filter @solidariaplus/desktop build:prod
 - Uses `runtime-config.production.json` (points to `https://solidariaplus.ec/auth`)
 - Output: `apps/desktop/out/`
 
+### Windows Installers by Environment
+
+```bash
+pnpm --filter @solidariaplus/desktop dist:local
+pnpm --filter @solidariaplus/desktop dist:qa
+pnpm --filter @solidariaplus/desktop dist:prod
+```
+
+Each command builds the main, preload, and renderer processes with the selected environment, then packages a Windows NSIS installer. The installer and unpacked application are written to `apps/desktop/dist/`. `dist:local` skips executable signing and resource editing, which would otherwise require Windows Developer Mode.
+
+To run the unpacked application after packaging:
+
+```powershell
+Start-Process .\apps\desktop\dist\win-unpacked\SolidariaPlus.exe
+```
+
+The `build:*` commands only compile the application into `apps/desktop/out/`; use `dist:*` to create the Windows installer and executable.
+
 ### Build Output Structure
 
 ```
@@ -177,8 +202,9 @@ out/
 ├── preload/
 │   └── index.js          # Compiled preload script
 └── renderer/
-    ├── index.html        # Renderer entry point
-    └── assets/           # JS/CSS/fonts
+    ├── index.html             # Renderer entry point
+    ├── desktop.mjs            # Bundled React renderer
+    └── runtime-config.*.json  # Environment configurations
 ```
 
 ## Creating Installers
@@ -186,10 +212,11 @@ out/
 ### Windows (NSIS)
 
 ```bash
-pnpm --filter @solidariaplus/desktop exec electron-builder -- --win --x64
+pnpm --filter @solidariaplus/desktop dist:local
+# Or use dist:qa / dist:prod for the corresponding environment.
 ```
 
-Output: `apps/desktop/dist/SolidariaPlus Setup <version>.exe`
+The installer is written to `apps/desktop/dist/`; the unpacked app is at `apps/desktop/dist/win-unpacked/SolidariaPlus.exe`.
 
 ### macOS (DMG)
 
@@ -215,7 +242,7 @@ Each environment has a dedicated config in `src/renderer/public/`:
 
 | File                             | Environment | Issuer                             |
 | -------------------------------- | ----------- | ---------------------------------- |
-| `runtime-config.local.json`      | Development | `http://localhost:5173/auth`       |
+| `runtime-config.local.json`      | Development | `http://127.0.0.1:8097/auth`       |
 | `runtime-config.qa.json`         | QA          | `https://qa.solidariaplus.ec/auth` |
 | `runtime-config.production.json` | Production  | `https://solidariaplus.ec/auth`    |
 
@@ -290,33 +317,35 @@ Tests cover:
 
 ### Environment Selection in Pipeline
 
-The pipeline uses `NODE_ENV` to select the runtime config:
+The release workflow sets `SOLIDARIA_ENV` to select the runtime config during the build:
 
 ```yaml
 env:
-  NODE_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'qa' }}
+  SOLIDARIA_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'qa' }}
 ```
 
-- **main branch** → `NODE_ENV=production` → `runtime-config.production.json`
-- **qa branch** → `NODE_ENV=qa` → `runtime-config.qa.json`
+- **main branch** → `SOLIDARIA_ENV=production` → `runtime-config.production.json`
+- **qa branch** → `SOLIDARIA_ENV=qa` → `runtime-config.qa.json`
 
-The built `out/renderer/public/runtime-config.json` is bundled into the installer.
+The selected runtime configuration is copied to `out/renderer/runtime-config.<environment>.json` and included in the installer.
 
 ## Scripts Reference
 
-| Command            | Description                               |
-| ------------------ | ----------------------------------------- |
-| `pnpm dev`         | Start development with hot reload         |
-| `pnpm build`       | Typecheck + build (uses current NODE_ENV) |
-| `pnpm build:local` | Build with local config                   |
-| `pnpm build:qa`    | Build with QA config                      |
-| `pnpm build:prod`  | Build with production config              |
-| `pnpm preview`     | Preview built app                         |
-| `pnpm lint`        | Run ESLint                                |
-| `pnpm typecheck`   | Run `tsc --noEmit`                        |
-| `pnpm test`        | Run Vitest unit tests                     |
-| `pnpm test:e2e`    | Run Playwright E2E tests                  |
-| `pnpm clean`       | Remove `out/` directory                   |
+| Command                                            | Description                                         |
+| -------------------------------------------------- | --------------------------------------------------- |
+| `pnpm --filter @solidariaplus/desktop dev`         | Start local Electron development with hot reload    |
+| `pnpm --filter @solidariaplus/desktop build`       | Typecheck and build using the current environment   |
+| `pnpm --filter @solidariaplus/desktop build:local` | Build with the local identity service configuration |
+| `pnpm --filter @solidariaplus/desktop build:qa`    | Build with the QA configuration                     |
+| `pnpm --filter @solidariaplus/desktop build:prod`  | Build with the production configuration             |
+| `pnpm --filter @solidariaplus/desktop dist:local`  | Build and package the local Windows app             |
+| `pnpm --filter @solidariaplus/desktop dist:qa`     | Build and package the QA Windows app                |
+| `pnpm --filter @solidariaplus/desktop dist:prod`   | Build and package the production Windows app        |
+| `pnpm --filter @solidariaplus/desktop preview`     | Launch the previously built Electron app            |
+| `pnpm --filter @solidariaplus/desktop lint`        | Run ESLint                                          |
+| `pnpm --filter @solidariaplus/desktop typecheck`   | Run `tsc --noEmit`                                  |
+| `pnpm --filter @solidariaplus/desktop test`        | Run Vitest unit tests                               |
+| `pnpm --filter @solidariaplus/desktop clean`       | Remove the `out/` build directory                   |
 
 ## Dependencies
 
@@ -367,10 +396,7 @@ Run `pnpm typecheck` to see full diagnostics. Common issues:
 
 ## References
 
-- [KAN-2 §5.7](https://...) - Token storage in clients
-- [ADR-083](https://...) - Desktop auth architecture decision
 - [RFC 8252 §7.3](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3) - Loopback redirect
-- [RNF-17-03](https://...) - Refresh token confinement
 - [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage)
 - [Electron Security](https://www.electronjs.org/docs/latest/tutorial/security)
 

@@ -38,16 +38,28 @@ grep -Ev '^[[:space:]]*(#|$)' "$SERVICES_FILE" | while read -r service database 
 done
 
 # MS-17 keys, generated once per volume so tokens and encrypted secrets survive a restart.
-put_secret_once() {
-  awslocal secretsmanager describe-secret --secret-id "$1" >/dev/null 2>&1 || put_secret "$1" "$2"
+# LocalStack keeps secrets in memory only, while Postgres keeps the TOTP secrets encrypted with
+# these keys, so a copy is stored in the volume and restored on every start.
+KEYS_DIR="${KEYS_DIR:-/var/lib/localstack/solidaria-keys}"
+mkdir -p "$KEYS_DIR"
+
+restore_or_create_secret() {
+  stored="${KEYS_DIR}/$(basename "$1").json"
+  if [ ! -s "$stored" ]; then
+    if ! awslocal secretsmanager get-secret-value --secret-id "$1" \
+      --query SecretString --output text >"$stored" 2>/dev/null; then
+      printf '%s' "$2" >"$stored"
+    fi
+  fi
+  put_secret "$1" "$(cat "$stored")"
 }
 identity="/solidaria/${ENVIRONMENT}/identity-access-service"
 key_file="$(mktemp)"
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$key_file" 2>/dev/null
-put_secret_once "${identity}/signing-key" \
+restore_or_create_secret "${identity}/signing-key" \
   "{\"kid\":\"local-$(date +%Y%m%d)\",\"privateKey\":\"$(openssl pkcs8 -topk8 -nocrypt -in "$key_file" -outform DER | base64 | tr -d '\n')\",\"publicKey\":\"$(openssl pkey -in "$key_file" -pubout -outform DER | base64 | tr -d '\n')\"}"
 rm -f "$key_file"
-put_secret_once "${identity}/field-encryption-key" "{\"aesKey\":\"$(head -c 32 /dev/urandom | base64 | tr -d '\n')\"}"
+restore_or_create_secret "${identity}/field-encryption-key" "{\"aesKey\":\"$(head -c 32 /dev/urandom | base64 | tr -d '\n')\"}"
 put_secret "${identity}/directory" "{\"password\":\"${STAFF_LOCAL_PASSWORD:?STAFF_LOCAL_PASSWORD is required}\"}"
 # Secret of the M2M client solidaria-services (KAN-48). {noop} only on localhost; QA and PROD
 # store a {bcrypt} hash.
