@@ -7,8 +7,11 @@ import com.solidariaplus.membership.membermanagement.domain.port.in.RequestRestr
 import com.solidariaplus.membership.membermanagement.domain.port.out.EventPublisherPort;
 import com.solidariaplus.membership.membermanagement.domain.port.out.RestrictedListStoragePort;
 import com.solidariaplus.membership.membermanagement.domain.port.out.RestrictedListsRepository;
+import com.solidariaplus.membership.membermanagement.infrastructure.observability.MemberManagementMetrics;
 import java.time.Instant;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,17 +19,21 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class RestrictedListUploadService implements RequestRestrictedListUploadUseCase {
 
+    private static final Logger log = LoggerFactory.getLogger(RestrictedListUploadService.class);
     private final RestrictedListsRepository restrictedListsRepository;
     private final RestrictedListStoragePort storagePort;
     private final EventPublisherPort eventPublisher;
+    private final MemberManagementMetrics metrics;
 
     public RestrictedListUploadService(
             RestrictedListsRepository restrictedListsRepository,
             RestrictedListStoragePort storagePort,
-            EventPublisherPort eventPublisher) {
+            EventPublisherPort eventPublisher,
+            MemberManagementMetrics metrics) {
         this.restrictedListsRepository = restrictedListsRepository;
         this.storagePort = storagePort;
         this.eventPublisher = eventPublisher;
+        this.metrics = metrics;
     }
 
     @Override
@@ -43,7 +50,16 @@ public class RestrictedListUploadService implements RequestRestrictedListUploadU
         String s3Key = "restricted-lists/" + listId + ".csv";
         Instant expiresAt = Instant.now().plusSeconds(300); // 5 minutes
 
-        String presignedUrl = storagePort.generatePresignedUploadUrl(filename, contentType, listId, expiresAt);
+        String presignedUrl;
+        try {
+            presignedUrl = storagePort.generatePresignedUploadUrl(filename, contentType, listId, expiresAt);
+        } catch (RuntimeException e) {
+            metrics.recordDependencyFailure("s3", "presign_restricted_list_upload");
+            log.error(
+                    "S3 presigned URL generation failed (error_type={})",
+                    e.getClass().getSimpleName());
+            throw new IllegalStateException("Restricted-list upload is temporarily unavailable");
+        }
 
         RestrictedList restrictedList = new RestrictedList(
                 listId, filename, "Uploaded by compliance delegate", s3Key, Instant.now(), uploadedBySub);

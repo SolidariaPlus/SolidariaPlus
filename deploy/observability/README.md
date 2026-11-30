@@ -34,3 +34,9 @@ Production load the same files into the kube-prometheus-stack of the A1 cluster.
   `localhost:3000` (folder _Solidaria+_) and the rules on `localhost:9090/rules`.
 - `promtool check rules deploy/observability/alerts/*.yaml`, for example with
   `docker run --rm -v "$PWD/deploy/observability/alerts:/r" --entrypoint promtool prom/prometheus:v3.6.0 check rules /r/service-alerts.yaml`.
+- Alert behavior: `docker run --rm -v "$PWD/deploy/observability:/rules:ro" --entrypoint promtool prom/prometheus:v3.6.0 test rules /rules/tests/service-alerts.test.yaml`.
+
+The member-management service's SLO and operational signals are described in
+`services/d01-membership/member-management-service/OBSERVABILITY.md`. The Helm values point at the
+shared OTLP collector; override `OTEL_EXPORTER_OTLP_ENDPOINT` if the collector's release name or
+namespace differs in an environment.

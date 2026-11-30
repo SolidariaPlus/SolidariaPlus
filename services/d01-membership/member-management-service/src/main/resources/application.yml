@@ -8,6 +8,11 @@ spring:
     password: ${DATABASE_PASSWORD:postgres}
     hikari:
       maximum-pool-size: 20
+      minimum-idle: 2
+      connection-timeout: 3000
+      validation-timeout: 1000
+      idle-timeout: 600000
+      max-lifetime: 1800000
 
   jpa:
     hibernate:
@@ -16,6 +21,9 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: true
+        generate_statistics: true
+        jdbc:
+          query_timeout: 5
     open-in-view: false
 
   flyway:
@@ -25,10 +33,19 @@ spring:
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    listener:
+      observation-enabled: true
+    template:
+      observation-enabled: true
     consumer:
       group-id: member-management-service
       auto-offset-reset: earliest
       enable-auto-commit: false
+      properties:
+        "[request.timeout.ms]": 20000
+        "[default.api.timeout.ms]": 15000
+        "[session.timeout.ms]": 15000
+        "[heartbeat.interval.ms]": 5000
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     producer:
@@ -36,6 +53,11 @@ spring:
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       acks: all
       enable-idempotence: true
+      properties:
+        "[request.timeout.ms]": 10000
+        "[delivery.timeout.ms]": 15000
+        "[retry.backoff.ms]": 500
+        "[max.block.ms]": 10000
     security:
       protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
       sasl:
@@ -47,12 +69,15 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
-      timeout: 5000ms
+      timeout: 1s
+      observations:
+        enabled: true
       lettuce:
         pool:
           max-active: 8
           max-idle: 8
           min-idle: 2
+          max-wait: 1s
 
   cloud:
     aws:
@@ -68,9 +93,16 @@ spring:
     graphiql:
       enabled: true
     path: /api/membership/member-management/graphql
+    observation:
+      enabled: true
 
 server:
   port: ${SERVER_PORT:8081}
+  tomcat:
+    threads:
+      max: 100
+    accept-count: 100
+    connection-timeout: 5s
 
 management:
   endpoints:
@@ -79,19 +111,44 @@ management:
         include: health,info,metrics,prometheus
   endpoint:
     health:
+      show-details: never
       probes:
         enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+  health:
+    redis:
+      enabled: true
   metrics:
     export:
       prometheus:
         enabled: true
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        graphql.request: true
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING_PROBABILITY:0.1}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
 
 app:
   encryption:
     key: ${ENCRYPTION_KEY:}
+  observability:
+    kafka-lag-refresh: 30s
+    dependency-timeout: 5s
 
 logging:
+  structured:
+    format:
+      console: logstash
   level:
-    com.solidariaplus.membership.membermanagement: DEBUG
-    org.springframework.kafka: DEBUG
-    org.flywaydb: DEBUG
+    com.solidariaplus.membership.membermanagement: INFO
+    org.springframework.kafka: WARN
+    org.flywaydb: WARN

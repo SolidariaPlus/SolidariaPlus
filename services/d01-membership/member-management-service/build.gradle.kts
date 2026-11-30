@@ -21,6 +21,7 @@ dependencies {
     implementation(libs.spring.cloud.aws.starter.s3)
     implementation(libs.spring.boot.starter.graphql)
     implementation(libs.spring.boot.starter.validation)
+    implementation(libs.spring.boot.starter.aspectj)
     implementation(libs.bouncycastle.bcprov)
     implementation(libs.bundles.observability)
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")

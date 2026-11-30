@@ -2,6 +2,7 @@ package com.solidariaplus.membership.membermanagement.infrastructure.messaging.c
 
 import java.util.HashMap;
 import java.util.Map;
+import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -13,6 +14,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.*;
+import org.springframework.kafka.core.KafkaAdmin;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.util.backoff.FixedBackOff;
 
 @Configuration
 public class KafkaConfig {
@@ -26,10 +30,10 @@ public class KafkaConfig {
     @Value("${spring.kafka.security.protocol}")
     private String securityProtocol;
 
-    @Value("${spring.kafka.sasl.mechanism}")
+    @Value("${spring.kafka.security.sasl.mechanism}")
     private String saslMechanism;
 
-    @Value("${spring.kafka.sasl.jaas-config}")
+    @Value("${spring.kafka.security.sasl.jaas-config}")
     private String jaasConfig;
 
     @Bean
@@ -40,8 +44,12 @@ public class KafkaConfig {
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.ACKS_CONFIG, "all");
         props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
-        if (securityProtocol != null) {
-            props.put("security.protocol", securityProtocol);
+        props.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 10000);
+        props.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 15000);
+        props.put(ProducerConfig.RETRY_BACKOFF_MS_CONFIG, 500);
+        props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 10000);
+        props.put("security.protocol", securityProtocol);
+        if (securityProtocol.startsWith("SASL_")) {
             props.put("sasl.mechanism", saslMechanism);
             props.put("sasl.jaas.config", jaasConfig);
         }
@@ -62,8 +70,12 @@ public class KafkaConfig {
         props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
-        if (securityProtocol != null) {
-            props.put("security.protocol", securityProtocol);
+        props.put(ConsumerConfig.REQUEST_TIMEOUT_MS_CONFIG, 20000);
+        props.put(ConsumerConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, 15000);
+        props.put(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG, 15000);
+        props.put(ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG, 5000);
+        props.put("security.protocol", securityProtocol);
+        if (securityProtocol.startsWith("SASL_")) {
             props.put("sasl.mechanism", saslMechanism);
             props.put("sasl.jaas.config", jaasConfig);
         }
@@ -76,8 +88,15 @@ public class KafkaConfig {
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(consumerFactory());
         factory.getContainerProperties()
-                .setAckMode(org.springframework.kafka.listener.ContainerProperties.AckMode.MANUAL_IMMEDIATE);
+                .setAckMode(org.springframework.kafka.listener.ContainerProperties.AckMode.RECORD);
+        factory.setCommonErrorHandler(
+                new DefaultErrorHandler(new FixedBackOff(1000L, FixedBackOff.UNLIMITED_ATTEMPTS)));
         return factory;
+    }
+
+    @Bean(destroyMethod = "close")
+    public AdminClient kafkaAdminClient(KafkaAdmin kafkaAdmin) {
+        return AdminClient.create(kafkaAdmin.getConfigurationProperties());
     }
 
     // Topics

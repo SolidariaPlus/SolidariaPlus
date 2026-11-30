@@ -8,6 +8,7 @@ import com.solidariaplus.membership.membermanagement.domain.model.Eligibility;
 import com.solidariaplus.membership.membermanagement.domain.model.Member;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberNumber;
+import com.solidariaplus.membership.membermanagement.infrastructure.observability.MemberManagementMetrics;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -19,11 +20,15 @@ public class MemberGraphQLController {
 
     private final MemberQueryService memberQueryService;
     private final EligibilityQueryService eligibilityQueryService;
+    private final MemberManagementMetrics metrics;
 
     public MemberGraphQLController(
-            MemberQueryService memberQueryService, EligibilityQueryService eligibilityQueryService) {
+            MemberQueryService memberQueryService,
+            EligibilityQueryService eligibilityQueryService,
+            MemberManagementMetrics metrics) {
         this.memberQueryService = memberQueryService;
         this.eligibilityQueryService = eligibilityQueryService;
+        this.metrics = metrics;
     }
 
     @QueryMapping
@@ -73,9 +78,8 @@ public class MemberGraphQLController {
 
     @QueryMapping
     public CertificateDownload certificateDownload(@Argument String memberId) {
-        // In real implementation, generate presigned URL
-        return new CertificateDownload(
-                "https://example.com/certificate.pdf", java.time.Instant.now().plusSeconds(3600));
+        metrics.recordCertificateGenerationFailure();
+        throw new IllegalStateException("Certificate generation is not configured");
     }
 
     public record MemberConnection(List<Member> edges, long totalCount) {}

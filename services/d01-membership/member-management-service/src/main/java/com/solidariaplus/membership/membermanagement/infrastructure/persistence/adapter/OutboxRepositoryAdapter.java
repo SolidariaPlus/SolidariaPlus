@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -28,7 +29,14 @@ public class OutboxRepositoryAdapter implements OutboxRepository {
 
     @Override
     public List<OutboxEvent> findUnpublished(int limit) {
-        return jpaRepository.findUnpublished(limit).stream().map(this::toDomain).collect(Collectors.toList());
+        return jpaRepository.findUnpublished(PageRequest.of(0, limit)).stream()
+                .map(this::toDomain)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public long countUnpublished() {
+        return jpaRepository.countByPublishedAtIsNull();
     }
 
     @Override

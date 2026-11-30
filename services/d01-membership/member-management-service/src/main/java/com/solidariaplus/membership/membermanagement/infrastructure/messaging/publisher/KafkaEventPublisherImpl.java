@@ -5,6 +5,9 @@ import com.solidariaplus.membership.membermanagement.domain.event.*;
 import com.solidariaplus.membership.membermanagement.domain.port.out.KafkaEventPublisher;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
@@ -69,9 +72,14 @@ public class KafkaEventPublisherImpl implements KafkaEventPublisher {
                     UUID.randomUUID().toString(),
                     payload);
             String json = objectMapper.writeValueAsString(wrapper);
-            kafkaTemplate.send(topic, key, json);
+            kafkaTemplate.send(topic, key, json).get(15, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Kafka publish interrupted");
+        } catch (ExecutionException | TimeoutException e) {
+            throw new IllegalStateException("Kafka publish failed");
         } catch (Exception e) {
-            throw new RuntimeException("Failed to publish event to Kafka", e);
+            throw new IllegalStateException("Unable to serialize Kafka event");
         }
     }
 
