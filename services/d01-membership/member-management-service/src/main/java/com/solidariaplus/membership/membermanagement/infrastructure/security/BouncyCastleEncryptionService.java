@@ -1,6 +1,6 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.security;
 
-import com.solidariaplus.membership.membermanagement.domain.port.out.EncryptionService;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EncryptionService;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -20,10 +20,13 @@ public class BouncyCastleEncryptionService implements EncryptionService {
     private static final int GCM_TAG_LENGTH = 16;
     private static final int BLIND_INDEX_LENGTH = 32;
 
-    @Value("${app.encryption.key}")
-    private String encryptionKeyBase64;
+    private final String encryptionKeyBase64;
 
     private byte[] encryptionKey;
+
+    public BouncyCastleEncryptionService(@Value("${app.encryption.key}") String encryptionKeyBase64) {
+        this.encryptionKeyBase64 = encryptionKeyBase64;
+    }
 
     public void init() {
         this.encryptionKey = Base64.getDecoder().decode(encryptionKeyBase64);
@@ -54,7 +57,7 @@ public class BouncyCastleEncryptionService implements EncryptionService {
 
             return Base64.getEncoder().encodeToString(buffer.array());
         } catch (Exception e) {
-            throw new RuntimeException("Encryption failed", e);
+            throw new IllegalStateException("Encryption failed", e);
         }
     }
 
@@ -82,7 +85,7 @@ public class BouncyCastleEncryptionService implements EncryptionService {
             byte[] plaintext = cipher.doFinal(encrypted);
             return new String(plaintext, StandardCharsets.UTF_8);
         } catch (Exception e) {
-            throw new RuntimeException("Decryption failed", e);
+            throw new IllegalStateException("Decryption failed", e);
         }
     }
 
@@ -97,7 +100,7 @@ public class BouncyCastleEncryptionService implements EncryptionService {
             byte[] hash = digest.digest(plaintext.getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(hash).substring(0, BLIND_INDEX_LENGTH);
         } catch (Exception e) {
-            throw new RuntimeException("Blind index generation failed", e);
+            throw new IllegalStateException("Blind index generation failed", e);
         }
     }
 }

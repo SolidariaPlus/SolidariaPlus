@@ -17,6 +17,13 @@ dependencyManagement {
         mavenBom(libs.resilience4j.bom.get().toString())
         mavenBom(libs.testcontainers.bom.get().toString())
     }
+    // Security overrides of versions managed by the BOMs (Trivy HIGH findings).
+    // Remove each one once the Spring Boot BOM manages that version or a newer one.
+    dependencies {
+        dependency("at.yawk.lz4:lz4-java:1.11.4")
+        dependency("org.xerial.snappy:snappy-java:1.1.10.9")
+        dependency("com.graphql-java:graphql-java:26.2")
+    }
 }
 
 dependencies {

@@ -1,5 +1,6 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.observability;
 
+import com.solidariaplus.membership.membermanagement.application.observability.MemberManagementMetrics;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -21,6 +22,8 @@ public class AdapterObservationAspect {
 
     @Around("within(com.solidariaplus.membership.membermanagement.infrastructure.persistence.adapter..*)"
             + " || within(com.solidariaplus.membership.membermanagement.infrastructure.cache..*)")
+    // The advice rethrows whatever the adapter throws, Errors included.
+    @SuppressWarnings("checkstyle:IllegalCatch")
     public Object observeAdapterOperation(ProceedingJoinPoint invocation) throws Throwable {
         Observation observation = Observation.createNotStarted("member_management.adapter", observationRegistry)
                 .lowCardinalityKeyValue(

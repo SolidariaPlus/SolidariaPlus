@@ -1,7 +1,7 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.persistence.adapter;
 
 import com.solidariaplus.membership.membermanagement.domain.model.CounterName;
-import com.solidariaplus.membership.membermanagement.domain.port.out.CountersRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.CountersRepository;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.CounterJpaEntity;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.CounterJpaRepository;
 import org.springframework.stereotype.Component;

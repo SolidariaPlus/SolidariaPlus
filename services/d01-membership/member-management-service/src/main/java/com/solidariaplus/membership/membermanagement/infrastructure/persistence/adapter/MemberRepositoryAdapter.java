@@ -5,7 +5,7 @@ import com.solidariaplus.membership.membermanagement.domain.model.Member;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberNumber;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberStatus;
-import com.solidariaplus.membership.membermanagement.domain.port.out.MemberRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.MemberRepository;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.MemberJpaEntity;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.MemberJpaRepository;
 import java.time.LocalDate;

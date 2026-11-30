@@ -3,9 +3,9 @@ package com.solidariaplus.membership.membermanagement.application.event.handler;
 import com.solidariaplus.membership.membermanagement.domain.error.MemberNotFoundException;
 import com.solidariaplus.membership.membermanagement.domain.event.BondCertified;
 import com.solidariaplus.membership.membermanagement.domain.model.Member;
-import com.solidariaplus.membership.membermanagement.domain.port.out.EventPublisherPort;
-import com.solidariaplus.membership.membermanagement.domain.port.out.MemberRepository;
-import com.solidariaplus.membership.membermanagement.domain.port.out.ProcessedEventsStore;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EventPublisherPort;
+import com.solidariaplus.membership.membermanagement.domain.port.output.MemberRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.ProcessedEventsStore;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 

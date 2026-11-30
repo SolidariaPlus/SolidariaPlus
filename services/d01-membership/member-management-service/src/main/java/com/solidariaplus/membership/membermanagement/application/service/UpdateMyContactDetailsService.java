@@ -5,9 +5,9 @@ import com.solidariaplus.membership.membermanagement.domain.model.ContactDetails
 import com.solidariaplus.membership.membermanagement.domain.model.Member;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
 import com.solidariaplus.membership.membermanagement.domain.port.in.UpdateMyContactDetailsUseCase;
-import com.solidariaplus.membership.membermanagement.domain.port.out.EncryptionService;
-import com.solidariaplus.membership.membermanagement.domain.port.out.EventPublisherPort;
-import com.solidariaplus.membership.membermanagement.domain.port.out.MemberRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EncryptionService;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EventPublisherPort;
+import com.solidariaplus.membership.membermanagement.domain.port.output.MemberRepository;
 import com.solidariaplus.membership.membermanagement.domain.service.MemberDomainService;
 import java.time.Instant;
 import org.springframework.stereotype.Service;

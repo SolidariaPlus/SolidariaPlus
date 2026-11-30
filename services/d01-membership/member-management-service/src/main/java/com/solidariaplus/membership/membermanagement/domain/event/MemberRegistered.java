@@ -54,8 +54,12 @@ public final class MemberRegistered {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         MemberRegistered that = (MemberRegistered) o;
         return Objects.equals(eventId, that.eventId);
     }

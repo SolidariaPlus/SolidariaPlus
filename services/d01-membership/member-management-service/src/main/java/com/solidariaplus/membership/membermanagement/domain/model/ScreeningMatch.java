@@ -71,8 +71,12 @@ public final class ScreeningMatch {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         ScreeningMatch that = (ScreeningMatch) o;
         return Objects.equals(matchId, that.matchId);
     }

@@ -7,8 +7,8 @@ import com.solidariaplus.membership.membermanagement.domain.model.CertificateNum
 import com.solidariaplus.membership.membermanagement.domain.model.Member;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
 import com.solidariaplus.membership.membermanagement.domain.port.in.AdmitMemberUseCase;
-import com.solidariaplus.membership.membermanagement.domain.port.out.EventPublisherPort;
-import com.solidariaplus.membership.membermanagement.domain.port.out.MemberRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EventPublisherPort;
+import com.solidariaplus.membership.membermanagement.domain.port.output.MemberRepository;
 import com.solidariaplus.membership.membermanagement.domain.service.MemberDomainService;
 import java.time.Instant;
 import java.time.LocalDate;

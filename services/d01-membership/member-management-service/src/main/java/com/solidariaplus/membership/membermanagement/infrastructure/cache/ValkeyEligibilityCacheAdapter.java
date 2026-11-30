@@ -2,10 +2,10 @@ package com.solidariaplus.membership.membermanagement.infrastructure.cache;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.solidariaplus.membership.membermanagement.application.observability.MemberManagementMetrics;
 import com.solidariaplus.membership.membermanagement.domain.model.Eligibility;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
-import com.solidariaplus.membership.membermanagement.domain.port.out.EligibilityCachePort;
-import com.solidariaplus.membership.membermanagement.infrastructure.observability.MemberManagementMetrics;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EligibilityCachePort;
 import java.time.Duration;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ValkeyEligibilityCacheAdapter implements EligibilityCachePort {
 
-    private static final Logger log = LoggerFactory.getLogger(ValkeyEligibilityCacheAdapter.class);
+    private static final Logger LOG = LoggerFactory.getLogger(ValkeyEligibilityCacheAdapter.class);
     private static final String KEY_PREFIX = "mm:elig:";
     private static final Duration TTL = Duration.ofSeconds(60);
 
@@ -81,7 +81,7 @@ public class ValkeyEligibilityCacheAdapter implements EligibilityCachePort {
 
     private void recordCacheDegradation(String operation, RuntimeException error) {
         metrics.recordDependencyFailure("valkey", operation);
-        log.warn(
+        LOG.warn(
                 "Valkey unavailable; continuing with authoritative persistence (operation={}, error_type={})",
                 operation,
                 error.getClass().getSimpleName());

@@ -16,6 +16,7 @@ dependencies {
     implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.boot.starter.flyway)
     implementation(libs.postgresql)
+    runtimeOnly(libs.flyway.database.postgresql)
     implementation(libs.spring.boot.starter.kafka)
     implementation(libs.spring.boot.starter.data.redis)
     implementation(libs.spring.cloud.aws.starter.s3)

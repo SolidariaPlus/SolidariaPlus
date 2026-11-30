@@ -1,44 +1,49 @@
 <!doctype html>
 <html lang="es" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#1E3A8A">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1E3A8A" />
     <title>Inicia sesión · Solidaria+</title>
-    <link rel="stylesheet" th:href="@{/portal/portal.css}">
+    <link rel="stylesheet" th:href="@{/portal/portal.css}" />
     <script type="module" th:src="@{/portal/portal.js}"></script>
-</head>
-<body>
-<div id="root"
-     data-page="login"
-     th:data-action="@{/login}"
-     th:data-csrf-parameter="${_csrf.parameterName}"
-     th:data-csrf-token="${_csrf.token}"
-     th:data-error="${loginError}"
-     th:data-activated="${activated}"
-     th:data-activate-url="@{/activate}">
-    <noscript>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-page="login"
+      th:data-action="@{/login}"
+      th:data-csrf-parameter="${_csrf.parameterName}"
+      th:data-csrf-token="${_csrf.token}"
+      th:data-error="${loginError}"
+      th:data-activated="${activated}"
+      th:data-activate-url="@{/activate}"
+    >
+      <noscript>
         <main>
-            <h1>Inicia sesión</h1>
-            <p role="alert" th:if="${loginError == 'locked'}">
-                Por seguridad pausamos el acceso tras 5 intentos fallidos. Vuelve a intentarlo en 15 minutos.
-            </p>
-            <p role="alert" th:if="${loginError == 'credentials'}">
-                El usuario o la contraseña no son correctos.
-            </p>
-            <p role="status" th:if="${activated}">Tu cuenta está activa. Ya puedes iniciar sesión.</p>
-            <form method="post" th:action="@{/login}">
-                <label>Número de socio o usuario institucional
-                    <input name="username" autocomplete="username" required>
-                </label>
-                <label>Contraseña
-                    <input name="password" type="password" autocomplete="current-password" required>
-                </label>
-                <button type="submit">Iniciar sesión</button>
-            </form>
-            <p><a th:href="@{/activate}">Activa tu cuenta con el código de ventanilla</a></p>
+          <h1>Inicia sesión</h1>
+          <p role="alert" th:if="${loginError == 'locked'}">
+            Por seguridad pausamos el acceso tras 5 intentos fallidos. Vuelve a intentarlo en 15
+            minutos.
+          </p>
+          <p role="alert" th:if="${loginError == 'credentials'}">
+            El usuario o la contraseña no son correctos.
+          </p>
+          <p role="status" th:if="${activated}">Tu cuenta está activa. Ya puedes iniciar sesión.</p>
+          <form method="post" th:action="@{/login}">
+            <label
+              >Número de socio o usuario institucional
+              <input name="username" autocomplete="username" required />
+            </label>
+            <label
+              >Contraseña
+              <input name="password" type="password" autocomplete="current-password" required />
+            </label>
+            <button type="submit">Iniciar sesión</button>
+          </form>
+          <p><a th:href="@{/activate}">Activa tu cuenta con el código de ventanilla</a></p>
         </main>
-    </noscript>
-</div>
-</body>
+      </noscript>
+    </div>
+  </body>
 </html>

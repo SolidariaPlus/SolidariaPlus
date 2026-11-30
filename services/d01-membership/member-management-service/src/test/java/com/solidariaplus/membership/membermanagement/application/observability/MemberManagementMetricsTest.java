@@ -1,4 +1,4 @@
-package com.solidariaplus.membership.membermanagement.infrastructure.observability;
+package com.solidariaplus.membership.membermanagement.application.observability;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

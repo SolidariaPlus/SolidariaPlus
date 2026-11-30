@@ -2,7 +2,7 @@ package com.solidariaplus.membership.membermanagement.infrastructure.persistence
 
 import com.solidariaplus.membership.membermanagement.domain.model.ContactChange;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
-import com.solidariaplus.membership.membermanagement.domain.port.out.ContactChangesRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.ContactChangesRepository;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.ContactChangeJpaEntity;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.ContactChangeJpaRepository;
 import java.util.List;

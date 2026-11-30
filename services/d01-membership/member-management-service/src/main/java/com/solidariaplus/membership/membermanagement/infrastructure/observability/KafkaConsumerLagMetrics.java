@@ -1,5 +1,6 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.observability;
 
+import com.solidariaplus.membership.membermanagement.application.observability.MemberManagementMetrics;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class KafkaConsumerLagMetrics {
 
-    private static final Logger log = LoggerFactory.getLogger(KafkaConsumerLagMetrics.class);
+    private static final Logger LOG = LoggerFactory.getLogger(KafkaConsumerLagMetrics.class);
     private static final List<String> CONSUMER_TOPICS =
             List.of("smart-kyc-onboarding.events", "interest-and-contributions.events", "portfolio-recovery.events");
 
@@ -48,7 +49,7 @@ public class KafkaConsumerLagMetrics {
                     .get(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
             Map<String, TopicDescription> topicDescriptions = adminClient
                     .describeTopics(CONSUMER_TOPICS)
-                    .all()
+                    .allTopicNames()
                     .get(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
             Set<TopicPartition> partitions = topicDescriptions.values().stream()
                     .flatMap(description -> description.partitions().stream()
@@ -77,7 +78,7 @@ public class KafkaConsumerLagMetrics {
             metrics.recordKafkaLag(lag);
         } catch (Exception e) {
             metrics.recordKafkaLagObservationFailure();
-            log.error(
+            LOG.error(
                     "Kafka consumer lag observation failed (error_type={})",
                     e.getClass().getSimpleName());
         }

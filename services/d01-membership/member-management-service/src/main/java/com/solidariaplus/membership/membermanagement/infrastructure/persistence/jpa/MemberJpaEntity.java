@@ -1,6 +1,10 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -15,11 +19,9 @@ public class MemberJpaEntity {
     @Column(name = "member_number", nullable = false, unique = true, length = 10)
     private String memberNumber;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "bond_type", nullable = false, length = 50)
     private String bondType;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private String status;
 

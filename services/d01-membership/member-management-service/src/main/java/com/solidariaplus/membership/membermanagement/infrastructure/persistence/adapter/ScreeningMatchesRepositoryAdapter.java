@@ -3,7 +3,7 @@ package com.solidariaplus.membership.membermanagement.infrastructure.persistence
 import com.solidariaplus.membership.membermanagement.domain.model.MatchType;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
 import com.solidariaplus.membership.membermanagement.domain.model.ScreeningMatch;
-import com.solidariaplus.membership.membermanagement.domain.port.out.ScreeningMatchesRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.ScreeningMatchesRepository;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.ScreeningMatchJpaEntity;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.ScreeningMatchJpaRepository;
 import java.util.List;

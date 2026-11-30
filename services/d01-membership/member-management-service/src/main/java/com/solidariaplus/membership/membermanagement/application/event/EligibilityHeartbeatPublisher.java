@@ -1,8 +1,8 @@
 package com.solidariaplus.membership.membermanagement.application.event;
 
 import com.solidariaplus.membership.membermanagement.domain.event.EligibilityHeartbeat;
-import com.solidariaplus.membership.membermanagement.domain.port.out.EligibilityCachePort;
-import com.solidariaplus.membership.membermanagement.domain.port.out.EventPublisherPort;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EligibilityCachePort;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EventPublisherPort;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.scheduling.annotation.Scheduled;

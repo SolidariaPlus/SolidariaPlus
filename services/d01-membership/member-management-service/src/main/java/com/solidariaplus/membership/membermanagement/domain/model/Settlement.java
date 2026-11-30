@@ -92,8 +92,12 @@ public final class Settlement {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         Settlement settlement = (Settlement) o;
         return Objects.equals(settlementId, settlement.settlementId);
     }

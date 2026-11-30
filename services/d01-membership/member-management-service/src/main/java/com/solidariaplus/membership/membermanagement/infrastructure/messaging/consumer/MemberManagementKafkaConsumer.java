@@ -1,9 +1,19 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.messaging.consumer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.solidariaplus.membership.membermanagement.application.event.handler.*;
-import com.solidariaplus.membership.membermanagement.domain.event.*;
-import com.solidariaplus.membership.membermanagement.infrastructure.observability.MemberManagementMetrics;
+import com.solidariaplus.membership.membermanagement.application.event.handler.ArrearsClearedHandler;
+import com.solidariaplus.membership.membermanagement.application.event.handler.BondCertifiedHandler;
+import com.solidariaplus.membership.membermanagement.application.event.handler.BondRejectedHandler;
+import com.solidariaplus.membership.membermanagement.application.event.handler.DelinquencyClearedHandler;
+import com.solidariaplus.membership.membermanagement.application.event.handler.MemberDelinquentHandler;
+import com.solidariaplus.membership.membermanagement.application.event.handler.MemberInArrearsHandler;
+import com.solidariaplus.membership.membermanagement.application.observability.MemberManagementMetrics;
+import com.solidariaplus.membership.membermanagement.domain.event.ArrearsCleared;
+import com.solidariaplus.membership.membermanagement.domain.event.BondCertified;
+import com.solidariaplus.membership.membermanagement.domain.event.BondRejected;
+import com.solidariaplus.membership.membermanagement.domain.event.DelinquencyCleared;
+import com.solidariaplus.membership.membermanagement.domain.event.MemberDelinquent;
+import com.solidariaplus.membership.membermanagement.domain.event.MemberInArrears;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,7 +23,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class MemberManagementKafkaConsumer {
 
-    private static final Logger log = LoggerFactory.getLogger(MemberManagementKafkaConsumer.class);
+    private static final Logger LOG = LoggerFactory.getLogger(MemberManagementKafkaConsumer.class);
 
     private final ObjectMapper objectMapper;
     private final BondCertifiedHandler bondCertifiedHandler;
@@ -65,7 +75,7 @@ public class MemberManagementKafkaConsumer {
             metrics.recordConsumerResult("smart-kyc-onboarding.events", "success");
         } catch (Exception e) {
             metrics.recordConsumerResult("smart-kyc-onboarding.events", "failure");
-            log.error(
+            LOG.error(
                     "Kafka record processing failed (topic={}, partition={}, offset={}, error_type={})",
                     record.topic(),
                     record.partition(),
@@ -98,7 +108,7 @@ public class MemberManagementKafkaConsumer {
             metrics.recordConsumerResult("interest-and-contributions.events", "success");
         } catch (Exception e) {
             metrics.recordConsumerResult("interest-and-contributions.events", "failure");
-            log.error(
+            LOG.error(
                     "Kafka record processing failed (topic={}, partition={}, offset={}, error_type={})",
                     record.topic(),
                     record.partition(),
@@ -131,7 +141,7 @@ public class MemberManagementKafkaConsumer {
             metrics.recordConsumerResult("portfolio-recovery.events", "success");
         } catch (Exception e) {
             metrics.recordConsumerResult("portfolio-recovery.events", "failure");
-            log.error(
+            LOG.error(
                     "Kafka record processing failed (topic={}, partition={}, offset={}, error_type={})",
                     record.topic(),
                     record.partition(),

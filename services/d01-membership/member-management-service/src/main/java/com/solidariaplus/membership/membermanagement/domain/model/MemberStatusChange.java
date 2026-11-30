@@ -28,8 +28,12 @@ public final class MemberStatusChange {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         MemberStatusChange that = (MemberStatusChange) o;
         return status == that.status
                 && Objects.equals(reason, that.reason)

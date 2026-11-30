@@ -3,7 +3,7 @@ package com.solidariaplus.membership.membermanagement.infrastructure.persistence
 import com.solidariaplus.membership.membermanagement.domain.model.Eligibility;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
 import com.solidariaplus.membership.membermanagement.domain.model.Restriction;
-import com.solidariaplus.membership.membermanagement.domain.port.out.EligibilityRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EligibilityRepository;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.EligibilityJpaEntity;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.EligibilityJpaRepository;
 import java.util.List;

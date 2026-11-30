@@ -3,7 +3,7 @@ package com.solidariaplus.membership.membermanagement.infrastructure.persistence
 import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
 import com.solidariaplus.membership.membermanagement.domain.model.Settlement;
 import com.solidariaplus.membership.membermanagement.domain.model.SettlementStatus;
-import com.solidariaplus.membership.membermanagement.domain.port.out.SettlementsRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.SettlementsRepository;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.SettlementJpaEntity;
 import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.SettlementJpaRepository;
 import java.util.List;

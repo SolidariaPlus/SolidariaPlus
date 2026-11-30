@@ -1,6 +1,13 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -31,7 +38,6 @@ public class ScreeningMatchJpaEntity {
     @Column(name = "list_entry_ref", nullable = false, length = 255)
     private String listEntryRef;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "match_type", nullable = false, length = 30)
     private String matchType;
 

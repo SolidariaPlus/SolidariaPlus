@@ -39,8 +39,12 @@ public final class ContactDetails {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         ContactDetails that = (ContactDetails) o;
         return Objects.equals(phone, that.phone)
                 && Objects.equals(email, that.email)

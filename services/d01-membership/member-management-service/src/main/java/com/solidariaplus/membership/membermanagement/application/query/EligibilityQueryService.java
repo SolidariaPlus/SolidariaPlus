@@ -2,10 +2,12 @@ package com.solidariaplus.membership.membermanagement.application.query;
 
 import com.solidariaplus.membership.membermanagement.domain.model.Eligibility;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
-import com.solidariaplus.membership.membermanagement.domain.port.out.EligibilityCachePort;
-import com.solidariaplus.membership.membermanagement.domain.port.out.EligibilityRepository;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EligibilityCachePort;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EligibilityRepository;
 import java.util.Optional;
+import org.springframework.stereotype.Service;
 
+@Service
 public class EligibilityQueryService {
 
     private final EligibilityRepository eligibilityRepository;

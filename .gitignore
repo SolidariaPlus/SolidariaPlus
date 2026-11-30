@@ -43,6 +43,9 @@ node_modules/
 dist/
 build/
 out/
+# "out" is also a Java package name (hexagonal ports): never ignore it under sources
+!**/src/main/**/out/
+!**/src/test/**/out/
 .next/
 coverage/
 

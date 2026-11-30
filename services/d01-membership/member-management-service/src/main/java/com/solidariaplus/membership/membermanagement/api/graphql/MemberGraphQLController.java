@@ -2,13 +2,13 @@ package com.solidariaplus.membership.membermanagement.api.graphql;
 
 import com.solidariaplus.membership.membermanagement.api.dto.MemberFilter;
 import com.solidariaplus.membership.membermanagement.api.dto.PaginationInput;
+import com.solidariaplus.membership.membermanagement.application.observability.MemberManagementMetrics;
 import com.solidariaplus.membership.membermanagement.application.query.EligibilityQueryService;
 import com.solidariaplus.membership.membermanagement.application.query.MemberQueryService;
 import com.solidariaplus.membership.membermanagement.domain.model.Eligibility;
 import com.solidariaplus.membership.membermanagement.domain.model.Member;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberNumber;
-import com.solidariaplus.membership.membermanagement.infrastructure.observability.MemberManagementMetrics;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.graphql.data.method.annotation.Argument;
