@@ -8,15 +8,20 @@ import graphql.schema.DataFetchingEnvironment;
 import jakarta.validation.ConstraintViolationException;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.execution.DataFetcherExceptionResolverAdapter;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
 
 /**
  * Maps failures to {@code extensions.code}. Messages are fixed texts or field names, never values, so
@@ -25,6 +30,7 @@ import org.springframework.validation.BindException;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class GraphQlExceptionResolver extends DataFetcherExceptionResolverAdapter {
+    private static final Logger LOG = LoggerFactory.getLogger(GraphQlExceptionResolver.class);
 
     @Override
     protected GraphQLError resolveToSingleError(Throwable failure, DataFetchingEnvironment environment) {
@@ -43,13 +49,22 @@ public class GraphQlExceptionResolver extends DataFetcherExceptionResolverAdapte
                 invalid(
                         environment,
                         binding.getFieldErrors().stream()
-                                .map(field -> field.getField())
+                                .map(FieldError::getField)
                                 .sorted()
                                 .collect(Collectors.joining(", ")));
             case ConcurrencyFailureException concurrent -> error(environment, ErrorCode.CONCURRENT_MODIFICATION);
             case DataIntegrityViolationException integrity -> integrity(environment, integrity);
+            // Any other storage failure is an error, never a success: the caller may retry.
+            case DataAccessException storage -> unavailable(environment, storage);
+            case TransactionException transaction -> unavailable(environment, transaction);
             default -> null;
         };
+    }
+
+    /** Only the error type is logged: a storage message can quote statements and values. */
+    private static GraphQLError unavailable(DataFetchingEnvironment environment, RuntimeException failure) {
+        LOG.error("Storage failure (error_type={})", failure.getClass().getSimpleName());
+        return error(environment, ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
 
     private static GraphQLError integrity(DataFetchingEnvironment environment, DataIntegrityViolationException e) {

@@ -17,6 +17,9 @@ spring:
       validation-timeout: 1000
       idle-timeout: 600000
       max-lifetime: 1800000
+      data-source-properties:
+        # Server error details quote row values; keep them out of exceptions and logs.
+        logServerErrorDetail: false
 
   jpa:
     hibernate:
@@ -109,6 +112,8 @@ app:
     blind-index-key: ${BLIND_INDEX_KEY:}
   cache:
     key-prefix: "mm:"
+    # Bound of staleness if the write after a commit is lost (ELIGIBILITY.md).
+    eligibility-ttl: 60s
   certificates:
     # Private bucket of the certificate documents.
     bucket: ${CERTIFICATES_BUCKET:contribution-certificates}

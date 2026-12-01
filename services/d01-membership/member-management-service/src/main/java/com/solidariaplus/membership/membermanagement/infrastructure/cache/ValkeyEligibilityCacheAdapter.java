@@ -3,6 +3,7 @@ package com.solidariaplus.membership.membermanagement.infrastructure.cache;
 import com.solidariaplus.membership.membermanagement.application.observability.MemberManagementMetrics;
 import com.solidariaplus.membership.membermanagement.domain.model.Eligibility;
 import com.solidariaplus.membership.membermanagement.domain.port.output.EligibilityCachePort;
+import com.solidariaplus.membership.membermanagement.infrastructure.config.AppProperties;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -10,7 +11,6 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -18,11 +18,13 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Key {@code <prefix>elig:{memberId}}, TTL 60 s; an unavailable cache never fails a request. */
+/**
+ * Key {@code <prefix>elig:{memberId}}, TTL {@code app.cache.eligibility-ttl} (60 s); an unavailable
+ * cache never fails a request.
+ */
 @Component
 public class ValkeyEligibilityCacheAdapter implements EligibilityCachePort {
     private static final Logger LOG = LoggerFactory.getLogger(ValkeyEligibilityCacheAdapter.class);
-    private static final Duration TTL = Duration.ofSeconds(60);
     // Atomic compare and set by version: a reader that loaded the row before a commit cannot
     // overwrite the value written after it.
     private static final RedisScript<Long> PUT_IF_NEWER = RedisScript.of("""
@@ -36,16 +38,15 @@ public class ValkeyEligibilityCacheAdapter implements EligibilityCachePort {
     private final JsonMapper mapper;
     private final MemberManagementMetrics metrics;
     private final String prefix;
+    private final Duration ttl;
 
     public ValkeyEligibilityCacheAdapter(
-            StringRedisTemplate valkey,
-            JsonMapper mapper,
-            MemberManagementMetrics metrics,
-            @Value("${app.cache.key-prefix}") String prefix) {
+            StringRedisTemplate valkey, JsonMapper mapper, MemberManagementMetrics metrics, AppProperties properties) {
         this.valkey = valkey;
         this.mapper = mapper;
         this.metrics = metrics;
-        this.prefix = prefix + "elig:";
+        this.prefix = properties.cache().keyPrefix() + "elig:";
+        this.ttl = properties.cache().eligibilityTtl();
     }
 
     @Override
@@ -56,7 +57,7 @@ public class ValkeyEligibilityCacheAdapter implements EligibilityCachePort {
                     List.of(prefix + memberId),
                     mapper.writeValueAsString(eligibility),
                     String.valueOf(eligibility.version()),
-                    String.valueOf(TTL.toMillis()));
+                    String.valueOf(ttl.toMillis()));
             return Optional.empty();
         });
     }
