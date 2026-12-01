@@ -3,6 +3,7 @@ package com.solidariaplus.membership.membermanagement.infrastructure.messaging;
 import com.solidariaplus.membership.membermanagement.application.observability.MemberManagementMetrics;
 import com.solidariaplus.membership.membermanagement.application.service.MembershipSignalService;
 import com.solidariaplus.membership.membermanagement.domain.model.Restriction;
+import com.solidariaplus.membership.membermanagement.domain.model.Uuids;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -32,9 +33,13 @@ public class MembershipEventsConsumer {
     public void consume(ConsumerRecord<String, String> record) {
         boolean handled = false;
         try {
-            dispatch(mapper.readValue(record.value(), IncomingCloudEvent.class));
+            IncomingCloudEvent event = mapper.readValue(record.value(), IncomingCloudEvent.class);
+            // The events written while handling this one keep its correlation and cite it as their cause.
+            CorrelationContext.set(event.correlationid() != null ? event.correlationid() : Uuids.v7(), event.id());
+            dispatch(event);
             handled = true;
         } finally {
+            CorrelationContext.clear();
             metrics.recordConsumerResult(record.topic(), handled ? "success" : "failure");
         }
     }

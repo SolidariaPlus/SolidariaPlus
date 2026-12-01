@@ -24,13 +24,19 @@ public class WithdrawalService {
     private final MemberChanges changes;
     private final SettlementsRepository settlements;
     private final EventPublisherPort events;
+    private final AuditTrail audit;
     private final Clock clock;
 
     public WithdrawalService(
-            MemberChanges changes, SettlementsRepository settlements, EventPublisherPort events, Clock clock) {
+            MemberChanges changes,
+            SettlementsRepository settlements,
+            EventPublisherPort events,
+            AuditTrail audit,
+            Clock clock) {
         this.changes = changes;
         this.settlements = settlements;
         this.events = events;
+        this.audit = audit;
         this.clock = clock;
     }
 
@@ -55,6 +61,7 @@ public class WithdrawalService {
         member.withdraw(now);
         settlements.updateAuthorization(settlement);
         events.publish(new MembershipEnded(member.memberId(), EndType.WITHDRAWN, null, now));
+        audit.settlement("MEMBER_WITHDREW", member.memberId(), settlement.netCents());
         changes.saveWithEligibility(member);
         return settlement;
     }

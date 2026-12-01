@@ -231,7 +231,8 @@ class CertificateDownloadIntegrationTest extends IntegrationTestBase {
 
     private List<JsonNode> accessRecords(UUID memberId) {
         return jdbc
-                .sql("SELECT payload FROM outbox WHERE topic = 'audit.records' AND event_key = :key")
+                .sql("SELECT payload FROM outbox WHERE topic = 'audit.records' AND event_key = :key "
+                        + "AND payload::jsonb -> 'data' ->> 'recordType' = 'ACCESS'")
                 .param("key", memberId.toString())
                 .query(String.class)
                 .list()
