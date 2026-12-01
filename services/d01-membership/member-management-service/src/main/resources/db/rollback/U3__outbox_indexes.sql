@@ -1,0 +1,2 @@
+DROP INDEX idx_outbox_published_events;
+DROP INDEX idx_outbox_published_by_type;
