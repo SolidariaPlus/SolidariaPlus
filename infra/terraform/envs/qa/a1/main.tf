@@ -302,6 +302,40 @@ module "edge" {
 }
 
 # ---------------------------------------------------------------------------------------------
+# Contribution certificates of MS-01 (KAN-67): private bucket, read only through presigned URLs
+# that the service signs with the node role.
+# ---------------------------------------------------------------------------------------------
+data "aws_caller_identity" "certificates" {}
+
+resource "aws_s3_bucket" "certificates" {
+  count = local.ms01 ? 1 : 0
+
+  bucket = "${local.name}-certificates-${data.aws_caller_identity.certificates.account_id}"
+}
+
+resource "aws_s3_bucket_public_access_block" "certificates" {
+  count = local.ms01 ? 1 : 0
+
+  bucket                  = aws_s3_bucket.certificates[0].id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "certificates" {
+  count = local.ms01 ? 1 : 0
+
+  bucket = aws_s3_bucket.certificates[0].id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+# ---------------------------------------------------------------------------------------------
 # Settings read by the services and the pipelines (/solidaria/<env>/<service>/...)
 # ---------------------------------------------------------------------------------------------
 module "service_settings" {
@@ -321,6 +355,9 @@ module "service_settings" {
     } : {},
     local.ms17 ? {
       "identity-access-service/kms/key-arn" = aws_kms_key.ms17[0].arn
+    } : {},
+    local.ms01 ? {
+      "member-management-service/certificates/bucket" = aws_s3_bucket.certificates[0].bucket
     } : {},
   )
   # MS-17 secrets that no other module writes (db: aurora, cache: valkey, kafka/users: messaging).

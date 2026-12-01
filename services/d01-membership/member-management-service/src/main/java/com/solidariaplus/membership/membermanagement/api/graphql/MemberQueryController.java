@@ -8,12 +8,14 @@ import com.solidariaplus.membership.membermanagement.api.graphql.Views.MemberCon
 import com.solidariaplus.membership.membermanagement.api.graphql.Views.MemberEdge;
 import com.solidariaplus.membership.membermanagement.api.graphql.Views.MemberView;
 import com.solidariaplus.membership.membermanagement.api.graphql.Views.PageInfo;
-import com.solidariaplus.membership.membermanagement.application.observability.MemberManagementMetrics;
 import com.solidariaplus.membership.membermanagement.application.query.MemberQueryService;
+import com.solidariaplus.membership.membermanagement.application.service.CertificateDownloadService;
 import com.solidariaplus.membership.membermanagement.domain.error.DomainException;
 import com.solidariaplus.membership.membermanagement.domain.error.ErrorCode;
+import com.solidariaplus.membership.membermanagement.domain.model.CertificateLink;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberPage;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberSearch;
+import java.security.Principal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -22,6 +24,7 @@ import java.util.UUID;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Controller;
@@ -33,11 +36,11 @@ public class MemberQueryController {
     private static final int MAX_PAGE = 100;
 
     private final MemberQueryService queries;
-    private final MemberManagementMetrics metrics;
+    private final CertificateDownloadService certificates;
 
-    public MemberQueryController(MemberQueryService queries, MemberManagementMetrics metrics) {
+    public MemberQueryController(MemberQueryService queries, CertificateDownloadService certificates) {
         this.queries = queries;
-        this.metrics = metrics;
+        this.certificates = certificates;
     }
 
     @QueryMapping
@@ -73,12 +76,11 @@ public class MemberQueryController {
         return new MemberConnection(edges, pageInfo, Math.toIntExact(page.totalCount()));
     }
 
-    /** Certificates are delivered by KAN-67; the operation is already protected. */
     @QueryMapping
     @PreAuthorize(Permissions.TELLER_BOARD_OR_OWNER)
-    public CertificateDownload certificateDownload(@Argument UUID memberId) {
-        metrics.recordCertificateGenerationFailure();
-        throw new DomainException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+    public CertificateDownload certificateDownload(@Argument UUID memberId, Principal caller) {
+        CertificateLink link = certificates.download(memberId, Permissions.actorOf((Authentication) caller));
+        return new CertificateDownload(link.downloadUrl(), Views.utc(link.expiresAt()));
     }
 
     /** {@code last} or {@code before} page backwards; {@code first} has a schema default of 20. */

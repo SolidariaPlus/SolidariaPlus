@@ -42,8 +42,8 @@ gets HTTP 401.
 `members` is ordered by member number with cursor pagination (1 to 100 per page; `last` or `before`
 page backwards).
 
-Not delivered yet: certificate download (KAN-67, answers `DEPENDENCY_UNAVAILABLE`), screening of
-restricted lists and their bucket (KAN-69), AuditRecord (KAN-73). `birthDate` and
+Not delivered yet: screening of restricted lists and their bucket (KAN-69), and the AuditRecord of
+actions (KAN-73; only certificate access is recorded so far). `birthDate` and
 `bondEvidenceDescription` are validated but data model D-01 has no column for them.
 
 ## Events
@@ -62,6 +62,79 @@ Published on `member-management.events` through the outbox, as CloudEvents 1.0 d
 A record that keeps failing is retried four times and parked on `<topic>.member-management.dlt`.
 
 The eligibility rules, heartbeat, cache and consumer contract are in [ELIGIBILITY.md](ELIGIBILITY.md).
+
+## Contribution certificates (RF-01-12, KAN-67)
+
+The certificate is a PDF that states the certificate number, the holder, the member number and the
+date of issue. It evidences accumulated contributions and never presents the holder as owner of share
+capital (RN-01-11). It is written in Spanish, the language of the members, and states no amount:
+balances belong to MS-04.
+
+### Presigned URL with background processing
+
+```
+admitMember ──> members (ACTIVE, certificate number)
+                    │  every 5 s, CertificateGenerationService
+                    ▼
+          render PDF ──> private S3 bucket ──> contribution_certificates
+
+certificateDownload ──> permission ──> AuditRecord (outbox) ──> presigned GET, 5 minutes
+client ───────────────────────────────────────────────────────> S3
+```
+
+- **Background:** every Active member without a current certificate gets one, including members
+  admitted before this feature. A failure is retried on the next run and counted in
+  `member_management_certificate_generation_total{result="failure"}`.
+- **Request path:** the service renders and uploads nothing; it only signs a link. The file never
+  passes through the service.
+
+### Query
+
+```graphql
+query {
+  certificateDownload(memberId: "<memberId>") {
+    downloadUrl
+    expiresAt
+  }
+}
+```
+
+| Caller                          | Result              |
+| ------------------------------- | ------------------- |
+| MEMBER, own `memberId`          | Link                |
+| TELLER, BOARD                   | Link for any member |
+| MEMBER, another `memberId`      | `FORBIDDEN`         |
+| ACCOUNTANT, EXTERNAL_CONSULTANT | `FORBIDDEN`         |
+
+| Error code               | Meaning                                                        |
+| ------------------------ | -------------------------------------------------------------- |
+| `MEMBER_NOT_FOUND`       | Unknown member                                                 |
+| `MEMBER_NOT_ELIGIBLE`    | The member is not Active                                       |
+| `DEPENDENCY_UNAVAILABLE` | Still being generated (retry in a few seconds) or S3 not ready |
+| `ACCESS_RECORD_FAILED`   | The access could not be recorded, so no link is issued         |
+
+### Security
+
+- The response holds only `downloadUrl` and `expiresAt`. No credential, bucket name or object key is
+  returned as a field. A presigned URL necessarily shows the object path and the access key id of the
+  signer, never a secret; the path holds identifiers only, no personal data.
+- The URL is valid for 5 minutes and downloads as `certificate-<number>.pdf`. Anyone who holds it can
+  use it until it expires, so clients must not store or share it.
+- The bucket is private (public access blocked, encrypted at rest). An unsigned request gets 403.
+- Every delivered link is recorded as `AuditRecord` (`ACCESS`, `CERTIFICATE_DOWNLOADED`) on
+  `audit.records`, committed before the link is returned (ADR-006). Denied requests are not recorded.
+- Logs hold the member id and the error type; never URLs or names.
+
+### Storage
+
+| Environment | Bucket                                                                                 |
+| ----------- | -------------------------------------------------------------------------------------- |
+| local       | `contribution-certificates` in LocalStack, created by `infra/local/localstack/init.sh` |
+| qa, prod    | `solidaria-<env>-a1-certificates-<account>` (Terraform), name from Parameter Store     |
+
+LocalStack does not enforce bucket permissions, so an unsigned URL also answers on localhost. The
+refusal of unsigned, tampered and expired requests is covered by `CertificateDownloadIntegrationTest`
+against an S3 compatible server that does enforce them.
 
 ## Integration with MS-17 identity-access-service
 

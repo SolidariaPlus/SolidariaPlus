@@ -7,6 +7,7 @@ spring:
       - aws-secretsmanager:/solidaria/qa/member-management-service/field-encryption-key?prefix=encryption.
       - aws-parameterstore:/solidaria/qa/member-management-service/cache/?prefix=cache.
       - aws-parameterstore:/solidaria/qa/member-management-service/kafka/?prefix=kafka.
+      - aws-parameterstore:/solidaria/qa/member-management-service/certificates/?prefix=certificates.
       - aws-parameterstore:/solidaria/qa/pki/?prefix=pki.
 
 solidaria:

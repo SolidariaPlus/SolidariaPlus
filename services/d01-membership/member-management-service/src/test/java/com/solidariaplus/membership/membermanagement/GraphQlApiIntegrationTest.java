@@ -316,10 +316,6 @@ class GraphQlApiIntegrationTest extends IntegrationTestBase {
                         .document("mutation { excludeMember(input: {memberId: \"" + Uuids.v7()
                                 + "\", assemblyMinutes: {number: \" \", date: \"2026-01-02\"}}) { memberId } }")))
                 .containsExactly("ASSEMBLY_MINUTES_REQUIRED");
-        assertThat(codes(as(null, "ROLE_TELLER")
-                        .document("query($id: UUID!) { certificateDownload(memberId: $id) { downloadUrl } }")
-                        .variable("id", Uuids.v7())))
-                .containsExactly("DEPENDENCY_UNAVAILABLE");
     }
 
     @Test

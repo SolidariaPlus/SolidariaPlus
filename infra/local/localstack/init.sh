@@ -60,6 +60,10 @@ restore_or_create_secret() {
 restore_or_create_secret "/solidaria/${ENVIRONMENT}/member-management-service/field-encryption-key" \
   "{\"aesKey\":\"$(head -c 32 /dev/urandom | base64 | tr -d '\n')\",\"blindIndexKey\":\"$(head -c 32 /dev/urandom | base64 | tr -d '\n')\"}"
 
+# Private bucket of the contribution certificates of MS-01.
+awslocal s3api head-bucket --bucket contribution-certificates >/dev/null 2>&1 ||
+  awslocal s3 mb s3://contribution-certificates >/dev/null
+
 identity="/solidaria/${ENVIRONMENT}/identity-access-service"
 key_file="$(mktemp)"
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$key_file" 2>/dev/null

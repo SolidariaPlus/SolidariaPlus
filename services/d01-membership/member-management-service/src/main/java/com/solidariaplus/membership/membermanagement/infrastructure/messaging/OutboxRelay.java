@@ -26,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class OutboxRelay {
     private static final Logger LOG = LoggerFactory.getLogger(OutboxRelay.class);
-    private static final String TOPIC = "member-management.events";
 
     private final JdbcClient jdbc;
     private final KafkaTemplate<String, String> kafka;
@@ -38,7 +37,7 @@ public class OutboxRelay {
         this.metrics = metrics;
     }
 
-    private record Pending(UUID eventId, String eventType, String key, String payload) {}
+    private record Pending(UUID eventId, String topic, String eventType, String key, String payload) {}
 
     @Scheduled(fixedDelayString = "${app.outbox.poll-interval:1s}")
     @Transactional
@@ -75,7 +74,8 @@ public class OutboxRelay {
                 """).ifPresent(metrics::heartbeatPublished);
         metrics.setOldestPendingEvent(instant("""
                         SELECT min(created_at) FROM outbox
-                        WHERE published_at IS NULL AND event_type <> 'EligibilityHeartbeat'
+                        WHERE published_at IS NULL AND topic = 'member-management.events'
+                          AND event_type <> 'EligibilityHeartbeat'
                         """).orElse(null));
     }
 
@@ -89,11 +89,12 @@ public class OutboxRelay {
 
     private List<Pending> pending() {
         return jdbc.sql("""
-                        SELECT event_id, event_type, event_key, payload FROM outbox
+                        SELECT event_id, topic, event_type, event_key, payload FROM outbox
                         WHERE published_at IS NULL ORDER BY created_at, event_id LIMIT 100
                         """)
                 .query((row, index) -> new Pending(
                         row.getObject("event_id", UUID.class),
+                        row.getString("topic"),
                         row.getString("event_type"),
                         row.getString("event_key"),
                         row.getString("payload")))
@@ -101,7 +102,7 @@ public class OutboxRelay {
     }
 
     private boolean send(Pending pending) {
-        ProducerRecord<String, String> record = new ProducerRecord<>(TOPIC, pending.key(), pending.payload());
+        ProducerRecord<String, String> record = new ProducerRecord<>(pending.topic(), pending.key(), pending.payload());
         record.headers()
                 .add("content-type", "application/cloudevents+json".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         try {

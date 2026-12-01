@@ -102,6 +102,10 @@ app:
     blind-index-key: ${BLIND_INDEX_KEY:}
   cache:
     key-prefix: "mm:"
+  certificates:
+    # Private bucket of the certificate documents.
+    bucket: ${CERTIFICATES_BUCKET:contribution-certificates}
+    generation-interval: 5s
   restricted-lists:
     bucket: ${AWS_S3_BUCKET:restricted-lists}
   outbox:

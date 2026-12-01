@@ -67,6 +67,7 @@ public class MemberManagementMetrics {
                     "MembershipEnded",
                     "EligibilityChanged",
                     "EligibilityHeartbeat",
+                    "AuditRecord",
                     "ScreeningMatchFound" -> eventType;
             default -> "unknown";
         };
@@ -92,8 +93,8 @@ public class MemberManagementMetrics {
                 .increment();
     }
 
-    public void recordCertificateGenerationFailure() {
-        counter("member_management_certificate_generation", "result", "failure").increment();
+    public void recordCertificateGeneration(String result) {
+        counter("member_management_certificate_generation", "result", result).increment();
     }
 
     public void recordOutboxProcessingDuration(long startNanos, String result) {

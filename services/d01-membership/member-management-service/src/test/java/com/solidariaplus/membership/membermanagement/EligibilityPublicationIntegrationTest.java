@@ -106,7 +106,8 @@ class EligibilityPublicationIntegrationTest extends IntegrationTestBase {
         await().atMost(Duration.ofSeconds(30))
                 .untilAsserted(() -> assertThat(unpublished(memberId)).isZero());
         UUID lastEventId = jdbc.sql("""
-                        SELECT event_id FROM outbox WHERE published_at IS NOT NULL
+                        SELECT event_id FROM outbox
+                        WHERE published_at IS NOT NULL AND topic = 'member-management.events'
                         AND event_type <> 'EligibilityHeartbeat' ORDER BY created_at DESC, event_id DESC LIMIT 1
                         """).query(UUID.class).single();
 
