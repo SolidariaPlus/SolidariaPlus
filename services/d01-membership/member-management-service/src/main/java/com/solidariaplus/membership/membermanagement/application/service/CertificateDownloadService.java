@@ -95,6 +95,7 @@ public class CertificateDownloadService {
                     actor.role(),
                     "Member",
                     memberId.toString(),
+                    null,
                     "SUCCESS",
                     now));
         } catch (DataAccessException e) {
