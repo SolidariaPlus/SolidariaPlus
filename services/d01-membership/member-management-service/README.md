@@ -61,6 +61,8 @@ Published on `member-management.events` through the outbox, as CloudEvents 1.0 d
 
 A record that keeps failing is retried four times and parked on `<topic>.member-management.dlt`.
 
+The eligibility rules, heartbeat, cache and consumer contract are in [ELIGIBILITY.md](ELIGIBILITY.md).
+
 ## Integration with MS-17 identity-access-service
 
 1. A teller registers a candidate; the Board admits them after `BondCertified`.

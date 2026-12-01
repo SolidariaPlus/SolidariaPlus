@@ -2,6 +2,7 @@ package com.solidariaplus.membership.membermanagement.application.observability;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.stereotype.Component;
@@ -12,6 +13,7 @@ public class MemberManagementMetrics {
     private final MeterRegistry registry;
     private final AtomicLong lastHeartbeatMillis = new AtomicLong(System.currentTimeMillis());
     private final AtomicLong pendingOutbox = new AtomicLong();
+    private final AtomicLong oldestPendingMillis = new AtomicLong();
     private final AtomicLong consumerLag = new AtomicLong();
     private final AtomicLong lastLagObservationMillis = new AtomicLong();
 
@@ -22,6 +24,10 @@ public class MemberManagementMetrics {
                 lastHeartbeatMillis,
                 lastHeartbeat -> Math.max(0, (System.currentTimeMillis() - lastHeartbeat.get()) / 1000.0));
         registry.gauge("member_management_outbox_pending", pendingOutbox);
+        registry.gauge(
+                "member_management_eligibility_event_delay_seconds",
+                oldestPendingMillis,
+                oldest -> oldest.get() == 0 ? 0 : Math.max(0, (System.currentTimeMillis() - oldest.get()) / 1000.0));
         registry.gauge("member_management_kafka_consumer_lag_records", consumerLag);
         registry.gauge(
                 "member_management_kafka_lag_last_success_timestamp_seconds",
@@ -29,8 +35,14 @@ public class MemberManagementMetrics {
                 lastSuccess -> lastSuccess.get() == 0 ? 0 : lastSuccess.get() / 1000.0);
     }
 
-    public void heartbeatPublished() {
-        lastHeartbeatMillis.set(System.currentTimeMillis());
+    /** Instant at which Kafka acknowledged the newest heartbeat of any replica. */
+    public void heartbeatPublished(Instant at) {
+        lastHeartbeatMillis.set(at.toEpochMilli());
+    }
+
+    /** Creation instant of the oldest member event not delivered yet, or {@code null} if none. */
+    public void setOldestPendingEvent(Instant createdAt) {
+        oldestPendingMillis.set(createdAt == null ? 0 : createdAt.toEpochMilli());
     }
 
     public void setPendingOutbox(long pending) {

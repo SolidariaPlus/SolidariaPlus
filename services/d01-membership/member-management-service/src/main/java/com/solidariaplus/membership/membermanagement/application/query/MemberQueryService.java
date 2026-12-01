@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Transactional(readOnly = true)
 public class MemberQueryService {
     private final MemberRepository members;
     private final EligibilityCachePort cache;
@@ -23,11 +22,15 @@ public class MemberQueryService {
         this.cache = cache;
     }
 
+    @Transactional(readOnly = true)
     public Member member(UUID memberId) {
         return members.findById(memberId).orElseThrow(() -> new DomainException(ErrorCode.MEMBER_NOT_FOUND));
     }
 
-    /** Cache aside: the database answers on a miss or when the cache is unavailable. */
+    /**
+     * Cache aside: the database answers on a miss or when the cache is unavailable. Not transactional,
+     * so a cache hit takes no database connection (RNF-01-01).
+     */
     public Eligibility eligibility(UUID memberId) {
         return cache.get(memberId).orElseGet(() -> {
             Eligibility eligibility = member(memberId).eligibility();
@@ -36,6 +39,7 @@ public class MemberQueryService {
         });
     }
 
+    @Transactional(readOnly = true)
     public MemberPage search(MemberSearch search) {
         return members.search(search);
     }

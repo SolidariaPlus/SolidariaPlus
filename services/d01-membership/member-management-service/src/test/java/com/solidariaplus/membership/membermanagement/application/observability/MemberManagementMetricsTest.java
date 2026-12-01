@@ -3,6 +3,7 @@ package com.solidariaplus.membership.membermanagement.application.observability;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -18,13 +19,18 @@ class MemberManagementMetricsTest {
 
     @Test
     void recordsHeartbeatFreshnessAndConsumerLag() {
-        metrics.heartbeatPublished();
+        metrics.heartbeatPublished(Instant.now());
+        metrics.setOldestPendingEvent(Instant.now().minusSeconds(30));
         metrics.recordKafkaLag(17);
 
         assertThat(registry.get("member_management_eligibility_heartbeat_age_seconds")
                         .gauge()
                         .value())
                 .isLessThan(1.0);
+        assertThat(registry.get("member_management_eligibility_event_delay_seconds")
+                        .gauge()
+                        .value())
+                .isBetween(29.0, 60.0);
         assertThat(registry.get("member_management_kafka_consumer_lag_records")
                         .gauge()
                         .value())
