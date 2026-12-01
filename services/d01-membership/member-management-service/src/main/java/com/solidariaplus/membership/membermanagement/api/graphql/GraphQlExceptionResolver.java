@@ -21,6 +21,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
 import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
 
 /**
  * Maps failures to {@code extensions.code}. Messages are fixed texts or field names, never values, so
@@ -48,7 +49,7 @@ public class GraphQlExceptionResolver extends DataFetcherExceptionResolverAdapte
                 invalid(
                         environment,
                         binding.getFieldErrors().stream()
-                                .map(field -> field.getField())
+                                .map(FieldError::getField)
                                 .sorted()
                                 .collect(Collectors.joining(", ")));
             case ConcurrencyFailureException concurrent -> error(environment, ErrorCode.CONCURRENT_MODIFICATION);
