@@ -26,6 +26,8 @@ solidaria:
     jwk-set-uri: http://identity-access-service/auth/oauth2/jwks
 
 app:
+  certificates:
+    bucket: ${certificates.bucket}
   encryption:
     key: ${encryption.aesKey}
     blind-index-key: ${encryption.blindIndexKey}

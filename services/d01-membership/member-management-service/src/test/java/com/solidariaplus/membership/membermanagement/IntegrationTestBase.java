@@ -13,6 +13,7 @@ import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
@@ -24,8 +25,13 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
 
 /**
  * The service with real PostgreSQL, Valkey and Kafka. A local JWKS endpoint stands for MS-17 and
@@ -45,6 +51,16 @@ abstract class IntegrationTestBase {
     @ServiceConnection
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.0");
 
+    /** S3 compatible server that enforces signatures and private buckets, which a mock would not. */
+    static final GenericContainer<?> OBJECT_STORE = new GenericContainer<>("versity/versitygw:v1.0.18")
+            .withEnv("ROOT_ACCESS_KEY", "testaccesskey")
+            .withEnv("ROOT_SECRET_KEY", "testsecretkey")
+            .withCommand("--port", ":7070", "--region", "us-west-2", "posix", "/tmp")
+            .withExposedPorts(7070)
+            .waitingFor(Wait.forHttp("/").forPort(7070).forStatusCode(403));
+
+    static final String CERTIFICATES_BUCKET = "contribution-certificates";
+
     private static final ECKey SIGNING_KEY = signingKey();
     private static final HttpServer JWKS = jwksServer();
 
@@ -52,6 +68,20 @@ abstract class IntegrationTestBase {
         POSTGRES.start();
         VALKEY.start();
         KAFKA.start();
+        OBJECT_STORE.start();
+        try (S3Client s3 = S3Client.builder()
+                .endpointOverride(URI.create(objectStoreUrl()))
+                .region(Region.US_WEST_2)
+                .credentialsProvider(
+                        StaticCredentialsProvider.create(AwsBasicCredentials.create("testaccesskey", "testsecretkey")))
+                .forcePathStyle(true)
+                .build()) {
+            s3.createBucket(bucket -> bucket.bucket(CERTIFICATES_BUCKET));
+        }
+    }
+
+    static String objectStoreUrl() {
+        return "http://" + OBJECT_STORE.getHost() + ":" + OBJECT_STORE.getMappedPort(7070);
     }
 
     @DynamicPropertySource
@@ -65,8 +95,11 @@ abstract class IntegrationTestBase {
         registry.add(
                 "solidaria.security.jwk-set-uri",
                 () -> "http://localhost:" + JWKS.getAddress().getPort() + "/jwks");
-        registry.add("spring.cloud.aws.credentials.access-key", () -> "test");
-        registry.add("spring.cloud.aws.credentials.secret-key", () -> "test");
+        registry.add("spring.cloud.aws.credentials.access-key", () -> "testaccesskey");
+        registry.add("spring.cloud.aws.credentials.secret-key", () -> "testsecretkey");
+        registry.add("spring.cloud.aws.s3.endpoint", IntegrationTestBase::objectStoreUrl);
+        registry.add("spring.cloud.aws.s3.path-style-access-enabled", () -> "true");
+        registry.add("app.certificates.generation-interval", () -> "500ms");
         registry.add("management.tracing.sampling.probability", () -> "0");
     }
 

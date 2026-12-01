@@ -10,7 +10,8 @@ public enum ErrorCode {
     IDENTITY_NUMBER_INVALID("The identity number is not valid"),
     IDENTITY_NUMBER_ALREADY_REGISTERED("The identity number is already registered"),
     BOND_NOT_CERTIFIED("The common bond has not been certified"),
-    ASSEMBLY_MINUTES_REQUIRED("Assembly minutes are required");
+    ASSEMBLY_MINUTES_REQUIRED("Assembly minutes are required"),
+    ACCESS_RECORD_FAILED("The access could not be recorded, so the document is not delivered");
 
     private final String message;
 

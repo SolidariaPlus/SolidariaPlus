@@ -41,18 +41,19 @@ public class OutboxEventPublisher implements EventPublisherPort, PublishedEvents
         cloudEvent.put("specversion", "1.0");
         cloudEvent.put("id", eventId);
         cloudEvent.put("source", "/services/member-management-service");
-        cloudEvent.put("type", "ec.solidariaplus.membership." + name + ".v1");
+        cloudEvent.put("type", "ec.solidariaplus." + event.context() + "." + name + ".v1");
         cloudEvent.put("subject", event.key());
         cloudEvent.put("time", now);
         cloudEvent.put("datacontenttype", "application/json");
-        cloudEvent.put("dataschema", "urn:solidariaplus:schema:membership:" + name + ":v1");
+        cloudEvent.put("dataschema", "urn:solidariaplus:schema:" + event.context() + ":" + name + ":v1");
         cloudEvent.put("correlationid", Uuids.v7());
         cloudEvent.put("data", event);
         jdbc.sql("""
-                        INSERT INTO outbox (event_id, event_type, event_key, payload, created_at)
-                        VALUES (:id, :type, :key, :payload, :createdAt)
+                        INSERT INTO outbox (event_id, topic, event_type, event_key, payload, created_at)
+                        VALUES (:id, :topic, :type, :key, :payload, :createdAt)
                         """)
                 .param("id", eventId)
+                .param("topic", event.topic())
                 .param("type", name)
                 .param("key", event.key())
                 .param("payload", mapper.writeValueAsString(cloudEvent))
@@ -64,7 +65,8 @@ public class OutboxEventPublisher implements EventPublisherPort, PublishedEvents
     public Optional<PublishedEvent> lastPublished() {
         return jdbc.sql("""
                         SELECT event_id, created_at FROM outbox
-                        WHERE published_at IS NOT NULL AND event_type <> 'EligibilityHeartbeat'
+                        WHERE published_at IS NOT NULL AND topic = 'member-management.events'
+                          AND event_type <> 'EligibilityHeartbeat'
                         ORDER BY created_at DESC, event_id DESC LIMIT 1
                         """)
                 .query((row, index) -> new PublishedEvent(

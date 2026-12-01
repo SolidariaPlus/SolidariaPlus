@@ -45,6 +45,12 @@ variable "object_lock_days" {
   default     = 30
 }
 
+variable "kms_key_arn" {
+  description = "Customer managed KMS key for SSE-KMS; null keeps SSE-S3."
+  type        = string
+  default     = null
+}
+
 # No force_destroy input: the bucket itself is created with the CLI, so emptying it before a
 # destroy is the caller's job (aws s3 rm s3://<name> --recursive).
 
@@ -69,7 +75,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
 
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = var.kms_key_arn == null ? "AES256" : "aws:kms"
+      kms_master_key_id = var.kms_key_arn
     }
     bucket_key_enabled = true
   }

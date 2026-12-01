@@ -19,7 +19,7 @@ metrics include:
 | `member_management_outbox_pending`                    | Unpublished transactional outbox events                          |
 | `member_management_dependency_failures_total`         | Failed Valkey/S3/outbox dependency operations                    |
 | `member_management_screening_failures_total`          | Failed publication of a restricted-list match event              |
-| `member_management_certificate_generation_total`      | Certificate generation request failures                          |
+| `member_management_certificate_generation_total`      | Certificates generated, by result (success, failure)             |
 | `member_management_kafka_consumer_records_total`      | Consumer success/failure counts by fixed topic and result        |
 
 Spring GraphQL/HTTP/Kafka observations plus the adapter observation aspect provide correlated
@@ -36,10 +36,10 @@ resources to 1 CPU/1 GiB. Aurora failures remain errors and make readiness fail;
 degrade to database reads; S3 presign failures are surfaced and counted; Kafka delivery failures
 leave outbox rows pending and are retried. No dependency failure returns a successful placeholder.
 
-Certificate generation and the restricted-list scanning worker are not implemented in the current
-service. Certificate requests therefore fail explicitly and increment their failure metric; a
-failed screening-match event publication is counted separately rather than represented as a
-successful scan.
+Certificates are generated in the background and retried until they succeed; each result is counted
+in `member_management_certificate_generation_total`. The restricted-list scanning worker is not
+implemented in the current service; a failed screening-match event publication is counted separately
+rather than represented as a successful scan.
 
 ## Local verification
 

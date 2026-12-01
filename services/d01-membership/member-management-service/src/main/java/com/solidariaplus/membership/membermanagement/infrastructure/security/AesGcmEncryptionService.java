@@ -63,6 +63,18 @@ public class AesGcmEncryptionService implements EncryptionService {
     }
 
     @Override
+    public String decrypt(String ciphertext) {
+        byte[] bytes = Base64.getDecoder().decode(ciphertext);
+        try {
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, encryptionKey, new GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES));
+            return new String(cipher.doFinal(bytes, IV_BYTES, bytes.length - IV_BYTES), StandardCharsets.UTF_8);
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Decryption failed", e);
+        }
+    }
+
+    @Override
     public String blindIndex(String plaintext) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

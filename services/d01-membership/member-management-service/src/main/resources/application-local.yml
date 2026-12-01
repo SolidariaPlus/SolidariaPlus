@@ -14,6 +14,9 @@ spring:
       credentials:
         access-key: localstack
         secret-key: localstack
+      s3:
+        # LocalStack serves buckets as paths, not as host names.
+        path-style-access-enabled: true
   datasource:
     url: jdbc:postgresql://localhost:5432/member_management
     username: ${db.username}

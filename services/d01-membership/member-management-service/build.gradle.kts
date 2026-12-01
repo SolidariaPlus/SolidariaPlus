@@ -15,6 +15,7 @@ dependencies {
     implementation(libs.spring.cloud.aws.starter.parameter.store)
     implementation(libs.spring.boot.starter.graphql)
     implementation(libs.graphql.java.extended.scalars)
+    implementation(libs.pdfbox)
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.spring.boot.starter.aspectj)
     implementation(libs.bundles.observability)

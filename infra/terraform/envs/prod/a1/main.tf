@@ -302,6 +302,41 @@ module "edge" {
 }
 
 # ---------------------------------------------------------------------------------------------
+# Contribution certificates of MS-01 (KAN-67): private bucket encrypted with its own KMS key, read
+# only through presigned URLs that the service signs with the node role. The documents carry the
+# holder's name, hence a customer managed key.
+#
+# Learner Lab SCP denies the call that aws_s3_bucket makes on refresh (see modules/s3-bucket), so
+# the bucket is created once with the CLI before the first apply:
+#   aws s3api create-bucket --bucket solidaria-<env>-a1-certificates-<account-id> --region <region> \
+#     --create-bucket-configuration LocationConstraint=<region>   # omit this line in us-east-1
+# ---------------------------------------------------------------------------------------------
+data "aws_caller_identity" "certificates" {}
+
+resource "aws_kms_key" "certificates" {
+  count = local.ms01 ? 1 : 0
+
+  description             = "Contribution certificates of member-management-service (${var.environment})"
+  enable_key_rotation     = true
+  deletion_window_in_days = 7
+}
+
+resource "aws_kms_alias" "certificates" {
+  count = local.ms01 ? 1 : 0
+
+  name          = "alias/solidaria-${var.environment}-member-management-certificates"
+  target_key_id = aws_kms_key.certificates[0].key_id
+}
+
+module "certificates_bucket" {
+  source = "../../../modules/s3-bucket"
+  count  = local.ms01 ? 1 : 0
+
+  name        = "${local.name}-certificates-${data.aws_caller_identity.certificates.account_id}"
+  kms_key_arn = aws_kms_key.certificates[0].arn
+}
+
+# ---------------------------------------------------------------------------------------------
 # Settings read by the services and the pipelines (/solidaria/<env>/<service>/...)
 # ---------------------------------------------------------------------------------------------
 module "service_settings" {
@@ -321,6 +356,9 @@ module "service_settings" {
     } : {},
     local.ms17 ? {
       "identity-access-service/kms/key-arn" = aws_kms_key.ms17[0].arn
+    } : {},
+    local.ms01 ? {
+      "member-management-service/certificates/bucket" = module.certificates_bucket[0].id
     } : {},
   )
   # MS-17 secrets that no other module writes (db: aurora, cache: valkey, kafka/users: messaging).

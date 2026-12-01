@@ -10,8 +10,18 @@ public sealed interface DomainEvent
                 MemberSuspended,
                 MembershipEnded,
                 EligibilityChanged,
-                EligibilityHeartbeat {
+                EligibilityHeartbeat,
+                AuditRecord {
 
     /** Kafka key and CloudEvents {@code subject}. */
     String key();
+
+    default String topic() {
+        return "member-management.events";
+    }
+
+    /** Segment of the CloudEvents {@code type} and {@code dataschema}. */
+    default String context() {
+        return "membership";
+    }
 }
