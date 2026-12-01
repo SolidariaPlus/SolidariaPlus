@@ -2,72 +2,23 @@ package com.solidariaplus.membership.membermanagement;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.solidariaplus.membership.membermanagement.application.query.MemberQueryService;
-import com.solidariaplus.membership.membermanagement.domain.model.Restriction;
 import com.solidariaplus.membership.membermanagement.domain.model.Uuids;
 import com.solidariaplus.membership.membermanagement.infrastructure.messaging.OutboxRetention;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import tools.jackson.databind.JsonNode;
 
-/** Concurrency, cache consistency, audit records, retention and invalid inbound records. */
-class PersistenceAndMessagingIntegrationTest extends AcceptanceTestBase {
-
-    @Autowired
-    private MemberQueryService queries;
+/** KAN-73 and KAN-74: audit records, retention of the outbox and invalid inbound records. */
+class OutboxAndConsumerIntegrationTest extends AcceptanceTestBase {
 
     @Autowired
     private OutboxRetention retention;
 
     @Autowired
-    private StringRedisTemplate valkey;
-
-    @Autowired
     private KafkaTemplate<String, String> kafka;
-
-    @Test
-    void serializesConcurrentChangesOfOneMemberWithoutLosingAny() throws Exception {
-        UUID memberId = activeMember();
-        int before = queries.eligibility(memberId).version();
-
-        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
-            List<Future<?>> changes = List.of(
-                    pool.submit(
-                            () -> signals.restrictionReported(Uuids.v7(), memberId, Restriction.CONTRIBUTION_ARREARS)),
-                    pool.submit(
-                            () -> signals.restrictionReported(Uuids.v7(), memberId, Restriction.CREDIT_DELINQUENCY)));
-            for (Future<?> change : changes) {
-                change.get();
-            }
-        }
-
-        assertThat(queries.member(memberId).eligibility().version()).isEqualTo(before + 2);
-        // The cached copy is the newest one, whatever order the two commits finished in.
-        assertThat(queries.eligibility(memberId))
-                .usingRecursiveComparison()
-                .ignoringFields("effectiveAt")
-                .isEqualTo(queries.member(memberId).eligibility());
-    }
-
-    @Test
-    void cachesEligibilityWithATtlAndWithoutPersonalData() {
-        UUID memberId = activeMember();
-        String key = "mm:elig:" + memberId;
-
-        assertThat(valkey.getExpire(key)).isBetween(1L, 60L);
-        assertThat(valkey.opsForValue().get(key)).doesNotContain("Synthetic", "synthetic@example.ec", "0990000000");
-
-        lifecycle.suspend(memberId);
-
-        assertThat(queries.eligibility(memberId).canTransact()).isFalse();
-    }
 
     @Test
     void recordsEveryActionInTheAuditTopicWithTheEventsOfItsTransaction() {
