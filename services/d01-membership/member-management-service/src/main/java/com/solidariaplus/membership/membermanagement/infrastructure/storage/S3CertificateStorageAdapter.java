@@ -15,6 +15,7 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 @Component
 public class S3CertificateStorageAdapter implements CertificateStoragePort {
     private static final String PDF = "application/pdf";
+    private static final Duration UPLOAD_TIMEOUT = Duration.ofSeconds(10);
 
     private final S3Client s3;
     private final S3Presigner presigner;
@@ -34,6 +35,8 @@ public class S3CertificateStorageAdapter implements CertificateStoragePort {
                         .bucket(bucket)
                         .key(objectKey)
                         .contentType(PDF)
+                        // The SDK has no overall timeout of its own.
+                        .overrideConfiguration(call -> call.apiCallTimeout(UPLOAD_TIMEOUT))
                         .build(),
                 RequestBody.fromBytes(pdf));
     }

@@ -41,6 +41,9 @@ in `member_management_certificate_generation_total`. The restricted-list scannin
 implemented in the current service; a failed screening-match event publication is counted separately
 rather than represented as a successful scan.
 
+Certificate uploads are limited to 10 seconds, and the scheduled tasks run on four threads so that a
+slow dependency does not hold back the outbox or the heartbeat.
+
 ## Local verification
 
 Start the local PostgreSQL, Valkey, Kafka, Prometheus, and Grafana stack, then run the service:

@@ -32,6 +32,13 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
 
+  task:
+    scheduling:
+      # Relay, heartbeat and certificate generation must not block each other when a dependency
+      # is slow.
+      pool:
+        size: 4
+
   kafka:
     client-id: member-management-service
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}

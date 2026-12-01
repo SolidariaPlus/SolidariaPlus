@@ -29,6 +29,7 @@ jobs:
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
       backend: ${{ steps.filter.outputs.backend }}
+      contracts: ${{ steps.filter.outputs.contracts }}
       iac: ${{ steps.filter.outputs.iac }}
       compose: ${{ steps.filter.outputs.compose }}
       helm: ${{ steps.filter.outputs.helm }}
@@ -76,8 +77,12 @@ jobs:
               - pnpm-workspace.yaml
               - turbo.json
               - .npmrc
+            contracts:
+              - *shared
+              - contracts/**
             backend:
               - *shared
+              - contracts/**
               - services/**
               - libs/**
               - build-logic/**
@@ -126,7 +131,9 @@ jobs:
             affected=("${all[@]}")
           else
             for dir in "${all[@]}"; do
-              if grep -q "^$dir/" <<< "$changed"; then affected+=("$dir"); fi
+              # A service is also affected by its own contracts (contracts/<kind>/<name>.*).
+              name="${dir##*/}"
+              if grep -Eq "^$dir/|^contracts/[a-z]+/${name%-service}\." <<< "$changed"; then affected+=("$dir"); fi
             done
           fi
           services=$(printf '%s\n' "${affected[@]}" | jq -R -s -c 'split("\n") | map(select(length > 0)) | map({path: ., name: (split("/") | last)})')
@@ -220,6 +227,34 @@ jobs:
           tasks=()
           for project in $PROJECTS; do tasks+=("$project:architectureTest"); done
           ./gradlew "${tasks[@]}" --continue
+
+  contracts:
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # AsyncAPI definitions are checked by the JUnit contract tests of each service (ADR-050).
+      - name: No breaking change in the GraphQL schemas
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          status=0
+          for schema in contracts/graphql/*.graphql; do
+            previous="$RUNNER_TEMP/$(basename "$schema")"
+            if ! git show "$BASE:$schema" > "$previous" 2>/dev/null; then
+              echo "$schema is new"
+              continue
+            fi
+            npx --yes -p @graphql-inspector/cli@6.0.6 -p graphql@16.11.0 \
+              graphql-inspector diff "$previous" "$schema" || status=1
+          done
+          exit $status
 
   codeql:
     runs-on: ubuntu-latest
@@ -397,6 +432,7 @@ jobs:
       - frontend
       - backend
       - architecture
+      - contracts
       - codeql
       - trivy-config
       - trivy-image

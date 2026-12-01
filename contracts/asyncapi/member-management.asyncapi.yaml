@@ -818,7 +818,7 @@ components:
             correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a89
             data:
               memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
-              loanId: 0192l4b0-7c41-7b2e-9a4d-3f5e8c1b2a97
+              loanId: 0192a4b0-7c41-7b2e-9a4d-3f5e8c1b2a97
               daysPastDue: 30
               detectedAt: "2026-11-25T09:00:00Z"
 
@@ -853,7 +853,7 @@ components:
             correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a90
             data:
               memberId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
-              loanId: 0192l4b0-7c41-7b2e-9a4d-3f5e8c1b2a97
+              loanId: 0192a4b0-7c41-7b2e-9a4d-3f5e8c1b2a97
               clearedAt: "2026-11-27T11:00:00Z"
 
     AuditRecord:

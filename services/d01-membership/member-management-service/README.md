@@ -198,4 +198,7 @@ topics and ACLs of `infra/messaging/kafka`.
 ./gradlew :member-management-service:check   # unit, integration (Docker), architecture, style
 ```
 
+What each acceptance criterion is tested by, the quality gates and the evidence are in
+[TESTING.md](TESTING.md).
+
 Observability signals are described in [OBSERVABILITY.md](OBSERVABILITY.md).
