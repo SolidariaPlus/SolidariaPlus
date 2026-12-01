@@ -116,10 +116,12 @@ class MemberTest {
         member.reinstate(NOW);
 
         assertThat(member.eligibility().restrictions()).containsExactly(Restriction.CONTRIBUTION_ARREARS);
-        assertThat(member.eligibility().canTransact()).isFalse();
+        assertThat(member.eligibility().canApplyForCredit()).isFalse();
+        assertThat(member.eligibility().canVote()).isFalse();
         assertThat(member.removeRestriction(Restriction.CONTRIBUTION_ARREARS, NOW))
                 .isTrue();
-        assertThat(member.eligibility().canTransact()).isTrue();
+        assertThat(member.eligibility().canApplyForCredit()).isTrue();
+        assertThat(member.eligibility().canVote()).isTrue();
     }
 
     @Test

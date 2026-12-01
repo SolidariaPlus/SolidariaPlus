@@ -4,6 +4,7 @@ import com.solidariaplus.membership.membermanagement.application.observability.M
 import com.solidariaplus.membership.membermanagement.domain.model.Eligibility;
 import com.solidariaplus.membership.membermanagement.domain.port.output.EligibilityCachePort;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -12,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -21,6 +23,14 @@ import tools.jackson.databind.json.JsonMapper;
 public class ValkeyEligibilityCacheAdapter implements EligibilityCachePort {
     private static final Logger LOG = LoggerFactory.getLogger(ValkeyEligibilityCacheAdapter.class);
     private static final Duration TTL = Duration.ofSeconds(60);
+    // Atomic compare and set by version: a reader that loaded the row before a commit cannot
+    // overwrite the value written after it.
+    private static final RedisScript<Long> PUT_IF_NEWER = RedisScript.of("""
+            local current = redis.call('GET', KEYS[1])
+            if current and cjson.decode(current).version >= tonumber(ARGV[2]) then return 0 end
+            redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[3])
+            return 1
+            """, Long.class);
 
     private final StringRedisTemplate valkey;
     private final JsonMapper mapper;
@@ -41,7 +51,12 @@ public class ValkeyEligibilityCacheAdapter implements EligibilityCachePort {
     @Override
     public void put(UUID memberId, Eligibility eligibility) {
         degrading("write", () -> {
-            valkey.opsForValue().set(prefix + memberId, mapper.writeValueAsString(eligibility), TTL);
+            valkey.execute(
+                    PUT_IF_NEWER,
+                    List.of(prefix + memberId),
+                    mapper.writeValueAsString(eligibility),
+                    String.valueOf(eligibility.version()),
+                    String.valueOf(TTL.toMillis()));
             return Optional.empty();
         });
     }
@@ -52,14 +67,6 @@ public class ValkeyEligibilityCacheAdapter implements EligibilityCachePort {
                 "read",
                 () -> Optional.ofNullable(valkey.opsForValue().get(prefix + memberId))
                         .map(json -> mapper.readValue(json, Eligibility.class)));
-    }
-
-    @Override
-    public void evict(UUID memberId) {
-        degrading("evict", () -> {
-            valkey.delete(prefix + memberId);
-            return Optional.empty();
-        });
     }
 
     private <T> Optional<T> degrading(String operation, Supplier<Optional<T>> action) {

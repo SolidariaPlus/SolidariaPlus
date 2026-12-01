@@ -26,10 +26,11 @@ public final class EligibilityCalculator {
         if (status != MemberStatus.ACTIVE) {
             restrictions.add(Restriction.valueOf(status.name()));
         }
-        boolean canVote = restrictions.stream().noneMatch(STATUS_RESTRICTIONS::contains);
-        boolean canTransact = canVote
-                && !restrictions.contains(Restriction.CONTRIBUTION_ARREARS)
-                && !restrictions.contains(Restriction.SETTLEMENT_IN_PROGRESS);
+        // RN-01-06: only an Active member has rights. RN-01-07: arrears remove credit and vote.
+        // RN-01-08: delinquency removes credit. Contribution arrears do not stop transactions.
+        boolean active = status == MemberStatus.ACTIVE;
+        boolean canTransact = active && !restrictions.contains(Restriction.SETTLEMENT_IN_PROGRESS);
+        boolean canVote = active && !restrictions.contains(Restriction.CONTRIBUTION_ARREARS);
         return new Eligibility(
                 version, canTransact, restrictions.isEmpty(), canVote, List.copyOf(restrictions), effectiveAt);
     }

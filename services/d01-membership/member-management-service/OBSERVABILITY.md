@@ -14,6 +14,7 @@ metrics include:
 | Metric                                                | Meaning                                                          |
 | ----------------------------------------------------- | ---------------------------------------------------------------- |
 | `member_management_eligibility_heartbeat_age_seconds` | Seconds since heartbeat was acknowledged by Kafka                |
+| `member_management_eligibility_event_delay_seconds`   | Age of the oldest member event still waiting in the outbox       |
 | `member_management_kafka_consumer_lag_records`        | Sum of latest partition offsets minus committed consumer offsets |
 | `member_management_outbox_pending`                    | Unpublished transactional outbox events                          |
 | `member_management_dependency_failures_total`         | Failed Valkey/S3/outbox dependency operations                    |

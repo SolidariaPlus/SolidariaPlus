@@ -1,13 +1,16 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.messaging;
 
 import com.solidariaplus.membership.membermanagement.domain.event.DomainEvent;
+import com.solidariaplus.membership.membermanagement.domain.model.PublishedEvent;
 import com.solidariaplus.membership.membermanagement.domain.model.Uuids;
 import com.solidariaplus.membership.membermanagement.domain.port.output.EventPublisherPort;
+import com.solidariaplus.membership.membermanagement.domain.port.output.PublishedEventsPort;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -17,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Writes each event to the outbox as the CloudEvent that will be sent (ADR-001, KAN-15 section 3.3). */
 @Component
-public class OutboxEventPublisher implements EventPublisherPort {
+public class OutboxEventPublisher implements EventPublisherPort, PublishedEventsPort {
     private final JdbcClient jdbc;
     private final JsonMapper mapper;
     private final Clock clock;
@@ -55,5 +58,18 @@ public class OutboxEventPublisher implements EventPublisherPort {
                 .param("payload", mapper.writeValueAsString(cloudEvent))
                 .param("createdAt", Timestamp.from(now))
                 .update();
+    }
+
+    @Override
+    public Optional<PublishedEvent> lastPublished() {
+        return jdbc.sql("""
+                        SELECT event_id, created_at FROM outbox
+                        WHERE published_at IS NOT NULL AND event_type <> 'EligibilityHeartbeat'
+                        ORDER BY created_at DESC, event_id DESC LIMIT 1
+                        """)
+                .query((row, index) -> new PublishedEvent(
+                        row.getObject("event_id", UUID.class),
+                        row.getTimestamp("created_at").toInstant()))
+                .optional();
     }
 }

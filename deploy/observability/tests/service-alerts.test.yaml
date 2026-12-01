@@ -9,6 +9,8 @@ tests:
     input_series:
       - series: 'member_management_eligibility_heartbeat_age_seconds{service="member-management-service"}'
         values: "150+0x10"
+      - series: 'member_management_eligibility_event_delay_seconds{service="member-management-service"}'
+        values: "90+0x10"
       - series: 'member_management_kafka_consumer_lag_records{service="member-management-service"}'
         values: "101+0x10"
       - series: 'member_management_dependency_failures_total{service="member-management-service",dependency="valkey",operation="read"}'
@@ -38,6 +40,15 @@ tests:
             exp_annotations:
               summary: "Member eligibility heartbeat is stale"
               description: "No heartbeat has been successfully published for more than 2 minutes."
+      - eval_time: 10m
+        alertname: MemberEligibilityEventsDelayed
+        exp_alerts:
+          - exp_labels:
+              service: member-management-service
+              severity: critical
+            exp_annotations:
+              summary: "Member eligibility events are not reaching Kafka"
+              description: "A member event has been waiting in the outbox for more than 60 seconds."
       - eval_time: 10m
         alertname: MemberKafkaConsumerLagHigh
         exp_alerts:

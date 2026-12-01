@@ -57,6 +57,14 @@ groups:
         annotations:
           summary: "Member eligibility heartbeat is stale"
           description: "No heartbeat has been successfully published for more than 2 minutes."
+      - alert: MemberEligibilityEventsDelayed
+        expr: member_management_eligibility_event_delay_seconds{service="member-management-service"} > 60
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Member eligibility events are not reaching Kafka"
+          description: "A member event has been waiting in the outbox for more than 60 seconds."
       - alert: MemberKafkaConsumerLagHigh
         expr: member_management_kafka_consumer_lag_records{service="member-management-service"} > 100
         for: 5m
