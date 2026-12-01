@@ -4,16 +4,19 @@ import com.solidariaplus.membership.membermanagement.api.dto.AdmitMemberInput;
 import com.solidariaplus.membership.membermanagement.api.dto.ContactDetailsInput;
 import com.solidariaplus.membership.membermanagement.api.dto.ExcludeMemberInput;
 import com.solidariaplus.membership.membermanagement.api.dto.RegisterCandidateInput;
+import com.solidariaplus.membership.membermanagement.api.dto.RequestWithdrawalInput;
 import com.solidariaplus.membership.membermanagement.api.graphql.Views.AdmittedMember;
 import com.solidariaplus.membership.membermanagement.api.graphql.Views.MemberView;
 import com.solidariaplus.membership.membermanagement.api.graphql.Views.MembershipEndedResult;
 import com.solidariaplus.membership.membermanagement.api.graphql.Views.RegisteredCandidate;
 import com.solidariaplus.membership.membermanagement.api.graphql.Views.RestrictedListUpload;
+import com.solidariaplus.membership.membermanagement.api.graphql.Views.SettlementView;
 import com.solidariaplus.membership.membermanagement.api.graphql.Views.SuspendedMember;
 import com.solidariaplus.membership.membermanagement.application.service.MemberLifecycleService;
 import com.solidariaplus.membership.membermanagement.application.service.RegisterCandidateService;
 import com.solidariaplus.membership.membermanagement.application.service.RestrictedListUploadService;
 import com.solidariaplus.membership.membermanagement.application.service.UpdateMyContactDetailsService;
+import com.solidariaplus.membership.membermanagement.application.service.WithdrawalService;
 import com.solidariaplus.membership.membermanagement.domain.error.DomainException;
 import com.solidariaplus.membership.membermanagement.domain.error.ErrorCode;
 import com.solidariaplus.membership.membermanagement.domain.model.AssemblyMinutes;
@@ -35,16 +38,19 @@ public class MemberMutationController {
     private final MemberLifecycleService lifecycle;
     private final UpdateMyContactDetailsService contactDetails;
     private final RestrictedListUploadService restrictedLists;
+    private final WithdrawalService withdrawals;
 
     public MemberMutationController(
             RegisterCandidateService registration,
             MemberLifecycleService lifecycle,
             UpdateMyContactDetailsService contactDetails,
-            RestrictedListUploadService restrictedLists) {
+            RestrictedListUploadService restrictedLists,
+            WithdrawalService withdrawals) {
         this.registration = registration;
         this.lifecycle = lifecycle;
         this.contactDetails = contactDetails;
         this.restrictedLists = restrictedLists;
+        this.withdrawals = withdrawals;
     }
 
     @MutationMapping
@@ -108,6 +114,23 @@ public class MemberMutationController {
                 EndType.EXCLUDED,
                 minutes,
                 Views.utc(member.eligibility().effectiveAt()));
+    }
+
+    @MutationMapping
+    @PreAuthorize(Permissions.BOARD)
+    public SettlementView requestWithdrawal(
+            @Argument @Valid RequestWithdrawalInput input, @AuthenticationPrincipal Jwt token) {
+        return SettlementView.of(withdrawals.request(
+                input.memberId(),
+                input.positionCents(),
+                input.obligationsCents(),
+                UUID.fromString(token.getSubject())));
+    }
+
+    @MutationMapping
+    @PreAuthorize(Permissions.BOARD)
+    public SettlementView authorizeWithdrawal(@Argument UUID settlementId, @AuthenticationPrincipal Jwt token) {
+        return SettlementView.of(withdrawals.authorize(settlementId, UUID.fromString(token.getSubject())));
     }
 
     @MutationMapping

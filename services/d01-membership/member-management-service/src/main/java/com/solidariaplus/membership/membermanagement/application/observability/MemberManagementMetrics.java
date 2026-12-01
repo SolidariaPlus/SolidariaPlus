@@ -93,6 +93,10 @@ public class MemberManagementMetrics {
                 .increment();
     }
 
+    public void recordScreeningFailure(String stage) {
+        counter("member_management_screening_failures", "stage", stage).increment();
+    }
+
     public void recordCertificateGeneration(String result) {
         counter("member_management_certificate_generation", "result", result).increment();
     }

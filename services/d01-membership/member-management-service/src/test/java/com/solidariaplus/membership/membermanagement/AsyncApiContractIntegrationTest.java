@@ -91,7 +91,7 @@ class AsyncApiContractIntegrationTest extends AcceptanceTestBase {
                     .as(record.value())
                     .isEmpty();
         }
-        // ScreeningMatchFound belongs to KAN-69; every other event of the contract was produced.
+        // ScreeningMatchFound is validated by RestrictedListScreeningIntegrationTest.
         assertThat(contract.sentMessages())
                 .containsExactlyInAnyOrder(
                         "MemberRegistered",

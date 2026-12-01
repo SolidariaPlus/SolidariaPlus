@@ -16,6 +16,7 @@ dependencies {
     implementation(libs.spring.boot.starter.graphql)
     implementation(libs.graphql.java.extended.scalars)
     implementation(libs.pdfbox)
+    implementation(libs.commons.csv)
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.spring.boot.starter.aspectj)
     implementation(libs.bundles.observability)
@@ -46,6 +47,15 @@ val contracts = rootProject.layout.projectDirectory.dir("contracts")
 
 tasks.named<Test>("test") {
     inputs.dir(contracts).withPathSensitivity(PathSensitivity.RELATIVE)
+    // The infrastructure tests read the broker and bucket definitions.
+    inputs
+        .dir(rootProject.layout.projectDirectory.dir("infra/messaging"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .files(
+            rootProject.layout.projectDirectory.asFileTree
+                .matching { include("infra/terraform/**/main.tf") },
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("contracts.dir", contracts.asFile.absolutePath)
 }
 

@@ -7,6 +7,8 @@ import com.solidariaplus.membership.membermanagement.domain.model.EndType;
 import com.solidariaplus.membership.membermanagement.domain.model.Member;
 import com.solidariaplus.membership.membermanagement.domain.model.MemberStatus;
 import com.solidariaplus.membership.membermanagement.domain.model.Restriction;
+import com.solidariaplus.membership.membermanagement.domain.model.Settlement;
+import com.solidariaplus.membership.membermanagement.domain.model.SettlementStatus;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -85,6 +87,29 @@ final class Views {
     record PageInfo(boolean hasNextPage, boolean hasPreviousPage, String startCursor, String endCursor) {}
 
     record CertificateDownload(String downloadUrl, OffsetDateTime expiresAt) {}
+
+    record SettlementView(
+            UUID settlementId,
+            UUID memberId,
+            long positionCents,
+            long obligationsCents,
+            long netCents,
+            SettlementStatus status,
+            OffsetDateTime requestedAt,
+            OffsetDateTime authorizedAt) {
+
+        static SettlementView of(Settlement settlement) {
+            return new SettlementView(
+                    settlement.settlementId(),
+                    settlement.memberId(),
+                    settlement.positionCents(),
+                    settlement.obligationsCents(),
+                    settlement.netCents(),
+                    settlement.status(),
+                    utc(settlement.requestedAt()),
+                    settlement.authorizedAt() == null ? null : utc(settlement.authorizedAt()));
+        }
+    }
 
     record RestrictedListUpload(String presignedUrl, UUID listId, OffsetDateTime expiresAt) {}
 }

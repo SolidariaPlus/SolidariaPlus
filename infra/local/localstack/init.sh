@@ -64,6 +64,10 @@ restore_or_create_secret "/solidaria/${ENVIRONMENT}/member-management-service/fi
 awslocal s3api head-bucket --bucket contribution-certificates >/dev/null 2>&1 ||
   awslocal s3 mb s3://contribution-certificates >/dev/null
 
+# Bucket of the restricted lists, readable only by MS-01 (ADR-081).
+awslocal s3api head-bucket --bucket restricted-lists >/dev/null 2>&1 ||
+  awslocal s3 mb s3://restricted-lists >/dev/null
+
 identity="/solidaria/${ENVIRONMENT}/identity-access-service"
 key_file="$(mktemp)"
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$key_file" 2>/dev/null

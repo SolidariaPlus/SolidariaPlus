@@ -8,6 +8,7 @@ spring:
       - aws-parameterstore:/solidaria/prod/member-management-service/cache/?prefix=cache.
       - aws-parameterstore:/solidaria/prod/member-management-service/kafka/?prefix=kafka.
       - aws-parameterstore:/solidaria/prod/member-management-service/certificates/?prefix=certificates.
+      - aws-parameterstore:/solidaria/prod/member-management-service/restricted-lists/?prefix=restricted-lists.
       - aws-parameterstore:/solidaria/prod/pki/?prefix=pki.
 
 solidaria:

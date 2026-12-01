@@ -14,7 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -90,7 +89,9 @@ class GraphQlApiIntegrationTest extends IntegrationTestBase {
                         "reinstateMember",
                         "excludeMember",
                         "updateMyContactDetails",
-                        "requestRestrictedListUpload");
+                        "requestRestrictedListUpload",
+                        "requestWithdrawal",
+                        "authorizeWithdrawal");
     }
 
     private static List<String> operations(GraphQLSchema schema, GraphQLObjectType type) {
@@ -132,6 +133,12 @@ class GraphQlApiIntegrationTest extends IntegrationTestBase {
                 "mutation { requestRestrictedListUpload(filename: \"l.csv\", contentType: \"text/csv\") "
                         + "{ listId } }",
                 List.of());
+
+        allowed.put(
+                "mutation { requestWithdrawal(input: {memberId: " + uuid
+                        + ", positionCents: 1, obligationsCents: 0}) { settlementId } }",
+                List.of("BOARD"));
+        allowed.put("mutation { authorizeWithdrawal(settlementId: " + uuid + ") { settlementId } }", List.of("BOARD"));
 
         allowed.forEach((document, roles) -> {
             for (String role : List.of("MEMBER", "TELLER", "BOARD", "ACCOUNTANT", "EXTERNAL_CONSULTANT")) {
@@ -394,7 +401,7 @@ class GraphQlApiIntegrationTest extends IntegrationTestBase {
     }
 
     private static String identityNumber() {
-        return String.valueOf(ThreadLocalRandom.current().nextLong(1_000_000_000L, 9_999_999_999L));
+        return SyntheticIdentity.next();
     }
 
     private static Map<String, Object> registrationInput(String identityNumber) {

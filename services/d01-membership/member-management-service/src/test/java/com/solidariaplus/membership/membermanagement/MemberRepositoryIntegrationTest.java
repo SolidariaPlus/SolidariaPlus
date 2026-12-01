@@ -11,6 +11,7 @@ import com.solidariaplus.membership.membermanagement.domain.model.MemberStatus;
 import com.solidariaplus.membership.membermanagement.domain.model.PersonalData;
 import com.solidariaplus.membership.membermanagement.domain.model.Restriction;
 import com.solidariaplus.membership.membermanagement.domain.model.Uuids;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EncryptionService;
 import com.solidariaplus.membership.membermanagement.domain.port.output.MemberRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -28,6 +29,9 @@ class MemberRepositoryIntegrationTest extends AcceptanceTestBase {
 
     @Autowired
     private TransactionTemplate transaction;
+
+    @Autowired
+    private EncryptionService encryption;
 
     @Test
     void storesAndRebuildsTheWholeAggregate() {
@@ -97,7 +101,13 @@ class MemberRepositoryIntegrationTest extends AcceptanceTestBase {
     }
 
     private Member member(String blindIndex, Instant at) {
-        PersonalData data = new PersonalData("n", "i", blindIndex, "p", "e", "a");
+        PersonalData data = new PersonalData(
+                encryption.encrypt("Repository Fixture"),
+                encryption.encrypt("0000000000"),
+                blindIndex,
+                encryption.encrypt("p"),
+                encryption.encrypt("e"),
+                encryption.encrypt("a"));
         String number = String.valueOf(
                 500_000_000 + java.util.concurrent.ThreadLocalRandom.current().nextInt(1_000_000));
         return Member.register(Uuids.v7(), number, BondType.NEIGHBOURHOOD, data, at);

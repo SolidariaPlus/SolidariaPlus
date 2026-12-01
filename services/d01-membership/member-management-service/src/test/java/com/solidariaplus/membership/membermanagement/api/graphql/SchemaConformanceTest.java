@@ -9,6 +9,7 @@ import com.solidariaplus.membership.membermanagement.api.dto.ExcludeMemberInput;
 import com.solidariaplus.membership.membermanagement.api.dto.MemberFilter;
 import com.solidariaplus.membership.membermanagement.api.dto.PaginationInput;
 import com.solidariaplus.membership.membermanagement.api.dto.RegisterCandidateInput;
+import com.solidariaplus.membership.membermanagement.api.dto.RequestWithdrawalInput;
 import com.solidariaplus.membership.membermanagement.domain.model.AssemblyMinutes;
 import graphql.schema.idl.SchemaParser;
 import graphql.schema.idl.TypeDefinitionRegistry;
@@ -39,6 +40,7 @@ class SchemaConformanceTest {
             Map.entry("SuspendedMember", Views.SuspendedMember.class),
             Map.entry("MembershipEndedResult", Views.MembershipEndedResult.class),
             Map.entry("RestrictedListUploadRequest", Views.RestrictedListUpload.class),
+            Map.entry("Settlement", Views.SettlementView.class),
             Map.entry("MemberConnection", Views.MemberConnection.class),
             Map.entry("MemberEdge", Views.MemberEdge.class),
             Map.entry("PageInfo", Views.PageInfo.class));
@@ -47,6 +49,7 @@ class SchemaConformanceTest {
             "RegisterCandidateInput", RegisterCandidateInput.class,
             "AdmitMemberInput", AdmitMemberInput.class,
             "ExcludeMemberInput", ExcludeMemberInput.class,
+            "RequestWithdrawalInput", RequestWithdrawalInput.class,
             "AssemblyMinutesInput", AssemblyMinutesInput.class,
             "ContactDetailsInput", ContactDetailsInput.class,
             "MemberFilter", MemberFilter.class,
