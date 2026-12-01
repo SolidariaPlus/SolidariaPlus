@@ -28,6 +28,7 @@ dependencies {
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.kafka)
     testImplementation(libs.archunit.junit5)
+    testImplementation(libs.json.schema.validator)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
@@ -38,4 +39,42 @@ tasks.named<ProcessResources>("processResources") {
         // Spring for GraphQL loads *.graphqls files.
         rename { it.replace(".graphql", ".graphqls") }
     }
+}
+
+// Contract tests read the definitions of the repository, and run again when one of them changes.
+val contracts = rootProject.layout.projectDirectory.dir("contracts")
+
+tasks.named<Test>("test") {
+    inputs.dir(contracts).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("contracts.dir", contracts.asFile.absolutePath)
+}
+
+val domainCoverage =
+    tasks.register<JacocoCoverageVerification>("domainCoverage") {
+        description = "Requires 80 % line coverage of the domain layer (RNF-MNT-02)."
+        group = LifecycleBasePlugin.VERIFICATION_GROUP
+        dependsOn(tasks.named("test"))
+        executionData.setFrom(layout.buildDirectory.file("jacoco/test.exec"))
+        sourceDirectories.setFrom(
+            sourceSets.main
+                .get()
+                .allJava.srcDirs,
+        )
+        classDirectories.setFrom(
+            sourceSets.main.get().output.classesDirs.asFileTree.matching {
+                include("**/membermanagement/domain/**")
+            },
+        )
+        violationRules {
+            rule {
+                limit {
+                    counter = "LINE"
+                    minimum = "0.80".toBigDecimal()
+                }
+            }
+        }
+    }
+
+tasks.named("check") {
+    dependsOn(domainCoverage)
 }
