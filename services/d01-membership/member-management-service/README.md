@@ -120,7 +120,7 @@ query {
   signer, never a secret; the path holds identifiers only, no personal data.
 - The URL is valid for 5 minutes and downloads as `certificate-<number>.pdf`. Anyone who holds it can
   use it until it expires, so clients must not store or share it.
-- The bucket is private (public access blocked, encrypted at rest). An unsigned request gets 403.
+- The bucket is private (public access blocked, encrypted at rest, with a KMS key in AWS). An unsigned request gets 403.
 - Every delivered link is recorded as `AuditRecord` (`ACCESS`, `CERTIFICATE_DOWNLOADED`) on
   `audit.records`, committed before the link is returned (ADR-006). Denied requests are not recorded.
 - Logs hold the member id and the error type; never URLs or names.
@@ -131,6 +131,15 @@ query {
 | ----------- | -------------------------------------------------------------------------------------- |
 | local       | `contribution-certificates` in LocalStack, created by `infra/local/localstack/init.sh` |
 | qa, prod    | `solidaria-<env>-a1-certificates-<account>` (Terraform), name from Parameter Store     |
+
+In QA and Production the bucket is encrypted with its own customer managed KMS key. AWS Academy
+does not let Terraform manage the bucket itself, so create it once before the first `apply`
+(omit the last option in `us-east-1`):
+
+```bash
+aws s3api create-bucket --bucket solidaria-<env>-a1-certificates-<account-id> --region <region> \
+  --create-bucket-configuration LocationConstraint=<region>
+```
 
 LocalStack does not enforce bucket permissions, so an unsigned URL also answers on localhost. The
 refusal of unsigned, tampered and expired requests is covered by `CertificateDownloadIntegrationTest`
