@@ -1,0 +1,13 @@
+# identity-access-service in PROD: environment-specific values only (principle E-03).
+environment: production
+env:
+  SPRING_PROFILES_ACTIVE: prod
+
+replicaCount: 2
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 768Mi

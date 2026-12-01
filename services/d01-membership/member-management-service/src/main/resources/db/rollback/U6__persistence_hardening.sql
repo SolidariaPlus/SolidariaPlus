@@ -1,0 +1,10 @@
+DROP INDEX idx_outbox_unpublished;
+CREATE INDEX idx_outbox_unpublished ON outbox (created_at) WHERE published_at IS NULL;
+ALTER TABLE outbox DROP COLUMN failed_at;
+DROP INDEX idx_processed_events_processed_at;
+DROP INDEX idx_screening_matches_member;
+DROP INDEX idx_settlements_member;
+DROP INDEX idx_members_registered_at;
+DROP INDEX idx_members_status_number;
+DROP INDEX idx_contact_changes_member;
+DROP INDEX idx_member_status_changes_member;

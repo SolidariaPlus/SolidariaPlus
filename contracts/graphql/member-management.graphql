@@ -1,0 +1,403 @@
+"""
+Solidaria+ member-management-service (MS-01) GraphQL API
+Bounded Context: D-01 Membership and KYC
+Specification: KAN-15 D-01 §1.3
+
+Authorization roles: MEMBER, TELLER, BOARD, ACCOUNTANT, EXTERNAL_CONSULTANT
+Board functions: PRESIDENT, COMPLIANCE
+
+Error codes (extensions.code):
+- Common: UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED, CONCURRENT_MODIFICATION, DEPENDENCY_UNAVAILABLE, DEADLINE_EXCEEDED, RATE_LIMITED, ACCESS_RECORD_FAILED, SECOND_AUTHORIZER_REQUIRED, SAME_PERSON_NOT_ALLOWED
+- D-01: MEMBER_NOT_FOUND, MEMBER_NOT_ELIGIBLE, ELIGIBILITY_REPLICA_STALE, IDENTITY_NUMBER_INVALID, IDENTITY_NUMBER_ALREADY_REGISTERED, BOND_TYPE_NOT_ACCEPTED, BOND_NOT_CERTIFIED, ASSEMBLY_MINUTES_REQUIRED, SETTLEMENT_OBLIGATIONS_EXCEED_POSITION, KYC_FILE_NOT_READY
+"""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+# =============================================================================
+# Scalars
+# =============================================================================
+
+"""
+UUIDv7 in canonical text form (KAN-15 §3.2)
+Pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+"""
+scalar UUID
+
+"""
+UTC instant in ISO-8601 format (KAN-15 §3.2)
+"""
+scalar DateTime
+
+"""
+Local business date in America/Guayaquil (KAN-15 §3.2)
+"""
+scalar Date
+
+"""
+64-bit integer number of US dollar cents (KAN-2 §7.4, KAN-15 §3.2)
+"""
+scalar Cents
+
+# =============================================================================
+# Enums
+# =============================================================================
+
+"""
+Common bond type (RF-01-02, KAN-15 D-01 §1.1)
+"""
+enum BondType {
+  SAME_GUILD_OR_INSTITUTION
+  COMMON_EMPLOYER
+  FAMILY_GROUP
+  NEIGHBOURHOOD
+  OTHER_COOPERATIVE_MEMBERSHIP
+}
+
+"""
+Member lifecycle status (RF-01-01 to RF-01-07)
+"""
+enum MemberStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  EXCLUDED
+  WITHDRAWN
+}
+
+"""
+Membership end type (RF-01-06, RF-01-07)
+"""
+enum EndType {
+  EXCLUDED
+  WITHDRAWN
+}
+
+"""
+Eligibility restriction codes (RF-01-08, KAN-15 D-01 §1.1)
+"""
+enum Restriction {
+  PENDING
+  SUSPENDED
+  EXCLUDED
+  WITHDRAWN
+  CONTRIBUTION_ARREARS
+  CREDIT_DELINQUENCY
+  SETTLEMENT_IN_PROGRESS
+}
+
+"""
+Role derived from directory group (staff) or membership (members) (KAN-2 ADR-084)
+"""
+enum Role {
+  MEMBER
+  TELLER
+  BOARD
+  ACCOUNTANT
+  EXTERNAL_CONSULTANT
+}
+
+"""
+Board function (directory groups sp-board-president and sp-compliance-delegate) (KAN-15 D-01)
+"""
+enum BoardFunction {
+  PRESIDENT
+  COMPLIANCE
+}
+
+"""
+Status of a withdrawal settlement (RF-01-14)
+"""
+enum SettlementStatus {
+  PENDING_AUTHORIZATION
+  AUTHORIZED
+  COMPLETED
+  CANCELLED
+}
+
+"""
+Screening match type (ADR-081)
+"""
+enum MatchType {
+  IDENTITY_NUMBER
+  NAME_SIMILARITY
+}
+
+"""
+Bond rejection reason codes (KAN-15 D-01 §1.2)
+"""
+enum BondRejectionReason {
+  EVIDENCE_MISSING
+  EVIDENCE_INCONSISTENT
+  BOND_TYPE_NOT_MET
+  DOCUMENT_INVALID
+  OTHER
+}
+
+# =============================================================================
+# Input Types
+# =============================================================================
+
+input RegisterCandidateInput {
+  fullName: String!
+  identityNumber: String!
+  birthDate: Date!
+  phone: String!
+  email: String!
+  address: String!
+  bondType: BondType!
+  bondEvidenceDescription: String!
+}
+
+input AdmitMemberInput {
+  memberId: UUID!
+  certificateNumber: Int!
+  admissionDate: Date!
+}
+
+input ExcludeMemberInput {
+  memberId: UUID!
+  assemblyMinutes: AssemblyMinutesInput!
+}
+
+input AssemblyMinutesInput {
+  number: String!
+  date: Date!
+}
+
+input RequestWithdrawalInput {
+  memberId: UUID!
+  positionCents: Cents!
+  obligationsCents: Cents!
+}
+
+input ContactDetailsInput {
+  phone: String
+  email: String
+  address: String
+}
+
+input MemberFilter {
+  status: MemberStatus
+  bondType: BondType
+  memberNumber: String
+  registeredFrom: Date
+  registeredTo: Date
+}
+
+input PaginationInput {
+  first: Int = 20
+  after: String
+  last: Int
+  before: String
+}
+
+# =============================================================================
+# Object Types
+# =============================================================================
+
+type Member {
+  memberId: UUID!
+  memberNumber: String!
+  bondType: BondType!
+  status: MemberStatus!
+  admissionDate: Date
+  certificateNumber: Int
+  registeredAt: DateTime!
+  eligibility: Eligibility!
+}
+
+type Eligibility {
+  version: Int!
+  canTransact: Boolean!
+  canApplyForCredit: Boolean!
+  canVote: Boolean!
+  restrictions: [Restriction!]!
+  effectiveAt: DateTime!
+}
+
+type CertificateDownload {
+  downloadUrl: String!
+  expiresAt: DateTime!
+}
+
+type AssemblyMinutes {
+  number: String!
+  date: Date!
+}
+
+type RegisteredCandidate {
+  memberId: UUID!
+  memberNumber: String!
+  bondType: BondType!
+  registeredAt: DateTime!
+}
+
+type AdmittedMember {
+  memberId: UUID!
+  memberNumber: String!
+  certificateNumber: Int!
+  admissionDate: Date!
+  admittedAt: DateTime!
+}
+
+type SuspendedMember {
+  memberId: UUID!
+  suspendedAt: DateTime!
+}
+
+type MembershipEndedResult {
+  memberId: UUID!
+  endType: EndType!
+  assemblyMinutes: AssemblyMinutes
+  endedAt: DateTime!
+}
+
+type Settlement {
+  settlementId: UUID!
+  memberId: UUID!
+  positionCents: Cents!
+  obligationsCents: Cents!
+  netCents: Cents!
+  status: SettlementStatus!
+  requestedAt: DateTime!
+  authorizedAt: DateTime
+}
+
+type RestrictedListUploadRequest {
+  presignedUrl: String!
+  listId: UUID!
+  expiresAt: DateTime!
+}
+
+type MemberConnection {
+  edges: [MemberEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type MemberEdge {
+  node: Member!
+  cursor: String!
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
+}
+
+# =============================================================================
+# Queries
+# =============================================================================
+
+type Query {
+  """
+  Current member's profile (RF-01-10, RF-01-11)
+  Roles: MEMBER
+  """
+  me: Member!
+
+  """
+  Member's current eligibility (RF-01-08, RF-01-09)
+  Roles: MEMBER, TELLER, BOARD
+  """
+  eligibility(memberId: UUID!): Eligibility!
+
+  """
+  Member by identifier (RF-01-10)
+  Roles: TELLER, BOARD, ACCOUNTANT
+  """
+  member(memberId: UUID!): Member!
+
+  """
+  List members with filtering and pagination (RF-01-10, RF-01-16)
+  Roles: TELLER, BOARD
+  """
+  members(filter: MemberFilter, pagination: PaginationInput): MemberConnection!
+
+  """
+  Get presigned download URL for contribution certificate (RF-01-12)
+  Roles: MEMBER, TELLER, BOARD
+  """
+  certificateDownload(memberId: UUID!): CertificateDownload!
+}
+
+# =============================================================================
+# Mutations
+# =============================================================================
+
+type Mutation {
+  """
+  Register a new candidate (RF-01-01)
+  Roles: TELLER
+  Errors: IDENTITY_NUMBER_INVALID, IDENTITY_NUMBER_ALREADY_REGISTERED, BOND_TYPE_NOT_ACCEPTED, VALIDATION_FAILED
+  """
+  registerCandidate(input: RegisterCandidateInput!): RegisteredCandidate!
+
+  """
+  Admit a pending candidate (RF-01-03)
+  Roles: BOARD
+  Errors: MEMBER_NOT_FOUND, MEMBER_NOT_ELIGIBLE, BOND_NOT_CERTIFIED, VALIDATION_FAILED
+  """
+  admitMember(input: AdmitMemberInput!): AdmittedMember!
+
+  """
+  Reject a pending candidate (RF-01-04)
+  Roles: BOARD
+  Errors: MEMBER_NOT_FOUND, VALIDATION_FAILED
+  """
+  rejectCandidate(memberId: UUID!, reason: String!): Boolean!
+
+  """
+  Suspend an active member (RF-01-05)
+  Roles: BOARD
+  Errors: MEMBER_NOT_FOUND, MEMBER_NOT_ELIGIBLE, VALIDATION_FAILED
+  """
+  suspendMember(memberId: UUID!): SuspendedMember!
+
+  """
+  Reinstate a suspended member (RF-01-05)
+  Roles: BOARD
+  Errors: MEMBER_NOT_FOUND, MEMBER_NOT_ELIGIBLE, VALIDATION_FAILED
+  """
+  reinstateMember(memberId: UUID!): Member!
+
+  """
+  Exclude a member (RF-01-06)
+  Roles: BOARD
+  Errors: MEMBER_NOT_FOUND, ASSEMBLY_MINUTES_REQUIRED, VALIDATION_FAILED
+  """
+  excludeMember(input: ExcludeMemberInput!): MembershipEndedResult!
+
+  """
+  Start the voluntary withdrawal of a member: position and obligations are entered until the services
+  that own them exist (RF-01-14)
+  Roles: BOARD
+  Errors: MEMBER_NOT_FOUND, MEMBER_NOT_ELIGIBLE, SETTLEMENT_OBLIGATIONS_EXCEED_POSITION, VALIDATION_FAILED
+  """
+  requestWithdrawal(input: RequestWithdrawalInput!): Settlement!
+
+  """
+  Authorize a settlement and complete the withdrawal; not by who requested it (RF-01-15)
+  Roles: BOARD
+  Errors: NOT_FOUND, MEMBER_NOT_ELIGIBLE, SAME_PERSON_NOT_ALLOWED
+  """
+  authorizeWithdrawal(settlementId: UUID!): Settlement!
+
+  """
+  Update own contact details (RF-01-11)
+  Roles: MEMBER
+  Errors: VALIDATION_FAILED
+  """
+  updateMyContactDetails(input: ContactDetailsInput!): Member!
+
+  """
+  Request presigned URL to upload a restricted list (RF-14-05, ADR-081)
+  Roles: BOARD (function COMPLIANCE)
+  Errors: FORBIDDEN, VALIDATION_FAILED
+  """
+  requestRestrictedListUpload(filename: String!, contentType: String!): RestrictedListUploadRequest!
+}

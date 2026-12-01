@@ -1,0 +1,13 @@
+{
+  "issuer": "https://qa.solidariaplus.ec/auth",
+  "clientId": "solidaria-desktop",
+  "redirectUri": "http://127.0.0.1:0/callback",
+  "apiEndpoint": "https://qa.solidariaplus.ec/api",
+  "scopes": ["openid", "offline_access"],
+  "endpoints": {
+    "authorization": "https://qa.solidariaplus.ec/auth/oauth2/authorize",
+    "token": "https://qa.solidariaplus.ec/auth/oauth2/token",
+    "sessions": "https://qa.solidariaplus.ec/auth/sessions",
+    "activation": "https://qa.solidariaplus.ec/auth/activate"
+  }
+}
