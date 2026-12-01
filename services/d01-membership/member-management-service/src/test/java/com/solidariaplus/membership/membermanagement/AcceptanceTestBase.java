@@ -43,7 +43,7 @@ abstract class AcceptanceTestBase extends IntegrationTestBase {
     JsonMapper mapper;
 
     static String identityNumber() {
-        return String.valueOf(ThreadLocalRandom.current().nextLong(1_000_000_000L, 9_999_999_999L));
+        return SyntheticIdentity.next();
     }
 
     static int certificateNumber() {

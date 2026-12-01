@@ -107,6 +107,16 @@ enum BoardFunction {
 }
 
 """
+Status of a withdrawal settlement (RF-01-14)
+"""
+enum SettlementStatus {
+  PENDING_AUTHORIZATION
+  AUTHORIZED
+  COMPLETED
+  CANCELLED
+}
+
+"""
 Screening match type (ADR-081)
 """
 enum MatchType {
@@ -154,6 +164,12 @@ input ExcludeMemberInput {
 input AssemblyMinutesInput {
   number: String!
   date: Date!
+}
+
+input RequestWithdrawalInput {
+  memberId: UUID!
+  positionCents: Cents!
+  obligationsCents: Cents!
 }
 
 input ContactDetailsInput {
@@ -236,6 +252,17 @@ type MembershipEndedResult {
   endType: EndType!
   assemblyMinutes: AssemblyMinutes
   endedAt: DateTime!
+}
+
+type Settlement {
+  settlementId: UUID!
+  memberId: UUID!
+  positionCents: Cents!
+  obligationsCents: Cents!
+  netCents: Cents!
+  status: SettlementStatus!
+  requestedAt: DateTime!
+  authorizedAt: DateTime
 }
 
 type RestrictedListUploadRequest {
@@ -344,6 +371,21 @@ type Mutation {
   Errors: MEMBER_NOT_FOUND, ASSEMBLY_MINUTES_REQUIRED, VALIDATION_FAILED
   """
   excludeMember(input: ExcludeMemberInput!): MembershipEndedResult!
+
+  """
+  Start the voluntary withdrawal of a member: position and obligations are entered until the services
+  that own them exist (RF-01-14)
+  Roles: BOARD
+  Errors: MEMBER_NOT_FOUND, MEMBER_NOT_ELIGIBLE, SETTLEMENT_OBLIGATIONS_EXCEED_POSITION, VALIDATION_FAILED
+  """
+  requestWithdrawal(input: RequestWithdrawalInput!): Settlement!
+
+  """
+  Authorize a settlement and complete the withdrawal; not by who requested it (RF-01-15)
+  Roles: BOARD
+  Errors: NOT_FOUND, MEMBER_NOT_ELIGIBLE, SAME_PERSON_NOT_ALLOWED
+  """
+  authorizeWithdrawal(settlementId: UUID!): Settlement!
 
   """
   Update own contact details (RF-01-11)

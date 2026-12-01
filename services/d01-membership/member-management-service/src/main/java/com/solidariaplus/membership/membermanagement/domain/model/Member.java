@@ -111,6 +111,23 @@ public final class Member {
         transitionTo(MemberStatus.EXCLUDED, "Member excluded by Assembly, minutes " + minutes.number(), at);
     }
 
+    /** Starts the withdrawal: the member may not transact while it is settled. */
+    public void startSettlement(Instant at) {
+        require(MemberStatus.ACTIVE, MemberStatus.SUSPENDED);
+        if (!addRestriction(Restriction.SETTLEMENT_IN_PROGRESS, at)) {
+            throw new DomainException(ErrorCode.MEMBER_NOT_ELIGIBLE);
+        }
+    }
+
+    public void withdraw(Instant at) {
+        require(MemberStatus.ACTIVE, MemberStatus.SUSPENDED);
+        Set<Restriction> restrictions = currentRestrictions();
+        restrictions.remove(Restriction.SETTLEMENT_IN_PROGRESS);
+        status = MemberStatus.WITHDRAWN;
+        recalculate(restrictions, at);
+        pendingStatusChanges.add(new MemberStatusChange(status, "Member withdrew voluntarily", at));
+    }
+
     /** A {@code null} value keeps the current one. */
     public void updateContact(String phoneEnc, String emailEnc, String addressEnc, Instant at) {
         require(MemberStatus.PENDING, MemberStatus.ACTIVE, MemberStatus.SUSPENDED);

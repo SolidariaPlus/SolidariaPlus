@@ -32,6 +32,7 @@ claim `roles`, board functions from `fn`, and the member of the token from `mid`
 | `registerCandidate`                                                                   | TELLER                             |
 | `admitMember`, `rejectCandidate`, `suspendMember`, `reinstateMember`, `excludeMember` | BOARD                              |
 | `requestRestrictedListUpload`                                                         | BOARD with function COMPLIANCE     |
+| `requestWithdrawal`, `authorizeWithdrawal`                                            | BOARD (two different people)       |
 
 Errors carry `extensions.code`: `VALIDATION_FAILED`, `FORBIDDEN`, `MEMBER_NOT_FOUND`,
 `MEMBER_NOT_ELIGIBLE`, `BOND_NOT_CERTIFIED`, `IDENTITY_NUMBER_INVALID`,
@@ -42,9 +43,11 @@ gets HTTP 401.
 `members` is ordered by member number with cursor pagination (1 to 100 per page; `last` or `before`
 page backwards).
 
-Not delivered yet: screening of restricted lists and their bucket (KAN-69), and the AuditRecord of
-actions (KAN-73; only certificate access is recorded so far). `birthDate` and
-`bondEvidenceDescription` are validated but data model D-01 has no column for them.
+Not delivered yet: the AuditRecord of actions (KAN-73; only certificate access is recorded so far).
+`birthDate` and `bondEvidenceDescription` are validated but data model D-01 has no column for them.
+
+`registerCandidate` accepts only identity numbers with a valid Ecuadorian check digit (RN-01-02):
+province 01 to 24 or 30, third digit below 6 and a modulo-10 check digit.
 
 ## Events
 
@@ -144,6 +147,88 @@ aws s3api create-bucket --bucket solidaria-<env>-a1-certificates-<account-id> --
 LocalStack does not enforce bucket permissions, so an unsigned URL also answers on localhost. The
 refusal of unsigned, tampered and expired requests is covered by `CertificateDownloadIntegrationTest`
 against an S3 compatible server that does enforce them.
+
+## Restricted-list screening (RF-01-18, ADR-081, KAN-69)
+
+### Flow
+
+```
+Compliance delegate ── requestRestrictedListUpload ──> { listId, presignedUrl (5 minutes) }
+Compliance delegate ── PUT list.csv ─────────────────> private bucket restricted-lists
+MS-01 (every 5 s)   ── read, validate, screen ───────> screening_matches + outbox
+outbox relay        ─────────────────────────────────> member-management.screening ──> MS-14
+```
+
+### File format
+
+CSV, UTF-8, at most 5 MB and 10 000 rows, `Content-Type: text/csv`:
+
+```csv
+entry_ref,identity_number,full_name
+UN-2026-001,1710034065,
+UN-2026-002,,"Mora Vera, Ana"
+```
+
+- `entry_ref` is unique in the file, up to 64 characters of `A-Z a-z 0-9 . _ : / -`. It is published,
+  so it may not contain ten digits in a row or a word of the name.
+- Each row needs an identity number, a name or both.
+
+```bash
+curl -X PUT -H "Content-Type: text/csv" --data-binary @list.csv "<presignedUrl>"
+```
+
+### Matching
+
+| Match type        | When                                                       | Score |
+| ----------------- | ---------------------------------------------------------- | ----- |
+| `IDENTITY_NUMBER` | The identity number is equal                               | 1.0   |
+| `NAME_SIMILARITY` | Jaro-Winkler similarity of the names reaches the threshold | 0 - 1 |
+
+Names are compared without accents, case, punctuation or word order. The threshold is
+`app.screening.name-threshold` (`SCREENING_NAME_THRESHOLD`, default 0.92). **Compliance should confirm
+it:** lower finds more variants and more false positives.
+
+### When screening runs
+
+- After each upload, against every candidate and member who has not left.
+- When a member is admitted, against every list in force.
+- Every screened list stays in force; there is no operation to retire or replace one.
+
+| List status      | Meaning                                                             |
+| ---------------- | ------------------------------------------------------------------- |
+| `PENDING_UPLOAD` | The URL was issued                                                  |
+| `SCREENING`      | In force, being screened; also while a member could not be screened |
+| `SCREENED`       | Done                                                                |
+| `REJECTED`       | Invalid file; `status_detail` holds a reason code                   |
+| `EXPIRED`        | Nothing was uploaded in time                                        |
+
+The status is in table `restricted_lists`; the contract has no query for it. A failed run is retried
+until it succeeds, and a match is stored and published only once.
+
+### Protection
+
+- `ScreeningMatchFound` carries `memberId`, `screeningRunId`, `listId`, `listEntryRef`, `matchType`,
+  `score` and `detectedAt`; never a name or identity number. Logs carry identifiers and reason codes.
+- Topic `member-management.screening`: only MS-01 writes it and only MS-14 (`ml-fraud-aml-service`)
+  reads it (`infra/messaging/kafka/acls.conf`).
+- The bucket is private and encrypted with its own KMS key. AWS Academy gives every pod the same node
+  role, so IAM cannot restrict the bucket to MS-01 alone there.
+- Create the bucket once before the first `apply` (omit the last option in `us-east-1`):
+
+```bash
+aws s3api create-bucket --bucket solidaria-<env>-a1-restricted-lists-<account-id> --region <region> \
+  --create-bucket-configuration LocationConstraint=<region>
+```
+
+## Voluntary withdrawal (RF-01-14, RF-01-15)
+
+1. A director calls `requestWithdrawal` with `positionCents` and `obligationsCents`. Obligations above
+   the position are refused. The member gets `SETTLEMENT_IN_PROGRESS` and may not transact.
+2. A **different** director calls `authorizeWithdrawal`. The member becomes Withdrawn and
+   `MembershipEnded` (`WITHDRAWN`) is published; MS-17 disables the account.
+
+The amounts are entered by hand until the savings and credit services provide them. There is no
+operation to cancel a pending request.
 
 ## Integration with MS-17 identity-access-service
 

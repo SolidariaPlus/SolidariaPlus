@@ -152,11 +152,10 @@ class EligibilityPublicationIntegrationTest extends IntegrationTestBase {
     }
 
     private UUID activeMember() {
-        long number = ThreadLocalRandom.current().nextLong(1_000_000_000L, 9_999_999_999L);
         UUID memberId = registration
                 .register(new RegisterCandidateService.Command(
                         "Synthetic Person",
-                        String.valueOf(number),
+                        SyntheticIdentity.next(),
                         "0990000000",
                         "synthetic@example.ec",
                         "Street 1",

@@ -57,8 +57,14 @@ public class RestrictedListUploadService {
                     e.getClass().getSimpleName());
             throw new DomainException(ErrorCode.DEPENDENCY_UNAVAILABLE);
         }
-        restrictedLists.save(
-                new RestrictedList(listId, filename, "Uploaded by compliance delegate", key, now, uploadedBySub));
+        restrictedLists.save(new RestrictedList(
+                listId,
+                filename,
+                "Uploaded by compliance delegate",
+                key,
+                now,
+                now.plus(UPLOAD_VALIDITY),
+                uploadedBySub));
         return new RestrictedListUploadRequest(url, listId, now.plus(UPLOAD_VALIDITY));
     }
 }

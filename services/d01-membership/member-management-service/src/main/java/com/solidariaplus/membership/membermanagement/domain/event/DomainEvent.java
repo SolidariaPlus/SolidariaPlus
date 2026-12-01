@@ -11,7 +11,8 @@ public sealed interface DomainEvent
                 MembershipEnded,
                 EligibilityChanged,
                 EligibilityHeartbeat,
-                AuditRecord {
+                AuditRecord,
+                ScreeningMatchFound {
 
     /** Kafka key and CloudEvents {@code subject}. */
     String key();

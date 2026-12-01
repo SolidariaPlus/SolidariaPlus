@@ -60,6 +60,7 @@ abstract class IntegrationTestBase {
             .waitingFor(Wait.forHttp("/").forPort(7070).forStatusCode(403));
 
     static final String CERTIFICATES_BUCKET = "contribution-certificates";
+    static final String RESTRICTED_LISTS_BUCKET = "restricted-lists";
 
     private static final ECKey SIGNING_KEY = signingKey();
     private static final HttpServer JWKS = jwksServer();
@@ -77,6 +78,7 @@ abstract class IntegrationTestBase {
                 .forcePathStyle(true)
                 .build()) {
             s3.createBucket(bucket -> bucket.bucket(CERTIFICATES_BUCKET));
+            s3.createBucket(bucket -> bucket.bucket(RESTRICTED_LISTS_BUCKET));
         }
     }
 
@@ -100,6 +102,7 @@ abstract class IntegrationTestBase {
         registry.add("spring.cloud.aws.s3.endpoint", IntegrationTestBase::objectStoreUrl);
         registry.add("spring.cloud.aws.s3.path-style-access-enabled", () -> "true");
         registry.add("app.certificates.generation-interval", () -> "500ms");
+        registry.add("app.screening.poll-interval", () -> "500ms");
         registry.add("management.tracing.sampling.probability", () -> "0");
     }
 

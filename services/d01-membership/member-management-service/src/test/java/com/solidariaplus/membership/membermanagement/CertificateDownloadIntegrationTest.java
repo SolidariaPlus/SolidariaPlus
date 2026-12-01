@@ -176,7 +176,7 @@ class CertificateDownloadIntegrationTest extends IntegrationTestBase {
         UUID id = registration
                 .register(new RegisterCandidateService.Command(
                         name,
-                        String.valueOf(ThreadLocalRandom.current().nextLong(1_000_000_000L, 9_999_999_999L)),
+                        SyntheticIdentity.next(),
                         "0990000000",
                         "synthetic@example.ec",
                         "Street 1",

@@ -69,7 +69,7 @@ class IdentityIntegrationTest extends IntegrationTestBase {
 
     @Test
     void servesTheMemberOfTheTokenUntilTheSessionIsRevoked() throws Exception {
-        Member member = register("1100000001");
+        Member member = register(SyntheticIdentity.next());
         UUID subject = Uuids.v7();
         String sessionId = UUID.randomUUID().toString();
         String token = accessToken(subject, sessionId, List.of("MEMBER"), member.memberId());
@@ -97,7 +97,7 @@ class IdentityIntegrationTest extends IntegrationTestBase {
 
     @Test
     void admitsAfterBondCertifiedAndPublishesTheEventThatMs17Reads() {
-        Member member = register("1100000002");
+        Member member = register(SyntheticIdentity.next());
         publish(
                 "smart-kyc-onboarding.events",
                 "ec.solidariaplus.membership.BondCertified.v1",

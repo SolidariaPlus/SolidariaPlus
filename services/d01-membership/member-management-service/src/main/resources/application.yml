@@ -113,6 +113,10 @@ app:
     # Private bucket of the certificate documents.
     bucket: ${CERTIFICATES_BUCKET:contribution-certificates}
     generation-interval: 5s
+  screening:
+    # Jaro-Winkler similarity from which a name is a match (0 to 1).
+    name-threshold: ${SCREENING_NAME_THRESHOLD:0.92}
+    poll-interval: 5s
   restricted-lists:
     bucket: ${AWS_S3_BUCKET:restricted-lists}
   outbox:

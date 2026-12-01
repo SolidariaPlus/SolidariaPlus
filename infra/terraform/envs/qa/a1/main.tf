@@ -337,6 +337,35 @@ module "certificates_bucket" {
 }
 
 # ---------------------------------------------------------------------------------------------
+# Restricted lists of MS-01 (KAN-69, ADR-081): private bucket with its own KMS key, written through a
+# presigned PUT and read only by MS-01. Create it once before the first apply:
+#   aws s3api create-bucket --bucket solidaria-<env>-a1-restricted-lists-<account-id> --region <region> \
+#     --create-bucket-configuration LocationConstraint=<region>   # omit this line in us-east-1
+# ---------------------------------------------------------------------------------------------
+resource "aws_kms_key" "restricted_lists" {
+  count = local.ms01 ? 1 : 0
+
+  description             = "Restricted lists of member-management-service (${var.environment})"
+  enable_key_rotation     = true
+  deletion_window_in_days = 7
+}
+
+resource "aws_kms_alias" "restricted_lists" {
+  count = local.ms01 ? 1 : 0
+
+  name          = "alias/solidaria-${var.environment}-member-management-restricted-lists"
+  target_key_id = aws_kms_key.restricted_lists[0].key_id
+}
+
+module "restricted_lists_bucket" {
+  source = "../../../modules/s3-bucket"
+  count  = local.ms01 ? 1 : 0
+
+  name        = "${local.name}-restricted-lists-${data.aws_caller_identity.certificates.account_id}"
+  kms_key_arn = aws_kms_key.restricted_lists[0].arn
+}
+
+# ---------------------------------------------------------------------------------------------
 # Settings read by the services and the pipelines (/solidaria/<env>/<service>/...)
 # ---------------------------------------------------------------------------------------------
 module "service_settings" {
@@ -358,7 +387,8 @@ module "service_settings" {
       "identity-access-service/kms/key-arn" = aws_kms_key.ms17[0].arn
     } : {},
     local.ms01 ? {
-      "member-management-service/certificates/bucket" = module.certificates_bucket[0].id
+      "member-management-service/certificates/bucket"     = module.certificates_bucket[0].id
+      "member-management-service/restricted-lists/bucket" = module.restricted_lists_bucket[0].id
     } : {},
   )
   # MS-17 secrets that no other module writes (db: aurora, cache: valkey, kafka/users: messaging).

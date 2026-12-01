@@ -27,6 +27,10 @@ cloud account and no mock of MS-01 are involved. A local JWKS endpoint stands fo
 | Authorization per operation                        | `GraphQlApiIntegrationTest`, `CertificateDownloadIntegrationTest`                                                                          |
 | Heartbeat and ordering                             | `EligibilityPublicationIntegrationTest`                                                                                                    |
 | Certificate URLs, expiry, no direct bucket access  | `CertificateDownloadIntegrationTest`                                                                                                       |
+| Identity number check digit (RF-01-02)             | `IdentityNumberRulesTest`                                                                                                                  |
+| Restricted lists: invalid files, matches, retries  | `CsvRestrictedListParserTest`, `ScreeningPolicyTest`, `RestrictedListScreeningIntegrationTest`                                             |
+| Screening topic ACLs and bucket definition         | `RestrictedScreeningInfrastructureTest`                                                                                                    |
+| Voluntary withdrawal and dual control              | `SettlementTest`, `WithdrawalIntegrationTest`                                                                                              |
 | Tokens and revoked sessions of MS-17               | `IdentityIntegrationTest`                                                                                                                  |
 | Production and consumption against AsyncAPI        | `AsyncApiContractIntegrationTest`                                                                                                          |
 | Operations and types against the GraphQL schema    | `GraphQlApiIntegrationTest`, `SchemaConformanceTest`                                                                                       |
@@ -47,36 +51,43 @@ cloud account and no mock of MS-01 are involved. A local JWKS endpoint stands fo
 | AsyncAPI contract          | JUnit tests of the job `backend`                                              |
 | GraphQL breaking changes   | Job `contracts` (GraphQL Inspector against the base commit)                   |
 
-## Evidence (workstation, 2026-11-30)
+## Evidence (workstation, 2026-12-01)
 
-| Check                              | Result                     |
-| ---------------------------------- | -------------------------- |
-| `check` with `--rerun-tasks`       | 73 tests, no failure       |
-| Line coverage, domain / total      | 100 % / 94.2 %             |
-| p95 of `eligibility`, 400 requests | 21 ms (one client, cached) |
+| Check                                      | Result                                              |
+| ------------------------------------------ | --------------------------------------------------- |
+| `check` of the service                     | No failure                                          |
+| End to end with MS-17 and the local broker | Passed, including screening and withdrawal          |
+| Topic ACLs against the local broker        | MS-14 reads; others cannot read; MS-14 cannot write |
+| k6 `member-eligibility.js`, 5 users, 30 s  | p95 85 ms, 4044 checks passed                       |
+| p95 of `eligibility` in the test suite     | Written to `build/eligibility-p95.txt`              |
 
-The latency test writes its result to `build/eligibility-p95.txt`.
+## Against a deployed environment
 
-Not yet shown: a run of these gates in GitHub Actions (it needs a push), and the job `contracts`,
-which has never been executed.
+```bash
+# Functional checks (skipped unless QA_BASE_URL is set)
+QA_BASE_URL=https://qa.solidariaplus.ec QA_TELLER_TOKEN=<token> \
+  ./gradlew :member-management-service:test --tests '*QaFunctionalTest'
+
+# Load: baseline, then five times the baseline with VUS=25 DURATION=10m
+k6 run -e BASE_URL=https://qa.solidariaplus.ec -e TOKEN=<token> -e MEMBER_ID=<id> \
+  tests/load/member-eligibility.js
+```
 
 ## Defects found while verifying, and fixed
 
-- Two examples of the AsyncAPI contract (`MemberDelinquent`, `DelinquencyCleared`) had a `loanId`
-  that is not a UUID.
-- All scheduled tasks shared one thread and the S3 upload had no overall timeout, so a hanging upload
-  could stop the publication of events.
+- Two examples of the AsyncAPI contract had a `loanId` that is not a UUID.
+- All scheduled tasks shared one thread and the S3 upload had no overall timeout.
 - A change that touched only `contracts/` did not run the tests of the service.
+- Any ten digits were accepted as an identity number.
+- One member whose data could not be read held back the screening of a whole list.
 
 ## Not covered
 
-| Item                                                     | Why                                              |
-| -------------------------------------------------------- | ------------------------------------------------ |
-| Restricted-list screening and `ScreeningMatchFound`      | Not implemented (KAN-69)                         |
-| Voluntary withdrawal and settlement (RF-01-14, RF-01-15) | Not implemented                                  |
-| Identity number check digit (RN-01-02, RF-01-02)         | **Not implemented: any ten digits are accepted** |
-| AuditRecord of actions                                   | KAN-73; only certificate access is recorded      |
-| Load test with k6 in QA (ADR-103)                        | `load-test.yml` is a placeholder                 |
-| API tests against the deployed service in QA             | The service is not deployed yet                  |
-| Complexity, duplication and README gates of KAN-11 §6.4  | Not configured in the repository                 |
-| 95 % branch coverage of financial rules                  | MS-01 has no financial rule yet                  |
+| Item                                                    | Why                                                       |
+| ------------------------------------------------------- | --------------------------------------------------------- |
+| Run of the gates in GitHub Actions                      | Needs the push of this change                             |
+| Load and functional tests against QA                    | The service is not deployed; `load-test.yml` is unchanged |
+| Bucket and ACL checks in AWS                            | Only the definitions and the local broker were verified   |
+| AuditRecord of actions                                  | KAN-73; only certificate access is recorded               |
+| Complexity, duplication and README gates of KAN-11 §6.4 | Not configured in the repository                          |
+| 95 % branch coverage of financial rules                 | Not measured for the settlement                           |

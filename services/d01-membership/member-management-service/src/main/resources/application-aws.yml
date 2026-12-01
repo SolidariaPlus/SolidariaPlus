@@ -28,6 +28,8 @@ solidaria:
 app:
   certificates:
     bucket: ${certificates.bucket}
+  restricted-lists:
+    bucket: ${restricted-lists.bucket}
   encryption:
     key: ${encryption.aesKey}
     blind-index-key: ${encryption.blindIndexKey}

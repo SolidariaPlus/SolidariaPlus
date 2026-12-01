@@ -12,7 +12,7 @@ One place decides it: `domain/service/EligibilityCalculator`.
 | Status not Active        | MS-01 lifecycle                                   | no            | no                  | no        |
 | `CONTRIBUTION_ARREARS`   | `MemberInArrears` / `ArrearsCleared` (MS-04)      | yes           | no                  | no        |
 | `CREDIT_DELINQUENCY`     | `MemberDelinquent` / `DelinquencyCleared` (MS-07) | yes           | no                  | yes       |
-| `SETTLEMENT_IN_PROGRESS` | MS-01 withdrawal (KAN-67, no producer yet)        | no            | no                  | yes       |
+| `SETTLEMENT_IN_PROGRESS` | MS-01 withdrawal (`requestWithdrawal`)            | no            | no                  | yes       |
 
 - `restrictions` lists the status (`PENDING`, `SUSPENDED`, `EXCLUDED`, `WITHDRAWN`, none when Active)
   and every reported fact. Reported facts survive status changes.

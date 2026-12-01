@@ -12,9 +12,9 @@ import com.solidariaplus.membership.membermanagement.domain.port.output.Counters
 import com.solidariaplus.membership.membermanagement.domain.port.output.EncryptionService;
 import com.solidariaplus.membership.membermanagement.domain.port.output.EventPublisherPort;
 import com.solidariaplus.membership.membermanagement.domain.port.output.MemberRepository;
+import com.solidariaplus.membership.membermanagement.domain.service.IdentityNumberRules;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,8 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class RegisterCandidateService {
-    private static final Pattern IDENTITY_NUMBER = Pattern.compile("^[0-9]{10}$");
-
     private final MemberRepository members;
     private final CountersRepository counters;
     private final EventPublisherPort events;
@@ -47,7 +45,7 @@ public class RegisterCandidateService {
             String fullName, String identityNumber, String phone, String email, String address, BondType bondType) {}
 
     public Member register(Command command) {
-        if (!IDENTITY_NUMBER.matcher(command.identityNumber()).matches()) {
+        if (!IdentityNumberRules.isValid(command.identityNumber())) {
             throw new DomainException(ErrorCode.IDENTITY_NUMBER_INVALID);
         }
         String blindIndex = encryption.blindIndex(command.identityNumber());
