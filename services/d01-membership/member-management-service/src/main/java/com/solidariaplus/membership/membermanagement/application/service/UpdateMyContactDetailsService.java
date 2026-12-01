@@ -15,11 +15,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class UpdateMyContactDetailsService {
     private final MemberChanges changes;
     private final EncryptionService encryption;
+    private final AuditTrail audit;
     private final Clock clock;
 
-    public UpdateMyContactDetailsService(MemberChanges changes, EncryptionService encryption, Clock clock) {
+    public UpdateMyContactDetailsService(
+            MemberChanges changes, EncryptionService encryption, AuditTrail audit, Clock clock) {
         this.changes = changes;
         this.encryption = encryption;
+        this.audit = audit;
         this.clock = clock;
     }
 
@@ -32,6 +35,7 @@ public class UpdateMyContactDetailsService {
         member.updateContact(
                 encryption.encrypt(phone), encryption.encrypt(email), encryption.encrypt(address), clock.instant());
         changes.save(member);
+        audit.member("CONTACT_DETAILS_CHANGED", memberId);
         return member;
     }
 }

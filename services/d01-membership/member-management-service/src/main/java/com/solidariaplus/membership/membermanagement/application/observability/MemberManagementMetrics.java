@@ -13,6 +13,7 @@ public class MemberManagementMetrics {
     private final MeterRegistry registry;
     private final AtomicLong lastHeartbeatMillis = new AtomicLong(System.currentTimeMillis());
     private final AtomicLong pendingOutbox = new AtomicLong();
+    private final AtomicLong parkedOutbox = new AtomicLong();
     private final AtomicLong oldestPendingMillis = new AtomicLong();
     private final AtomicLong consumerLag = new AtomicLong();
     private final AtomicLong lastLagObservationMillis = new AtomicLong();
@@ -24,6 +25,7 @@ public class MemberManagementMetrics {
                 lastHeartbeatMillis,
                 lastHeartbeat -> Math.max(0, (System.currentTimeMillis() - lastHeartbeat.get()) / 1000.0));
         registry.gauge("member_management_outbox_pending", pendingOutbox);
+        registry.gauge("member_management_outbox_parked", parkedOutbox);
         registry.gauge(
                 "member_management_eligibility_event_delay_seconds",
                 oldestPendingMillis,
@@ -47,6 +49,11 @@ public class MemberManagementMetrics {
 
     public void setPendingOutbox(long pending) {
         pendingOutbox.set(pending);
+    }
+
+    /** Rows that Kafka can never accept and the relay skips (failed_at set). */
+    public void setParkedOutbox(long parked) {
+        parkedOutbox.set(parked);
     }
 
     public void recordOutboxFailure(String eventType) {

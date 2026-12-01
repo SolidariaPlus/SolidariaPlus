@@ -24,17 +24,20 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemberLifecycleService {
     private final MemberChanges changes;
     private final EventPublisherPort events;
+    private final AuditTrail audit;
     private final Clock clock;
 
-    public MemberLifecycleService(MemberChanges changes, EventPublisherPort events, Clock clock) {
+    public MemberLifecycleService(MemberChanges changes, EventPublisherPort events, AuditTrail audit, Clock clock) {
         this.changes = changes;
         this.events = events;
+        this.audit = audit;
         this.clock = clock;
     }
 
     public Member admit(UUID memberId, int certificateNumber, LocalDate admissionDate) {
         return apply(
                 memberId,
+                "MEMBER_ADMITTED",
                 (member, now) -> member.admit(certificateNumber, admissionDate, now),
                 (member, now) -> new MemberAdmitted(
                         member.memberId(), member.memberNumber(), certificateNumber, admissionDate, now));
@@ -44,20 +47,25 @@ public class MemberLifecycleService {
         if (reason == null || reason.isBlank() || reason.length() > 500) {
             throw new DomainException(ErrorCode.VALIDATION_FAILED);
         }
-        return apply(memberId, (member, now) -> member.reject(reason, now), null);
+        return apply(memberId, "MEMBER_REJECTED", (member, now) -> member.reject(reason, now), null);
     }
 
     public Member suspend(UUID memberId) {
-        return apply(memberId, Member::suspend, (member, now) -> new MemberSuspended(member.memberId(), now));
+        return apply(
+                memberId,
+                "MEMBER_SUSPENDED",
+                Member::suspend,
+                (member, now) -> new MemberSuspended(member.memberId(), now));
     }
 
     public Member reinstate(UUID memberId) {
-        return apply(memberId, Member::reinstate, null);
+        return apply(memberId, "MEMBER_REINSTATED", Member::reinstate, null);
     }
 
     public Member exclude(UUID memberId, AssemblyMinutes minutes) {
         return apply(
                 memberId,
+                "MEMBER_EXCLUDED",
                 (member, now) -> member.exclude(minutes, now),
                 (member, now) -> new MembershipEnded(member.memberId(), EndType.EXCLUDED, minutes, now));
     }
@@ -66,13 +74,15 @@ public class MemberLifecycleService {
         DomainEvent create(Member member, Instant now);
     }
 
-    private Member apply(UUID memberId, BiConsumer<Member, Instant> transition, EventFactory event) {
+    private Member apply(UUID memberId, String action, BiConsumer<Member, Instant> transition, EventFactory event) {
         Instant now = clock.instant();
         Member member = changes.load(memberId);
         transition.accept(member, now);
         if (event != null) {
             events.publish(event.create(member, now));
         }
+        // Written in the same transaction as the change: both commit or neither does.
+        audit.member(action, memberId);
         changes.saveWithEligibility(member);
         return member;
     }
