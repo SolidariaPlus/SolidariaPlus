@@ -8,6 +8,7 @@ COPY gradlew settings.gradle.kts gradle.properties ./
 COPY gradle gradle
 COPY build-logic build-logic
 COPY libs libs
+COPY contracts/graphql contracts/graphql
 COPY services/d01-membership/member-management-service services/d01-membership/member-management-service
 RUN chmod +x gradlew && ./gradlew :member-management-service:bootJar --no-daemon
 

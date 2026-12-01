@@ -1,5 +1,6 @@
 package com.solidariaplus.membership.membermanagement;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
@@ -35,4 +36,33 @@ class ArchitectureTest {
             .should()
             .beFreeOfCycles()
             .allowEmptyShould(true);
+
+    @ArchTest
+    static final ArchRule DOMAIN_IS_FRAMEWORK_FREE = noClasses()
+            .that()
+            .resideInAPackage("..membermanagement.domain..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage(
+                    "org.springframework..",
+                    "jakarta..",
+                    "..membermanagement.application..",
+                    "..membermanagement.infrastructure..",
+                    "..membermanagement.api..");
+
+    @ArchTest
+    static final ArchRule APPLICATION_DEPENDS_ONLY_ON_DOMAIN = noClasses()
+            .that()
+            .resideInAPackage("..membermanagement.application..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("..membermanagement.infrastructure..", "..membermanagement.api..");
+
+    @ArchTest
+    static final ArchRule API_DOES_NOT_REACH_INFRASTRUCTURE = noClasses()
+            .that()
+            .resideInAPackage("..membermanagement.api..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("..membermanagement.infrastructure..");
 }

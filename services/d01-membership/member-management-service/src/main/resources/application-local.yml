@@ -1,0 +1,43 @@
+# Dependencies of compose.yaml; secrets from LocalStack (infra/local/localstack/init.sh).
+spring:
+  config:
+    import:
+      - aws-secretsmanager:/solidaria/local/member-management-service/db?prefix=db.
+      - aws-secretsmanager:/solidaria/local/member-management-service/cache?prefix=cache.
+      - aws-secretsmanager:/solidaria/local/kafka/users/member-management-service?prefix=kafka.
+      - aws-secretsmanager:/solidaria/local/member-management-service/field-encryption-key?prefix=encryption.
+  cloud:
+    aws:
+      endpoint: http://localhost:4566
+      region:
+        static: us-west-2
+      credentials:
+        access-key: localstack
+        secret-key: localstack
+  datasource:
+    url: jdbc:postgresql://localhost:5432/member_management
+    username: ${db.username}
+    password: ${db.password}
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      username: ${cache.username}
+      password: ${cache.password}
+  kafka:
+    bootstrap-servers: localhost:9094
+    security:
+      protocol: SASL_PLAINTEXT
+    properties:
+      "[sasl.mechanism]": SCRAM-SHA-512
+      "[sasl.jaas.config]": org.apache.kafka.common.security.scram.ScramLoginModule required username="member-management-service" password="${kafka.member-management-service}";
+  graphql:
+    graphiql:
+      enabled: true
+
+app:
+  encryption:
+    key: ${encryption.aesKey}
+    blind-index-key: ${encryption.blindIndexKey}
+  cache:
+    key-prefix: ${cache.keyPrefix}

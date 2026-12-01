@@ -1,0 +1,59 @@
+package com.solidariaplus.membership.membermanagement.infrastructure.messaging;
+
+import com.solidariaplus.membership.membermanagement.domain.event.DomainEvent;
+import com.solidariaplus.membership.membermanagement.domain.model.Uuids;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EventPublisherPort;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Writes each event to the outbox as the CloudEvent that will be sent (ADR-001, KAN-15 section 3.3). */
+@Component
+public class OutboxEventPublisher implements EventPublisherPort {
+    private final JdbcClient jdbc;
+    private final JsonMapper mapper;
+    private final Clock clock;
+
+    public OutboxEventPublisher(JdbcClient jdbc, JsonMapper mapper, Clock clock) {
+        this.jdbc = jdbc;
+        this.mapper = mapper;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void publish(DomainEvent event) {
+        UUID eventId = Uuids.v7();
+        Instant now = clock.instant();
+        String name = event.getClass().getSimpleName();
+        Map<String, Object> cloudEvent = new LinkedHashMap<>();
+        cloudEvent.put("specversion", "1.0");
+        cloudEvent.put("id", eventId);
+        cloudEvent.put("source", "/services/member-management-service");
+        cloudEvent.put("type", "ec.solidariaplus.membership." + name + ".v1");
+        cloudEvent.put("subject", event.key());
+        cloudEvent.put("time", now);
+        cloudEvent.put("datacontenttype", "application/json");
+        cloudEvent.put("dataschema", "urn:solidariaplus:schema:membership:" + name + ":v1");
+        cloudEvent.put("correlationid", Uuids.v7());
+        cloudEvent.put("data", event);
+        jdbc.sql("""
+                        INSERT INTO outbox (event_id, event_type, event_key, payload, created_at)
+                        VALUES (:id, :type, :key, :payload, :createdAt)
+                        """)
+                .param("id", eventId)
+                .param("type", name)
+                .param("key", event.key())
+                .param("payload", mapper.writeValueAsString(cloudEvent))
+                .param("createdAt", Timestamp.from(now))
+                .update();
+    }
+}

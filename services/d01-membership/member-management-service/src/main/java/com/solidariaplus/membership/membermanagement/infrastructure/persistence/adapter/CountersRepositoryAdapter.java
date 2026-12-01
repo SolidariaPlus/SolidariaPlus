@@ -2,31 +2,22 @@ package com.solidariaplus.membership.membermanagement.infrastructure.persistence
 
 import com.solidariaplus.membership.membermanagement.domain.model.CounterName;
 import com.solidariaplus.membership.membermanagement.domain.port.output.CountersRepository;
-import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.CounterJpaEntity;
-import com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa.CounterJpaRepository;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
 public class CountersRepositoryAdapter implements CountersRepository {
+    private final JdbcClient jdbc;
 
-    private final CounterJpaRepository jpaRepository;
-
-    public CountersRepositoryAdapter(CounterJpaRepository jpaRepository) {
-        this.jpaRepository = jpaRepository;
+    public CountersRepositoryAdapter(JdbcClient jdbc) {
+        this.jdbc = jdbc;
     }
 
     @Override
     public long nextValue(CounterName name) {
-        CounterJpaEntity entity = jpaRepository.findByNameForUpdate(name.name()).orElseGet(() -> {
-            CounterJpaEntity newEntity = new CounterJpaEntity();
-            newEntity.setName(name.name());
-            newEntity.setValue(0L);
-            return jpaRepository.save(newEntity);
-        });
-
-        long nextValue = entity.getValue() + 1;
-        entity.setValue(nextValue);
-        jpaRepository.save(entity);
-        return nextValue;
+        return jdbc.sql("UPDATE counters SET value = value + 1 WHERE name = :name RETURNING value")
+                .param("name", name.name())
+                .query(Long.class)
+                .single();
     }
 }

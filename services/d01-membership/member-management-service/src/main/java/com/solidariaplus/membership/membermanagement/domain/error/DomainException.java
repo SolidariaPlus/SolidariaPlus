@@ -1,14 +1,17 @@
 package com.solidariaplus.membership.membermanagement.domain.error;
 
+/** Business rule violation identified by a contract error code. */
 public class DomainException extends RuntimeException {
-    private final String errorCode;
+    private static final long serialVersionUID = 1L;
 
-    public DomainException(String errorCode, String message) {
-        super(message);
-        this.errorCode = errorCode;
+    private final ErrorCode code;
+
+    public DomainException(ErrorCode code) {
+        super(code.message());
+        this.code = code;
     }
 
-    public String getErrorCode() {
-        return errorCode;
+    public ErrorCode code() {
+        return code;
     }
 }

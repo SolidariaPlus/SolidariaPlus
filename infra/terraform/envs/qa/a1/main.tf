@@ -324,18 +324,48 @@ module "service_settings" {
     } : {},
   )
   # MS-17 secrets that no other module writes (db: aurora, cache: valkey, kafka/users: messaging).
-  secrets = local.ms17 ? {
+  secrets = merge(local.ms01 ? {
+    "member-management-service/field-encryption-key" = "Keys of MS-01: aesKey (personal data fields) and blindIndexKey, 32 bytes in Base64"
+    } : {}, local.ms17 ? {
     "identity-access-service/signing-key" = "ES256 signing key of the authorization server: kid, privateKey (PKCS#8 DER, Base64), publicKey (SPKI DER, Base64)"
     "identity-access-service/clients"     = "Credentials of the M2M client solidaria-services as read by MS-17: services-secret = {bcrypt}<hash>"
     "identity-access-service/m2m-client"  = "Plain credentials of the M2M client solidaria-services for the calling services: clientId, clientSecret"
     "identity-access-service/ldap"        = "Bind account of MS-17 in the staff directory: username, password (set by hand)"
-  } : {}
-  initial_values = local.ms17 ? {
+  } : {})
+  initial_values = merge(local.ms01 ? {
+    "member-management-service/field-encryption-key" = jsonencode({
+      aesKey        = base64encode(random_password.ms01_field_key[0].result)
+      blindIndexKey = base64encode(random_password.ms01_blind_index_key[0].result)
+    })
+    } : {}, local.ms17 ? {
     "identity-access-service/signing-key" = local.ms17_signing_key
     "identity-access-service/clients"     = jsonencode({ "services-secret" = "{bcrypt}${bcrypt(random_password.ms17_services_client[0].result, 10)}" })
     "identity-access-service/m2m-client"  = jsonencode({ clientId = "solidaria-services", clientSecret = random_password.ms17_services_client[0].result })
     "identity-access-service/ldap"        = jsonencode({ username = "PENDING", password = "PENDING" })
-  } : {}
+  } : {})
+}
+
+# ---------------------------------------------------------------------------------------------
+# Generated MS-01 keys. Written once through service_settings.initial_values; changing them makes
+# the stored personal data unreadable, so they are never rotated without re-encrypting it.
+# 32 characters each, which is a 256-bit key.
+# ---------------------------------------------------------------------------------------------
+locals {
+  ms01 = contains(var.services, "member-management-service")
+}
+
+resource "random_password" "ms01_field_key" {
+  count = local.ms01 ? 1 : 0
+
+  length  = 32
+  special = false
+}
+
+resource "random_password" "ms01_blind_index_key" {
+  count = local.ms01 ? 1 : 0
+
+  length  = 32
+  special = false
 }
 
 # ---------------------------------------------------------------------------------------------

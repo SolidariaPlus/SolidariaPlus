@@ -1,6 +1,10 @@
 spring:
   application:
     name: member-management-service
+  profiles:
+    group:
+      qa: aws
+      prod: aws
 
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/member_management}
@@ -19,9 +23,6 @@ spring:
       ddl-auto: validate
     properties:
       hibernate:
-        dialect: org.hibernate.dialect.PostgreSQLDialect
-        format_sql: true
-        generate_statistics: true
         jdbc:
           query_timeout: 5
     open-in-view: false
@@ -32,8 +33,10 @@ spring:
     baseline-on-migrate: true
 
   kafka:
+    client-id: member-management-service
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
     listener:
+      ack-mode: record
       observation-enabled: true
     template:
       observation-enabled: true
@@ -41,28 +44,23 @@ spring:
       group-id: member-management-service
       auto-offset-reset: earliest
       enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       properties:
         "[request.timeout.ms]": 20000
         "[default.api.timeout.ms]": 15000
         "[session.timeout.ms]": 15000
         "[heartbeat.interval.ms]": 5000
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       acks: all
-      enable-idempotence: true
       properties:
+        "[enable.idempotence]": true
         "[request.timeout.ms]": 10000
         "[delivery.timeout.ms]": 15000
         "[retry.backoff.ms]": 500
         "[max.block.ms]": 10000
-    security:
-      protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
-      sasl:
-        mechanism: ${KAFKA_SASL_MECHANISM:SCRAM-SHA-512}
-        jaas-config: ${KAFKA_SASL_JAAS_CONFIG:}
 
   data:
     redis:
@@ -70,31 +68,17 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
       timeout: 1s
-      observations:
-        enabled: true
-      lettuce:
-        pool:
-          max-active: 8
-          max-idle: 8
-          min-idle: 2
-          max-wait: 1s
 
   cloud:
     aws:
       region:
-        static: ${AWS_REGION:us-east-1}
-      credentials:
-        access-key: ${AWS_ACCESS_KEY_ID:}
-        secret-key: ${AWS_SECRET_ACCESS_KEY:}
-      s3:
-        bucket: ${AWS_S3_BUCKET:restricted-lists}
+        static: ${AWS_REGION:us-west-2}
 
   graphql:
+    http:
+      path: /api/membership/member-management/graphql
     graphiql:
-      enabled: true
-    path: /api/membership/member-management/graphql
-    observation:
-      enabled: true
+      enabled: false
 
 server:
   port: ${SERVER_PORT:8081}
@@ -103,6 +87,28 @@ server:
       max: 100
     accept-count: 100
     connection-timeout: 5s
+
+# Access tokens are issued by MS-17 identity-access-service (libs/security).
+solidaria:
+  security:
+    jwk-set-uri: ${IDENTITY_JWKS_URI:http://localhost:8097/auth/oauth2/jwks}
+    issuer-uri: ${IDENTITY_ISSUER:http://localhost:5173/auth}
+    audience: solidaria-api
+
+app:
+  encryption:
+    # 32 bytes in Base64 each; from Secrets Manager in the local, qa and prod profiles.
+    key: ${ENCRYPTION_KEY:}
+    blind-index-key: ${BLIND_INDEX_KEY:}
+  cache:
+    key-prefix: "mm:"
+  restricted-lists:
+    bucket: ${AWS_S3_BUCKET:restricted-lists}
+  outbox:
+    poll-interval: 1s
+  observability:
+    kafka-lag-refresh: 30s
+    dependency-timeout: 5s
 
 management:
   endpoints:
@@ -119,13 +125,7 @@ management:
           include: livenessState
         readiness:
           include: readinessState,db
-  health:
-    redis:
-      enabled: true
   metrics:
-    export:
-      prometheus:
-        enabled: true
     distribution:
       percentiles-histogram:
         http.server.requests: true
@@ -136,13 +136,6 @@ management:
   otlp:
     tracing:
       endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
-
-app:
-  encryption:
-    key: ${ENCRYPTION_KEY:}
-  observability:
-    kafka-lag-refresh: 30s
-    dependency-timeout: 5s
 
 logging:
   structured:

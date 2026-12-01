@@ -5,5 +5,6 @@ region      = "us-west-2"
 enable_xray = false
 
 database_services = {
-  "identity-access-service" = "identity_access"
+  "identity-access-service"   = "identity_access"
+  "member-management-service" = "member_management"
 }

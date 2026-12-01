@@ -7,6 +7,7 @@ resilience4j = "2.4.0"
 testcontainers = "2.0.5"
 archunit = "1.5.1"
 junit = "6.1.3"
+graphql-java-extended-scalars = "24.0"
 aws-encryption-sdk = "3.0.2"
 aws-cryptographic-material-providers = "1.11.1"
 bouncycastle = "1.87"
@@ -50,6 +51,11 @@ spring-boot-starter-data-redis = { module = "org.springframework.boot:spring-boo
 spring-boot-starter-data-jpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" }
 spring-boot-starter-graphql = { module = "org.springframework.boot:spring-boot-starter-graphql" }
 postgresql = { module = "org.postgresql:postgresql" }
+
+# GraphQL (extended scalars of the contracts; the test libraries are managed by Spring Boot)
+graphql-java-extended-scalars = { module = "com.graphql-java:graphql-java-extended-scalars", version.ref = "graphql-java-extended-scalars" }
+spring-graphql-test = { module = "org.springframework.graphql:spring-graphql-test" }
+spring-security-test = { module = "org.springframework.security:spring-security-test" }
 
 # Field encryption (AWS Encryption SDK with KMS or raw AES keyrings) and Argon2id hashing
 aws-encryption-sdk-java = { module = "com.amazonaws:aws-encryption-sdk-java", version.ref = "aws-encryption-sdk" }

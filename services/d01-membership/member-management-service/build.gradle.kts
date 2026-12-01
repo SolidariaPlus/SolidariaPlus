@@ -2,17 +2,8 @@ plugins {
     id("solidaria.spring-boot-service")
 }
 
-dependencyManagement {
-    imports {
-        mavenBom(
-            libs.spring.cloud.aws.bom
-                .get()
-                .toString(),
-        )
-    }
-}
-
 dependencies {
+    implementation(project(":security"))
     implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.boot.starter.flyway)
     implementation(libs.postgresql)
@@ -20,19 +11,30 @@ dependencies {
     implementation(libs.spring.boot.starter.kafka)
     implementation(libs.spring.boot.starter.data.redis)
     implementation(libs.spring.cloud.aws.starter.s3)
+    implementation(libs.spring.cloud.aws.starter.secrets.manager)
+    implementation(libs.spring.cloud.aws.starter.parameter.store)
     implementation(libs.spring.boot.starter.graphql)
+    implementation(libs.graphql.java.extended.scalars)
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.spring.boot.starter.aspectj)
-    implementation(libs.bouncycastle.bcprov)
     implementation(libs.bundles.observability)
-    implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
 
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.spring.boot.starter.webmvc.test)
+    testImplementation(libs.spring.graphql.test)
+    testImplementation(libs.spring.security.test)
     testImplementation(libs.bundles.testcontainers)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.kafka)
-    testImplementation(libs.testcontainers.localstack)
     testImplementation(libs.archunit.junit5)
     testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+// The published contract is the schema the service serves: one source, no copy in src.
+tasks.named<ProcessResources>("processResources") {
+    from(rootProject.layout.projectDirectory.file("contracts/graphql/member-management.graphql")) {
+        into("graphql")
+        // Spring for GraphQL loads *.graphqls files.
+        rename { it.replace(".graphql", ".graphqls") }
+    }
 }
