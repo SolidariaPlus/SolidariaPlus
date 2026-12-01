@@ -1,444 +1,117 @@
 # member-management-service (MS-01)
 
-**Bounded Context:** `d01-membership`  
-**Stack:** Java 21 · Spring Boot 4 · PostgreSQL · Kafka · Valkey/Redis · S3  
-**Base Package:** `com.solidariaplus.membership.membermanagement`  
-**Local Port:** `8081`  
-**GraphQL Endpoint:** `/api/membership/member-management/graphql`
+Member register, lifecycle and eligibility of bounded context D-01. Java 21, Spring Boot 4,
+PostgreSQL (`member_management`), Kafka, Valkey. Port `8081`.
 
----
+## Structure
 
-## 📐 Hexagonal Architecture
+| Package          | Content                                                                  |
+| ---------------- | ------------------------------------------------------------------------ |
+| `domain`         | `Member` aggregate, eligibility rules, events, error codes, output ports |
+| `application`    | Use cases, queries, heartbeat, metrics                                   |
+| `api`            | GraphQL controllers, inputs, views, error mapping                        |
+| `infrastructure` | JPA and JDBC adapters, Kafka, Valkey, security, encryption, S3           |
 
-```
-src/main/java/com/solidariaplus/membership/membermanagement/
-├── domain/                    # 🎯 Domain Layer (Pure Java, no Spring)
-│   ├── model/                 # Value Objects, Entities, Enums, Aggregate Root
-│   ├── event/                 # Domain Events (CloudEvents)
-│   ├── error/                 # Domain Exceptions (mapped to KAN-15 error codes)
-│   ├── port/
-│   │   ├── in/                # Input Ports (Use Cases)
-│   │   └── out/               # Output Ports (Repositories, Publishers, Cache, Storage)
-│   └── service/               # Domain Services (State Machine, Eligibility Calculator)
-│
-├── application/               # 🔄 Application Layer (Spring Components)
-│   ├── service/               # Use Case Implementations
-│   ├── event/handler/         # Event Handlers for consumed events (MS-02, MS-04, MS-07)
-│   └── query/                 # Query Services
-│
-├── infrastructure/            # 🔧 Infrastructure Layer
-│   ├── persistence/
-│   │   ├── jpa/               # JPA Entities + Spring Data Repositories
-│   │   └── adapter/           # Adapters implementing output ports
-│   ├── messaging/
-│   │   ├── config/            # Kafka Configuration
-│   │   ├── publisher/         # Kafka Publisher with CloudEvents
-│   │   └── consumer/          # Kafka Consumer with idempotency
-│   ├── cache/                 # Valkey/Redis Adapter for eligibility
-│   ├── storage/               # S3 Adapter for restricted lists
-│   └── security/              # BouncyCastle AES-GCM Encryption
-│
-└── api/                       # 🌐 Interface Layer
-    ├── graphql/               # GraphQL Controllers + Mutations
-    └── dto/                   # Input/Output DTOs
+ArchUnit rules (`ArchitectureTest`) keep the domain free of frameworks and the layers one-way.
 
-src/test/java/.../domain/      # Pure Unit Tests (80+ tests)
-```
+## GraphQL API
 
----
+Endpoint `/api/membership/member-management/graphql`. The schema served is
+[`contracts/graphql/member-management.graphql`](../../../contracts/graphql/member-management.graphql),
+copied into the jar by the build; there is no second copy.
 
-## 🎯 Domain Model - Member Aggregate
+Every request needs an access token of MS-17 (ES256, audience `solidaria-api`). Roles come from the
+claim `roles`, board functions from `fn`, and the member of the token from `mid`.
 
-### Member Lifecycle States (`MemberStatus`)
+| Operation                                                                             | Allowed                            |
+| ------------------------------------------------------------------------------------- | ---------------------------------- |
+| `me`, `updateMyContactDetails`                                                        | MEMBER                             |
+| `eligibility`, `certificateDownload`                                                  | TELLER, BOARD, MEMBER (own record) |
+| `member`                                                                              | TELLER, BOARD, ACCOUNTANT          |
+| `members`                                                                             | TELLER, BOARD                      |
+| `registerCandidate`                                                                   | TELLER                             |
+| `admitMember`, `rejectCandidate`, `suspendMember`, `reinstateMember`, `excludeMember` | BOARD                              |
+| `requestRestrictedListUpload`                                                         | BOARD with function COMPLIANCE     |
 
-```
-PENDING  →  ACTIVE  →  SUSPENDED  →  ACTIVE
-   ↓           ↓           ↓
-WITHDRAWN  EXCLUDED    EXCLUDED
-   ↓           ↓           ↓
-          WITHDRAWN    WITHDRAWN
-```
+Errors carry `extensions.code`: `VALIDATION_FAILED`, `FORBIDDEN`, `MEMBER_NOT_FOUND`,
+`MEMBER_NOT_ELIGIBLE`, `BOND_NOT_CERTIFIED`, `IDENTITY_NUMBER_INVALID`,
+`IDENTITY_NUMBER_ALREADY_REGISTERED`, `ASSEMBLY_MINUTES_REQUIRED`, `CONCURRENT_MODIFICATION`,
+`DEPENDENCY_UNAVAILABLE`. Messages never contain submitted values. A request without a valid token
+gets HTTP 401.
 
-### Valid Transitions
+`members` is ordered by member number with cursor pagination (1 to 100 per page; `last` or `before`
+page backwards).
 
-| Current State | Allowed Transitions | Trigger                      | Events Published                                  |
-| ------------- | ------------------- | ---------------------------- | ------------------------------------------------- |
-| `PENDING`     | → `ACTIVE`          | Board admits (BondCertified) | `MemberAdmitted`, `EligibilityChanged`            |
-| `PENDING`     | → `WITHDRAWN`       | Board rejects (BondRejected) | `MembershipEnded`                                 |
-| `ACTIVE`      | → `SUSPENDED`       | Board suspends               | `MemberSuspended`, `EligibilityChanged`           |
-| `SUSPENDED`   | → `ACTIVE`          | Board reinstates             | `MemberAdmitted`, `EligibilityChanged`            |
-| `ACTIVE`      | → `EXCLUDED`        | Assembly excludes            | `MembershipEnded(EXCLUDED)`, `EligibilityChanged` |
-| `ACTIVE`      | → `WITHDRAWN`       | Member withdraws             | `MembershipEnded(WITHDRAWN)`                      |
-| `SUSPENDED`   | → `EXCLUDED`        | Assembly excludes            | `MembershipEnded(EXCLUDED)`                       |
-| `SUSPENDED`   | → `WITHDRAWN`       | Member withdraws             | `MembershipEnded(WITHDRAWN)`                      |
+Not delivered yet: certificate download (KAN-67, answers `DEPENDENCY_UNAVAILABLE`), screening of
+restricted lists and their bucket (KAN-69), AuditRecord (KAN-73). `birthDate` and
+`bondEvidenceDescription` are validated but data model D-01 has no column for them.
 
-### Eligibility Restrictions (`Restriction`)
+## Events
 
-| Restriction              | canTransact | canApplyForCredit | canVote |
-| ------------------------ | ----------- | ----------------- | ------- |
-| `PENDING`                | ❌          | ❌                | ❌      |
-| `SUSPENDED`              | ❌          | ❌                | ❌      |
-| `EXCLUDED`               | ❌          | ❌                | ❌      |
-| `WITHDRAWN`              | ❌          | ❌                | ❌      |
-| `CONTRIBUTION_ARREARS`   | ❌          | ❌                | ✅      |
-| `CREDIT_DELINQUENCY`     | ✅          | ❌                | ✅      |
-| `SETTLEMENT_IN_PROGRESS` | ❌          | ❌                | ✅      |
+Published on `member-management.events` through the outbox, as CloudEvents 1.0 defined in
+`contracts/asyncapi/member-management.asyncapi.yaml`: `MemberRegistered`, `MemberAdmitted`,
+`MemberSuspended`, `MembershipEnded`, `EligibilityChanged`, `EligibilityHeartbeat`.
 
-### Common Bond Types (`BondType`)
+| Consumed                                 | Topic                               | Effect                                       |
+| ---------------------------------------- | ----------------------------------- | -------------------------------------------- |
+| `BondCertified`, `BondRejected`          | `smart-kyc-onboarding.events`       | Allows admission, or rejects the candidate   |
+| `MemberInArrears`, `ArrearsCleared`      | `interest-and-contributions.events` | Adds or lifts `CONTRIBUTION_ARREARS`         |
+| `MemberDelinquent`, `DelinquencyCleared` | `portfolio-recovery.events`         | Adds or lifts `CREDIT_DELINQUENCY`           |
+| `SessionRevoked`                         | `identity-access.events`            | Rejects the revoked tokens until they expire |
 
-- `SAME_GUILD_OR_INSTITUTION`
-- `COMMON_EMPLOYER`
-- `FAMILY_GROUP`
-- `NEIGHBOURHOOD`
-- `OTHER_COOPERATIVE_MEMBERSHIP`
+A record that keeps failing is retried four times and parked on `<topic>.member-management.dlt`.
 
----
+## Integration with MS-17 identity-access-service
 
-## 📨 Events (Kafka + CloudEvents)
+1. A teller registers a candidate; the Board admits them after `BondCertified`.
+2. MS-17 consumes `MemberAdmitted` and creates the member account.
+3. A teller issues an activation code in MS-17 and the member sets a password.
+4. The member signs in; the token's `mid` is the `memberId` of this service.
+5. On sign-out MS-17 publishes `SessionRevoked` and this service rejects the token.
 
-### Published on `member-management.events`
+## Data protection
 
-| Event                  | CloudEvents Type                                      | Key       | Consumers    |
-| ---------------------- | ----------------------------------------------------- | --------- | ------------ |
-| `MemberRegistered`     | `ec.solidariaplus.membership.MemberRegistered.v1`     | memberId  | —            |
-| `MemberAdmitted`       | `ec.solidariaplus.membership.MemberAdmitted.v1`       | memberId  | MS-03, MS-17 |
-| `MemberSuspended`      | `ec.solidariaplus.membership.MemberSuspended.v1`      | memberId  | —            |
-| `MembershipEnded`      | `ec.solidariaplus.membership.MembershipEnded.v1`      | memberId  | MS-17        |
-| `EligibilityChanged`   | `ec.solidariaplus.membership.EligibilityChanged.v1`   | memberId  | MS-03, MS-05 |
-| `EligibilityHeartbeat` | `ec.solidariaplus.membership.EligibilityHeartbeat.v1` | heartbeat | MS-03, MS-05 |
-| `ScreeningMatchFound`  | `ec.solidariaplus.membership.ScreeningMatchFound.v1`  | memberId  | MS-14        |
+Names, identity number and contact data are encrypted with AES-256-GCM; the identity number is also
+indexed with HMAC-SHA256 under a second key. Both keys are in the secret
+`/solidaria/<env>/member-management-service/field-encryption-key` (`aesKey`, `blindIndexKey`).
+Changing them makes the stored data unreadable. Events carry no personal data.
 
-### Consumed
-
-| Event                | Topic                               | Producer | Action                        |
-| -------------------- | ----------------------------------- | -------- | ----------------------------- |
-| `BondCertified`      | `smart-kyc-onboarding.events`       | MS-02    | Prepare admission             |
-| `BondRejected`       | `smart-kyc-onboarding.events`       | MS-02    | Reject candidate              |
-| `MemberInArrears`    | `interest-and-contributions.events` | MS-04    | Add `CONTRIBUTION_ARREARS`    |
-| `ArrearsCleared`     | `interest-and-contributions.events` | MS-04    | Remove `CONTRIBUTION_ARREARS` |
-| `MemberDelinquent`   | `portfolio-recovery.events`         | MS-07    | Add `CREDIT_DELINQUENCY`      |
-| `DelinquencyCleared` | `portfolio-recovery.events`         | MS-07    | Remove `CREDIT_DELINQUENCY`   |
-
----
-
-## 🗄️ Database (PostgreSQL)
-
-### Main Tables (Data Model D-01)
-
-| Table                      | Purpose                                         | Keys                                                          |
-| -------------------------- | ----------------------------------------------- | ------------------------------------------------------------- |
-| `counters`                 | Gap-free numbering (ADR-007)                    | PK `name`                                                     |
-| `members`                  | Member register & lifecycle                     | PK `member_id`, UQ `member_number`, UQ `identity_number_bidx` |
-| `member_status_changes`    | Status change history                           | PK `change_number`, FK `member_id`                            |
-| `eligibility`              | Current eligibility (EligibilityChanged source) | PK `member_id`                                                |
-| `eligibility_restrictions` | Active restrictions                             | PK (`member_id`, `restriction`)                               |
-| `settlements`              | Withdrawal settlement with dual control         | PK `settlement_id`, FK `member_id`                            |
-| `contact_changes`          | Contact change history                          | PK `change_id`, FK `member_id`                                |
-| `restricted_lists`         | Restricted list metadata (content in S3)        | PK `list_id`                                                  |
-| `screening_matches`        | Matches reported to MS-14                       | PK `match_id`, UQ (`list_id`, `member_id`, `list_entry_ref`)  |
-
-### Technical Tables
-
-- `outbox` — Transactional outbox for events (ADR-001)
-- `processed_events` — Consumer idempotency (ADR-049)
-- `idempotency_keys` — Command idempotency keys (KAN-2 §7.3)
-
-### Encrypted Data
-
-Personal data encrypted with AES-GCM (BouncyCastle):
-
-- `full_name_enc`, `identity_number_enc`, `phone_enc`, `email_enc`, `address_enc`
-- `identity_number_bidx` — SHA-256 blind index for unique lookups
-
----
-
-## 🔐 Security & Encryption
-
-- **Algorithm:** AES-256-GCM (BouncyCastle)
-- **Key:** Environment variable `ENCRYPTION_KEY` (Base64, 32 bytes)
-- **Blind Index:** SHA-256 truncated to 32 chars for `identity_number`
-- **Personal Data:** Never travels in events (KAN-2 P-05)
-
----
-
-## 📡 GraphQL API
-
-**Endpoint:** `http://localhost:8081/api/membership/member-management/graphql`
-
-### Queries
-
-```graphql
-# Current member profile
-me { memberId memberNumber bondType status admissionDate certificateNumber registeredAt eligibility { version canTransact canApplyForCredit canVote restrictions effectiveAt } }
-
-# Eligibility by memberId
-eligibility(memberId: UUID!) { version canTransact canApplyForCredit canVote restrictions effectiveAt }
-
-# Member by ID (TELLER, BOARD, ACCOUNTANT)
-member(memberId: UUID!) { ... }
-
-# Paginated listing with filters
-members(filter: MemberFilter, pagination: PaginationInput) { edges { node { ... } } pageInfo { hasNextPage hasPreviousPage } totalCount }
-
-# Certificate download
-certificateDownload(memberId: UUID!) { downloadUrl expiresAt }
-```
-
-### Mutations
-
-```graphql
-# Register candidate (TELLER)
-registerCandidate(input: RegisterCandidateInput!) { memberId memberNumber bondType registeredAt }
-
-# Admit candidate (BOARD)
-admitMember(input: AdmitMemberInput!) { memberId memberNumber certificateNumber admissionDate admittedAt }
-
-# Reject candidate (BOARD)
-rejectCandidate(memberId: UUID!, reason: String!) : Boolean
-
-# Suspend member (BOARD)
-suspendMember(memberId: UUID!) { memberId suspendedAt }
-
-# Reinstate member (BOARD)
-reinstateMember(memberId: UUID!) { memberId memberNumber ... }
-
-# Exclude member (BOARD)
-excludeMember(input: ExcludeMemberInput!) { memberId endType assemblyMinutes { number date } endedAt }
-
-# Update own contacts (MEMBER)
-updateMyContactDetails(input: ContactDetailsInput!) { ... }
-
-# Upload restricted list (BOARD:COMPLIANCE)
-requestRestrictedListUpload(filename: String!, contentType: String!) { presignedUrl listId expiresAt }
-```
-
-### Roles & Functions
-
-| Role                  | Description          |
-| --------------------- | -------------------- |
-| `MEMBER`              | Authenticated member |
-| `TELLER`              | Teller window        |
-| `BOARD`               | Board of directors   |
-| `ACCOUNTANT`          | Accounting           |
-| `EXTERNAL_CONSULTANT` | External audit       |
-| `BOARD:PRESIDENT`     | President            |
-| `BOARD:COMPLIANCE`    | Compliance delegate  |
-
-### Error Codes (extensions.code)
-
-**Common:** `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `CONCURRENT_MODIFICATION`, `DEPENDENCY_UNAVAILABLE`, `DEADLINE_EXCEEDED`, `RATE_LIMITED`, `ACCESS_RECORD_FAILED`, `SECOND_AUTHORIZER_REQUIRED`, `SAME_PERSON_NOT_ALLOWED`
-
-**D-01:** `MEMBER_NOT_FOUND`, `MEMBER_NOT_ELIGIBLE`, `ELIGIBILITY_REPLICA_STALE`, `IDENTITY_NUMBER_INVALID`, `IDENTITY_NUMBER_ALREADY_REGISTERED`, `BOND_TYPE_NOT_ACCEPTED`, `BOND_NOT_CERTIFIED`, `ASSEMBLY_MINUTES_REQUIRED`, `SETTLEMENT_OBLIGATIONS_EXCEED_POSITION`, `KYC_FILE_NOT_READY`
-
----
-
-## 🚀 Deployment
-
-### Required Environment Variables
-
-| Variable                  | Description             | Example                                                                                           |
-| ------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`            | JDBC PostgreSQL         | `jdbc:postgresql://host:5432/member_management`                                                   |
-| `DATABASE_USER`           | DB User                 | `postgres`                                                                                        |
-| `DATABASE_PASSWORD`       | DB Password             | `secret`                                                                                          |
-| `KAFKA_BOOTSTRAP_SERVERS` | Kafka Brokers           | `broker1:9092,broker2:9092`                                                                       |
-| `KAFKA_SECURITY_PROTOCOL` | SASL_SSL / PLAINTEXT    | `SASL_SSL`                                                                                        |
-| `KAFKA_SASL_MECHANISM`    | SCRAM-SHA-512           | `SCRAM-SHA-512`                                                                                   |
-| `KAFKA_SASL_JAAS_CONFIG`  | JAAS Config             | `org.apache.kafka.common.security.scram.ScramLoginModule required username="..." password="...";` |
-| `REDIS_HOST`              | Valkey/Redis Host       | `redis-host`                                                                                      |
-| `REDIS_PORT`              | Port                    | `6379`                                                                                            |
-| `REDIS_PASSWORD`          | Password (optional)     | `secret`                                                                                          |
-| `AWS_REGION`              | AWS Region              | `us-east-1`                                                                                       |
-| `AWS_ACCESS_KEY_ID`       | Access Key              | `AKI...`                                                                                          |
-| `AWS_SECRET_ACCESS_KEY`   | Secret Key              | `...`                                                                                             |
-| `AWS_S3_BUCKET`           | Restricted Lists Bucket | `restricted-lists`                                                                                |
-| `ENCRYPTION_KEY`          | AES-256 Base64 Key      | `base64(...)`                                                                                     |
-| `SERVER_PORT`             | HTTP Port               | `8081`                                                                                            |
-
----
-
-### 🏠 Local (Docker Compose)
+## Run locally
 
 ```bash
-# From monorepo root
-docker compose up -d postgres kafka redis localstack
+docker compose --profile identity up -d --wait
+./gradlew :identity-access-service:bootRun --args='--spring.profiles.active=local'
+./gradlew :member-management-service:bootRun --args='--spring.profiles.active=local'
+pnpm --filter @solidariaplus/web dev        # proxies /auth and /api/membership/member-management
 
-# Start service
-./gradlew :member-management-service:bootRun
-
-# Or build and run JAR
-./gradlew :member-management-service:bootJar
-java -jar services/d01-membership/member-management-service/build/libs/app.jar
+# MS-02 does not exist yet: certify the common bond of a registered candidate
+sh infra/local/scripts/publish-bond-certified.sh <memberId>
 ```
 
-**Health Check:** `http://localhost:8081/actuator/health`  
-**GraphQL Playground:** `http://localhost:8081/api/membership/member-management/graphql`
+GraphiQL is enabled in the `local` profile only. The issuer expected there is
+`http://localhost:5173/auth`, so sign in through the web proxy.
 
----
+## QA and Production
 
-### 🧪 QA (Kubernetes + Helm)
+Profiles `qa` and `prod` read database, cache and broker credentials from Secrets Manager and
+Parameter Store (`application-{aws,qa,prod}.yml`). Terraform (`infra/terraform/envs/<env>/a1` and
+`a1-platform`) creates the ECR repository, database, cache user and secrets. The shared chart deploys
+the service with `helm/values*.yaml`: a push to `qa` deploys it, and `promote-prod.yml` copies the
+tested digest to Production. Before the first deployment, apply Terraform so that the broker gets the
+topics and ACLs of `infra/messaging/kafka`.
+
+| Variable (outside the profiles)      | Use                     |
+| ------------------------------------ | ----------------------- |
+| `DATABASE_URL`, `_USER`, `_PASSWORD` | PostgreSQL              |
+| `KAFKA_BOOTSTRAP_SERVERS`            | Kafka                   |
+| `REDIS_HOST`, `_PORT`, `_PASSWORD`   | Valkey                  |
+| `IDENTITY_JWKS_URI`, `_ISSUER`       | Tokens of MS-17         |
+| `ENCRYPTION_KEY`, `BLIND_INDEX_KEY`  | 32 bytes in Base64 each |
+
+## Tests
 
 ```bash
-# Namespace
-kubectl create namespace solidariaplus-qa
-
-# Secrets
-kubectl create secret generic member-management-secrets \
-  --from-literal=database-url=jdbc:postgresql://postgres-qa:5432/member_management \
-  --from-literal=database-user=postgres \
-  --from-literal=database-password=$DB_PASSWORD \
-  --from-literal=kafka-bootstrap-servers=kafka-qa:9092 \
-  --from-literal=kafka-sasl-jaas-config=$JAAS_CONFIG \
-  --from-literal=redis-host=redis-qa \
-  --from-literal=redis-password=$REDIS_PASSWORD \
-  --from-literal=aws-access-key-id=$AWS_ACCESS_KEY \
-  --from-literal=aws-secret-access-key=$AWS_SECRET_KEY \
-  --from-literal=encryption-key=$ENCRYPTION_KEY \
-  -n solidariaplus-qa
-
-# Deploy with Helm
-helm upgrade --install member-management ./helm \
-  -f helm/values-qa.yaml \
-  -n solidariaplus-qa
+./gradlew :member-management-service:check   # unit, integration (Docker), architecture, style
 ```
 
-**Helm Values QA** (`helm/values-qa.yaml`):
-
-```yaml
-replicaCount: 2
-image:
-  repository: solidariaplus/member-management-service
-  tag: qa-latest
-resources:
-  limits:
-    cpu: 1000m
-    memory: 1Gi
-  requests:
-    cpu: 500m
-    memory: 512Mi
-autoscaling:
-  enabled: true
-  minReplicas: 2
-  maxReplicas: 5
-  targetCPUUtilizationPercentage: 70
-ingress:
-  enabled: true
-  className: nginx
-  hosts:
-    - host: member-management.qa.solidariaplus.ec
-      paths:
-        - path: /
-          pathType: Prefix
-```
-
----
-
-### 🏭 Production (AWS EKS + Helm)
-
-```bash
-# Namespace
-kubectl create namespace solidariaplus-prod
-
-# Secrets (use SealedSecrets or ExternalSecrets in production)
-kubectl create secret generic member-management-secrets \
-  --from-literal=database-url=jdbc:postgresql://aurora-prod.cluster-xyz.us-east-1.rds.amazonaws.com:5432/member_management \
-  --from-literal=database-user=postgres \
-  --from-literal=database-password=$DB_PASSWORD \
-  --from-literal=kafka-bootstrap-servers=b-1.kafka-prod.xyz.us-east-1.amazonaws.com:9092,b-2.kafka-prod.xyz.us-east-1.amazonaws.com:9092 \
-  --from-literal=kafka-sasl-jaas-config=$JAAS_CONFIG \
-  --from-literal=redis-host=redis-prod.xyz.use1.cache.amazonaws.com \
-  --from-literal=redis-password=$REDIS_PASSWORD \
-  --from-literal=aws-access-key-id=$AWS_ACCESS_KEY \
-  --from-literal=aws-secret-access-key=$AWS_SECRET_KEY \
-  --from-literal=encryption-key=$ENCRYPTION_KEY \
-  -n solidariaplus-prod
-
-# Deploy
-helm upgrade --install member-management ./helm \
-  -f helm/values-prod.yaml \
-  -n solidariaplus-prod
-```
-
-**Helm Values Prod** (`helm/values-prod.yaml`):
-
-```yaml
-replicaCount: 3
-image:
-  repository: solidariaplus/member-management-service
-  tag: prod-v1.0.0
-resources:
-  limits:
-    cpu: 2000m
-    memory: 2Gi
-  requests:
-    cpu: 1000m
-    memory: 1Gi
-autoscaling:
-  enabled: true
-  minReplicas: 3
-  maxReplicas: 10
-  targetCPUUtilizationPercentage: 60
-podDisruptionBudget:
-  minAvailable: 2
-ingress:
-  enabled: true
-  className: alb
-  annotations:
-    alb.ingress.kubernetes.io/scheme: internal
-    alb.ingress.kubernetes.io/target-type: ip
-  hosts:
-    - host: member-management.prod.solidariaplus.ec
-      paths:
-        - path: /
-          pathType: Prefix
-monitoring:
-  prometheus:
-    enabled: true
-    serviceMonitor:
-      enabled: true
-  grafana:
-    dashboards:
-      enabled: true
-```
-
----
-
-## ✅ Tests
-
-```bash
-# Domain unit tests (no DB required)
-./gradlew :member-management-service:test --tests "com.solidariaplus.membership.membermanagement.domain.*"
-
-# Architecture tests (ArchUnit)
-./gradlew :member-management-service:architectureTest
-
-# Integration tests (require Testcontainers)
-./gradlew :member-management-service:test
-
-# JaCoCo Coverage Report
-./gradlew :member-management-service:jacocoTestReport
-# Open: build/reports/jacoco/test/html/index.html
-```
-
----
-
-## 📋 Pre-Deploy Checklist
-
-- [ ] Flyway migration `V1__init.sql` applied
-- [ ] Counters initialized (`MEMBER_NUMBER`, `CERTIFICATE_NUMBER`, `STATUS_CHANGE_NUMBER`)
-- [ ] Kafka topics created with 3 partitions, RF=3, min.insync.replicas=2
-- [ ] Valkey/Redis cluster available
-- [ ] S3 bucket `restricted-lists` with versioning OFF, Object Lock OFF
-- [ ] Encryption key rotated and stored in secret manager
-- [ ] TLS certificates for Kafka (SASL_SSL)
-- [ ] Health checks `/actuator/health` and `/actuator/health/liveness` responding
-- [ ] Prometheus metrics exposed at `/actuator/prometheus`
-
----
-
-## 📚 References
-
-- **KAN-2** — Software Architecture Document (§5.1, §7.3, §7.4, ADR-001, ADR-002, ADR-007, ADR-049, ADR-081)
-- **KAN-15 D-01** — Membership, Common Bond and KYC contracts (§1.1, §1.2, §1.3)
-- **Data Model D-01** — Aurora `member_management` tables (page 2)
-- **Contracts:** `contracts/graphql/member-management.graphql`, `contracts/asyncapi/member-management.asyncapi.yaml`
+Observability signals are described in [OBSERVABILITY.md](OBSERVABILITY.md).
