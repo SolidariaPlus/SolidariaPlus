@@ -1,13 +1,13 @@
 package com.solidariaplus.membership.membermanagement.domain.port.output;
 
 import com.solidariaplus.membership.membermanagement.domain.model.Eligibility;
-import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
 import java.util.Optional;
+import java.util.UUID;
 
 public interface EligibilityCachePort {
-    void put(MemberId memberId, Eligibility eligibility);
+    void put(UUID memberId, Eligibility eligibility);
 
-    Optional<Eligibility> get(MemberId memberId);
+    Optional<Eligibility> get(UUID memberId);
 
-    void evict(MemberId memberId);
+    void evict(UUID memberId);
 }

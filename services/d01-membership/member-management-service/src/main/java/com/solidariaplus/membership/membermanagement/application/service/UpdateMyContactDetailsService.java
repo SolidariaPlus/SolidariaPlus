@@ -1,54 +1,37 @@
 package com.solidariaplus.membership.membermanagement.application.service;
 
-import com.solidariaplus.membership.membermanagement.domain.error.MemberNotFoundException;
-import com.solidariaplus.membership.membermanagement.domain.model.ContactDetails;
+import com.solidariaplus.membership.membermanagement.domain.error.DomainException;
+import com.solidariaplus.membership.membermanagement.domain.error.ErrorCode;
 import com.solidariaplus.membership.membermanagement.domain.model.Member;
-import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
-import com.solidariaplus.membership.membermanagement.domain.port.in.UpdateMyContactDetailsUseCase;
 import com.solidariaplus.membership.membermanagement.domain.port.output.EncryptionService;
-import com.solidariaplus.membership.membermanagement.domain.port.output.EventPublisherPort;
-import com.solidariaplus.membership.membermanagement.domain.port.output.MemberRepository;
-import com.solidariaplus.membership.membermanagement.domain.service.MemberDomainService;
-import java.time.Instant;
+import java.time.Clock;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** A member changes their own contact details; the change is recorded without values (RF-01-11). */
 @Service
 @Transactional
-public class UpdateMyContactDetailsService implements UpdateMyContactDetailsUseCase {
+public class UpdateMyContactDetailsService {
+    private final MemberChanges changes;
+    private final EncryptionService encryption;
+    private final Clock clock;
 
-    private final MemberRepository memberRepository;
-    private final EventPublisherPort eventPublisher;
-    private final EncryptionService encryptionService;
-
-    public UpdateMyContactDetailsService(
-            MemberRepository memberRepository, EventPublisherPort eventPublisher, EncryptionService encryptionService) {
-        this.memberRepository = memberRepository;
-        this.eventPublisher = eventPublisher;
-        this.encryptionService = encryptionService;
+    public UpdateMyContactDetailsService(MemberChanges changes, EncryptionService encryption, Clock clock) {
+        this.changes = changes;
+        this.encryption = encryption;
+        this.clock = clock;
     }
 
-    @Override
-    public Member updateMyContactDetails(MemberId memberId, ContactDetails contactDetails, Instant changedAt) {
-        Member member =
-                memberRepository.findById(memberId).orElseThrow(() -> new MemberNotFoundException(memberId.toString()));
-
-        MemberDomainService.validateCanUpdateContactDetails(member);
-
-        String phoneEnc =
-                contactDetails.getPhone() != null ? encryptionService.encrypt(contactDetails.getPhone()) : null;
-        String emailEnc =
-                contactDetails.getEmail() != null ? encryptionService.encrypt(contactDetails.getEmail()) : null;
-        String addressEnc =
-                contactDetails.getAddress() != null ? encryptionService.encrypt(contactDetails.getAddress()) : null;
-
-        ContactDetails encryptedDetails = new ContactDetails(phoneEnc, emailEnc, addressEnc);
-        member.updateContactDetails(encryptedDetails, changedAt);
-        Member saved = memberRepository.save(member);
-
-        eventPublisher.publish(new com.solidariaplus.membership.membermanagement.domain.event.EligibilityChanged(
-                saved.getMemberId(), saved.getEligibility()));
-
-        return saved;
+    /** A {@code null} value keeps the current one; at least one value is required. */
+    public Member update(UUID memberId, String phone, String email, String address) {
+        if (phone == null && email == null && address == null) {
+            throw new DomainException(ErrorCode.VALIDATION_FAILED);
+        }
+        Member member = changes.load(memberId);
+        member.updateContact(
+                encryption.encrypt(phone), encryption.encrypt(email), encryption.encrypt(address), clock.instant());
+        changes.save(member);
+        return member;
     }
 }

@@ -26,6 +26,22 @@ case "$SERVICE" in
     url="${endpoint}/auth/.well-known/openid-configuration"
     check() { jq -e '.issuer | endswith("/auth")' >/dev/null; }
     ;;
+  member-management-service)
+    # The GraphQL endpoint is reachable through the entry and rejects a request without a token.
+    url="${endpoint}/api/membership/member-management/graphql"
+    for attempt in $(seq 1 20); do
+      status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -X POST \
+        -H "X-Origin-Verify: ${origin_verify}" -H 'Content-Type: application/json' -d '{}' "$url" || true)"
+      if [ "$status" = "401" ]; then
+        echo "Smoke test passed"
+        exit 0
+      fi
+      echo "Attempt ${attempt}: HTTP ${status}"
+      sleep 15
+    done
+    echo "::error::$url did not answer 401"
+    exit 1
+    ;;
   *)
     echo "No external smoke test defined for ${SERVICE}; the rollout is healthy"
     exit 0

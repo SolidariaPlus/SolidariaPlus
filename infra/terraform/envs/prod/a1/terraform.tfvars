@@ -11,14 +11,16 @@ node_min_size       = 2
 node_max_size       = 3
 nat_gateway_count   = 1
 
-services = ["sample-service", "identity-access-service"]
+services = ["sample-service", "identity-access-service", "member-management-service"]
 
 database_services = {
-  "identity-access-service" = "identity_access"
+  "identity-access-service"   = "identity_access"
+  "member-management-service" = "member_management"
 }
 
 cache_services = {
-  "identity-access-service" = "ia"
+  "identity-access-service"   = "ia"
+  "member-management-service" = "mm"
 }
 
 aurora_instance_class = "db.t4g.medium"

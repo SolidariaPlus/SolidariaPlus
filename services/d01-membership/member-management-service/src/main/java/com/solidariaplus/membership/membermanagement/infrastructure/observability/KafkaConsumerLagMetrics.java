@@ -21,8 +21,11 @@ import org.springframework.stereotype.Component;
 public class KafkaConsumerLagMetrics {
 
     private static final Logger LOG = LoggerFactory.getLogger(KafkaConsumerLagMetrics.class);
-    private static final List<String> CONSUMER_TOPICS =
-            List.of("smart-kyc-onboarding.events", "interest-and-contributions.events", "portfolio-recovery.events");
+    private static final List<String> CONSUMER_TOPICS = List.of(
+            "smart-kyc-onboarding.events",
+            "interest-and-contributions.events",
+            "portfolio-recovery.events",
+            "identity-access.events");
 
     private final AdminClient adminClient;
     private final MemberManagementMetrics metrics;

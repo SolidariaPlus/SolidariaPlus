@@ -47,7 +47,7 @@ jobs:
           else
             changed=$(git diff --name-only "$BEFORE" HEAD)
           fi
-          shared='^(libs/|build-logic/|gradle/|settings.gradle.kts|deploy/helm/|\.github/workflows/deploy-qa.yml|\.github/scripts/helm-deploy.sh)'
+          shared='^(libs/|contracts/graphql/|build-logic/|gradle/|settings.gradle.kts|deploy/helm/|\.github/workflows/deploy-qa.yml|\.github/scripts/helm-deploy.sh)'
           echo "$changed" | grep -Eq "$shared" && all=true
           services='[]'
           for values in services/*/*/helm/values.yaml; do

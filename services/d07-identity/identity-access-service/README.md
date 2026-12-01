@@ -34,8 +34,8 @@ curl -s localhost:8097/auth/actuator/health                               # {"st
   `STAFF_LOCAL_PASSWORD` of `.env.example`.
 - Members are created by `MemberAdmitted` on `member-management.events`; a teller then issues an
   activation code with `POST /members/{memberId}/activation-codes`.
-- The `local` and `qa` profiles also load `db/seed/R__synthetic_seed.sql` (KAN-16 §9): members 1001 to
-  1004 waiting for their activation code and six staff profiles of the synthetic directory
+- Member accounts exist only for members admitted in MS-01. The `local` and `qa` profiles also load
+  `db/seed/R__synthetic_seed.sql` (KAN-16 §9): six staff profiles of the synthetic directory
   (`infra/ad/staff.csv`). It holds no credential and keeps rows that already exist; Production never
   loads it.
 - `V1__init.sql` is not released yet, so it is still edited. After pulling a change to it, drop the

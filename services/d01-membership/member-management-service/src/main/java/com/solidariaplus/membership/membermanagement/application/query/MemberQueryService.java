@@ -1,50 +1,42 @@
 package com.solidariaplus.membership.membermanagement.application.query;
 
-import com.solidariaplus.membership.membermanagement.domain.model.BondType;
+import com.solidariaplus.membership.membermanagement.domain.error.DomainException;
+import com.solidariaplus.membership.membermanagement.domain.error.ErrorCode;
+import com.solidariaplus.membership.membermanagement.domain.model.Eligibility;
 import com.solidariaplus.membership.membermanagement.domain.model.Member;
-import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
-import com.solidariaplus.membership.membermanagement.domain.model.MemberNumber;
-import com.solidariaplus.membership.membermanagement.domain.model.MemberStatus;
+import com.solidariaplus.membership.membermanagement.domain.model.MemberPage;
+import com.solidariaplus.membership.membermanagement.domain.model.MemberSearch;
+import com.solidariaplus.membership.membermanagement.domain.port.output.EligibilityCachePort;
 import com.solidariaplus.membership.membermanagement.domain.port.output.MemberRepository;
-import java.time.LocalDate;
-import java.util.List;
-import java.util.Optional;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Transactional(readOnly = true)
 public class MemberQueryService {
+    private final MemberRepository members;
+    private final EligibilityCachePort cache;
 
-    private final MemberRepository memberRepository;
-
-    public MemberQueryService(MemberRepository memberRepository) {
-        this.memberRepository = memberRepository;
+    public MemberQueryService(MemberRepository members, EligibilityCachePort cache) {
+        this.members = members;
+        this.cache = cache;
     }
 
-    public Optional<Member> findById(MemberId memberId) {
-        return memberRepository.findById(memberId);
+    public Member member(UUID memberId) {
+        return members.findById(memberId).orElseThrow(() -> new DomainException(ErrorCode.MEMBER_NOT_FOUND));
     }
 
-    public Optional<Member> findByMemberNumber(MemberNumber memberNumber) {
-        return memberRepository.findByMemberNumber(memberNumber);
+    /** Cache aside: the database answers on a miss or when the cache is unavailable. */
+    public Eligibility eligibility(UUID memberId) {
+        return cache.get(memberId).orElseGet(() -> {
+            Eligibility eligibility = member(memberId).eligibility();
+            cache.put(memberId, eligibility);
+            return eligibility;
+        });
     }
 
-    public List<Member> findAll(
-            MemberStatus status,
-            BondType bondType,
-            MemberNumber memberNumber,
-            LocalDate registeredFrom,
-            LocalDate registeredTo,
-            int limit,
-            int offset) {
-        return memberRepository.findAll(status, bondType, memberNumber, registeredFrom, registeredTo, limit, offset);
-    }
-
-    public long count(
-            MemberStatus status,
-            BondType bondType,
-            MemberNumber memberNumber,
-            LocalDate registeredFrom,
-            LocalDate registeredTo) {
-        return memberRepository.count(status, bondType, memberNumber, registeredFrom, registeredTo);
+    public MemberPage search(MemberSearch search) {
+        return members.search(search);
     }
 }

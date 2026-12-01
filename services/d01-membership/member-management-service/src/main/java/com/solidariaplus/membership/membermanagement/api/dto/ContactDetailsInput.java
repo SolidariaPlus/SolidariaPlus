@@ -1,35 +1,11 @@
 package com.solidariaplus.membership.membermanagement.api.dto;
 
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-public class ContactDetailsInput {
-    @Size(max = 20) private String phone;
-
-    @Size(max = 255) private String email;
-
-    @Size(max = 500) private String address;
-
-    public String getPhone() {
-        return phone;
-    }
-
-    public void setPhone(String phone) {
-        this.phone = phone;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
-        this.email = email;
-    }
-
-    public String getAddress() {
-        return address;
-    }
-
-    public void setAddress(String address) {
-        this.address = address;
-    }
-}
+/** An omitted field keeps its value; a blank one is rejected. */
+public record ContactDetailsInput(
+        @Size(max = 20) @Pattern(regexp = ".*\\S.*") String phone,
+        @Email @Size(max = 255) @Pattern(regexp = ".*\\S.*") String email,
+        @Size(max = 500) @Pattern(regexp = ".*\\S.*") String address) {}

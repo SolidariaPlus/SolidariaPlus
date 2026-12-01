@@ -13,6 +13,10 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
+        // MS-01 member-management-service (GraphQL).
+        "/api/membership/member-management": {
+          target: env["MEMBER_MANAGEMENT_URL"] ?? "http://localhost:8081",
+        },
         "/auth": {
           target: identityAccessService,
           changeOrigin: false,

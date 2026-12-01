@@ -1,38 +1,21 @@
 package com.solidariaplus.membership.membermanagement.domain.port.output;
 
-import com.solidariaplus.membership.membermanagement.domain.model.BondType;
 import com.solidariaplus.membership.membermanagement.domain.model.Member;
-import com.solidariaplus.membership.membermanagement.domain.model.MemberId;
-import com.solidariaplus.membership.membermanagement.domain.model.MemberNumber;
-import com.solidariaplus.membership.membermanagement.domain.model.MemberStatus;
-import java.time.LocalDate;
-import java.util.List;
+import com.solidariaplus.membership.membermanagement.domain.model.MemberPage;
+import com.solidariaplus.membership.membermanagement.domain.model.MemberSearch;
 import java.util.Optional;
+import java.util.UUID;
 
 public interface MemberRepository {
-    Member save(Member member);
+    /** Persists the aggregate with its eligibility and its pending status and contact changes. */
+    void save(Member member);
 
-    Optional<Member> findById(MemberId memberId);
+    Optional<Member> findById(UUID memberId);
 
-    Optional<Member> findByMemberNumber(MemberNumber memberNumber);
+    /** Locks the member until the transaction ends, so concurrent changes are serialized. */
+    Optional<Member> findForUpdate(UUID memberId);
 
-    Optional<Member> findByIdentityNumberBidx(String identityNumberBidx);
+    boolean existsByIdentityNumberBidx(String identityNumberBidx);
 
-    List<Member> findAll(
-            MemberStatus status,
-            BondType bondType,
-            MemberNumber memberNumber,
-            LocalDate registeredFrom,
-            LocalDate registeredTo,
-            int limit,
-            int offset);
-
-    long count(
-            MemberStatus status,
-            BondType bondType,
-            MemberNumber memberNumber,
-            LocalDate registeredFrom,
-            LocalDate registeredTo);
-
-    void delete(Member member);
+    MemberPage search(MemberSearch search);
 }

@@ -1,0 +1,14 @@
+spring:
+  config:
+    import:
+      - aws-secretsmanager:/solidaria/prod/member-management-service/db?prefix=db.
+      - aws-secretsmanager:/solidaria/prod/member-management-service/cache?prefix=cache.
+      - aws-secretsmanager:/solidaria/prod/kafka/users/member-management-service?prefix=kafka.
+      - aws-secretsmanager:/solidaria/prod/member-management-service/field-encryption-key?prefix=encryption.
+      - aws-parameterstore:/solidaria/prod/member-management-service/cache/?prefix=cache.
+      - aws-parameterstore:/solidaria/prod/member-management-service/kafka/?prefix=kafka.
+      - aws-parameterstore:/solidaria/prod/pki/?prefix=pki.
+
+solidaria:
+  security:
+    issuer-uri: https://app.solidariaplus.ec/auth

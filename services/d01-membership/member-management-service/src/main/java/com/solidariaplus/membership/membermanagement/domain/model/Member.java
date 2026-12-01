@@ -1,328 +1,225 @@
 package com.solidariaplus.membership.membermanagement.domain.model;
 
+import com.solidariaplus.membership.membermanagement.domain.error.DomainException;
+import com.solidariaplus.membership.membermanagement.domain.error.ErrorCode;
+import com.solidariaplus.membership.membermanagement.domain.service.EligibilityCalculator;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 
+/** Member aggregate: lifecycle (RF-01-01 to RF-01-07) and eligibility (RF-01-08). */
 public final class Member {
-    private final MemberId memberId;
-    private final MemberNumber memberNumber;
+    private final UUID memberId;
+    private final String memberNumber;
     private final BondType bondType;
+    private final Instant registeredAt;
     private MemberStatus status;
     private LocalDate admissionDate;
-    private CertificateNumber certificateNumber;
-    private final Instant registeredAt;
+    private Integer certificateNumber;
+    private Instant bondCertifiedAt;
     private Eligibility eligibility;
-    private String fullNameEnc;
-    private String identityNumberEnc;
-    private String identityNumberBidx;
-    private String phoneEnc;
-    private String emailEnc;
-    private String addressEnc;
-    private final List<MemberStatusChange> statusChanges;
-    private final List<ContactChange> contactChanges;
-    private int version;
+    private PersonalData personalData;
+    private final List<MemberStatusChange> pendingStatusChanges = new ArrayList<>();
+    private final List<Instant> pendingContactChanges = new ArrayList<>();
 
-    private Member(
-            MemberId memberId,
-            MemberNumber memberNumber,
+    /** Persisted form of the aggregate. */
+    public record State(
+            UUID memberId,
+            String memberNumber,
             BondType bondType,
-            String fullNameEnc,
-            String identityNumberEnc,
-            String identityNumberBidx,
-            String phoneEnc,
-            String emailEnc,
-            String addressEnc,
-            Instant registeredAt) {
-        this.memberId = Objects.requireNonNull(memberId);
-        this.memberNumber = Objects.requireNonNull(memberNumber);
-        this.bondType = Objects.requireNonNull(bondType);
-        this.status = MemberStatus.PENDING;
-        this.registeredAt = Objects.requireNonNull(registeredAt);
-        this.eligibility = Eligibility.initial();
-        this.fullNameEnc = Objects.requireNonNull(fullNameEnc);
-        this.identityNumberEnc = Objects.requireNonNull(identityNumberEnc);
-        this.identityNumberBidx = Objects.requireNonNull(identityNumberBidx);
-        this.phoneEnc = Objects.requireNonNull(phoneEnc);
-        this.emailEnc = Objects.requireNonNull(emailEnc);
-        this.addressEnc = Objects.requireNonNull(addressEnc);
-        this.statusChanges = new ArrayList<>();
-        this.contactChanges = new ArrayList<>();
-        this.version = 0;
+            Instant registeredAt,
+            MemberStatus status,
+            LocalDate admissionDate,
+            Integer certificateNumber,
+            Instant bondCertifiedAt,
+            Eligibility eligibility,
+            PersonalData personalData) {}
+
+    private Member(State state) {
+        this.memberId = Objects.requireNonNull(state.memberId());
+        this.memberNumber = Objects.requireNonNull(state.memberNumber());
+        this.bondType = Objects.requireNonNull(state.bondType());
+        this.registeredAt = Objects.requireNonNull(state.registeredAt());
+        this.status = Objects.requireNonNull(state.status());
+        this.admissionDate = state.admissionDate();
+        this.certificateNumber = state.certificateNumber();
+        this.bondCertifiedAt = state.bondCertifiedAt();
+        this.eligibility = Objects.requireNonNull(state.eligibility());
+        this.personalData = Objects.requireNonNull(state.personalData());
     }
 
-    public static Member registerCandidate(
-            MemberId memberId,
-            MemberNumber memberNumber,
-            BondType bondType,
-            String fullNameEnc,
-            String identityNumberEnc,
-            String identityNumberBidx,
-            String phoneEnc,
-            String emailEnc,
-            String addressEnc,
-            Instant registeredAt) {
-        Member member = new Member(
+    public static Member register(
+            UUID memberId, String memberNumber, BondType bondType, PersonalData personalData, Instant at) {
+        Member member = new Member(new State(
                 memberId,
                 memberNumber,
                 bondType,
-                fullNameEnc,
-                identityNumberEnc,
-                identityNumberBidx,
-                phoneEnc,
-                emailEnc,
-                addressEnc,
-                registeredAt);
-        member.recordStatusChange(MemberStatus.PENDING, "Candidate registered");
+                at,
+                MemberStatus.PENDING,
+                null,
+                null,
+                null,
+                EligibilityCalculator.derive(MemberStatus.PENDING, Set.of(), 1, at),
+                personalData));
+        member.pendingStatusChanges.add(new MemberStatusChange(MemberStatus.PENDING, "Candidate registered", at));
         return member;
     }
 
-    public void admit(CertificateNumber certificateNumber, LocalDate admissionDate, Instant admittedAt) {
-        if (status != MemberStatus.PENDING) {
-            throw new IllegalStateException("Only PENDING members can be admitted");
-        }
-        this.certificateNumber = Objects.requireNonNull(certificateNumber);
-        this.admissionDate = Objects.requireNonNull(admissionDate);
-        this.status = MemberStatus.ACTIVE;
-        this.eligibility =
-                Eligibility.active().withVersion(eligibility.getVersion() + 1).withEffectiveAt(admittedAt);
-        recordStatusChange(MemberStatus.ACTIVE, "Member admitted by Board");
-        this.version++;
+    public static Member reconstitute(State state) {
+        return new Member(state);
     }
 
-    public void reject(Instant rejectedAt) {
-        if (status != MemberStatus.PENDING) {
-            throw new IllegalStateException("Only PENDING candidates can be rejected");
-        }
-        this.status = MemberStatus.WITHDRAWN;
-        this.eligibility = Eligibility.withdrawn()
-                .withVersion(eligibility.getVersion() + 1)
-                .withEffectiveAt(rejectedAt);
-        recordStatusChange(MemberStatus.WITHDRAWN, "Candidate rejected by Board");
-        this.version++;
-    }
-
-    public void suspend(Instant suspendedAt) {
-        if (status != MemberStatus.ACTIVE) {
-            throw new IllegalStateException("Only ACTIVE members can be suspended");
-        }
-        this.status = MemberStatus.SUSPENDED;
-        this.eligibility = Eligibility.suspended()
-                .withVersion(eligibility.getVersion() + 1)
-                .withEffectiveAt(suspendedAt);
-        recordStatusChange(MemberStatus.SUSPENDED, "Member suspended by Board");
-        this.version++;
-    }
-
-    public void reinstate(Instant reinstatedAt) {
-        if (status != MemberStatus.SUSPENDED) {
-            throw new IllegalStateException("Only SUSPENDED members can be reinstated");
-        }
-        this.status = MemberStatus.ACTIVE;
-        this.eligibility =
-                Eligibility.active().withVersion(eligibility.getVersion() + 1).withEffectiveAt(reinstatedAt);
-        recordStatusChange(MemberStatus.ACTIVE, "Member reinstated by Board");
-        this.version++;
-    }
-
-    public void exclude(AssemblyMinutes assemblyMinutes, Instant excludedAt) {
-        if (status != MemberStatus.ACTIVE && status != MemberStatus.SUSPENDED) {
-            throw new IllegalStateException("Only ACTIVE or SUSPENDED members can be excluded");
-        }
-        this.status = MemberStatus.EXCLUDED;
-        this.eligibility =
-                Eligibility.excluded().withVersion(eligibility.getVersion() + 1).withEffectiveAt(excludedAt);
-        recordStatusChange(MemberStatus.EXCLUDED, "Member excluded by Assembly: " + assemblyMinutes.getNumber());
-        this.version++;
-    }
-
-    public void withdraw(Instant withdrawnAt) {
-        if (status != MemberStatus.ACTIVE && status != MemberStatus.SUSPENDED) {
-            throw new IllegalStateException("Only ACTIVE or SUSPENDED members can withdraw");
-        }
-        this.status = MemberStatus.WITHDRAWN;
-        this.eligibility = Eligibility.withdrawn()
-                .withVersion(eligibility.getVersion() + 1)
-                .withEffectiveAt(withdrawnAt);
-        recordStatusChange(MemberStatus.WITHDRAWN, "Member withdrew voluntarily");
-        this.version++;
-    }
-
-    public void updateContactDetails(ContactDetails newDetails, Instant changedAt) {
-        if (status == MemberStatus.EXCLUDED || status == MemberStatus.WITHDRAWN) {
-            throw new IllegalStateException("Cannot update contact details for excluded or withdrawn members");
-        }
-        this.phoneEnc = newDetails.getPhone();
-        this.emailEnc = newDetails.getEmail();
-        this.addressEnc = newDetails.getAddress();
-        this.contactChanges.add(new ContactChange(changedAt));
-        this.version++;
-    }
-
-    public void addRestriction(Restriction restriction, Instant effectiveAt) {
-        List<Restriction> newRestrictions = new ArrayList<>(eligibility.getRestrictions());
-        if (!newRestrictions.contains(restriction)) {
-            newRestrictions.add(restriction);
-            this.eligibility = new Eligibility(
-                    eligibility.getVersion() + 1,
-                    calculateCanTransact(newRestrictions),
-                    calculateCanApplyForCredit(newRestrictions),
-                    calculateCanVote(newRestrictions),
-                    newRestrictions,
-                    effectiveAt);
-            this.version++;
+    public void certifyBond(Instant at) {
+        require(MemberStatus.PENDING);
+        if (bondCertifiedAt == null) {
+            bondCertifiedAt = at;
         }
     }
 
-    public void removeRestriction(Restriction restriction, Instant effectiveAt) {
-        List<Restriction> newRestrictions = new ArrayList<>(eligibility.getRestrictions());
-        if (newRestrictions.remove(restriction)) {
-            this.eligibility = new Eligibility(
-                    eligibility.getVersion() + 1,
-                    calculateCanTransact(newRestrictions),
-                    calculateCanApplyForCredit(newRestrictions),
-                    calculateCanVote(newRestrictions),
-                    newRestrictions,
-                    effectiveAt);
-            this.version++;
+    public void admit(int certificate, LocalDate date, Instant at) {
+        require(MemberStatus.PENDING);
+        if (bondCertifiedAt == null) {
+            throw new DomainException(ErrorCode.BOND_NOT_CERTIFIED);
         }
+        certificateNumber = certificate;
+        admissionDate = Objects.requireNonNull(date);
+        transitionTo(MemberStatus.ACTIVE, "Member admitted by Board", at);
     }
 
-    private boolean calculateCanTransact(List<Restriction> restrictions) {
-        return restrictions.stream()
-                .noneMatch(r -> r == Restriction.PENDING
-                        || r == Restriction.SUSPENDED
-                        || r == Restriction.EXCLUDED
-                        || r == Restriction.WITHDRAWN
-                        || r == Restriction.CONTRIBUTION_ARREARS
-                        || r == Restriction.SETTLEMENT_IN_PROGRESS);
+    public void reject(String reason, Instant at) {
+        require(MemberStatus.PENDING);
+        transitionTo(MemberStatus.WITHDRAWN, reason, at);
     }
 
-    private boolean calculateCanApplyForCredit(List<Restriction> restrictions) {
-        return restrictions.stream()
-                .noneMatch(r -> r == Restriction.PENDING
-                        || r == Restriction.SUSPENDED
-                        || r == Restriction.EXCLUDED
-                        || r == Restriction.WITHDRAWN
-                        || r == Restriction.CONTRIBUTION_ARREARS
-                        || r == Restriction.CREDIT_DELINQUENCY
-                        || r == Restriction.SETTLEMENT_IN_PROGRESS);
+    public void suspend(Instant at) {
+        require(MemberStatus.ACTIVE);
+        transitionTo(MemberStatus.SUSPENDED, "Member suspended by Board", at);
     }
 
-    private boolean calculateCanVote(List<Restriction> restrictions) {
-        return restrictions.stream()
-                .noneMatch(r -> r == Restriction.PENDING
-                        || r == Restriction.SUSPENDED
-                        || r == Restriction.EXCLUDED
-                        || r == Restriction.WITHDRAWN);
+    public void reinstate(Instant at) {
+        require(MemberStatus.SUSPENDED);
+        transitionTo(MemberStatus.ACTIVE, "Member reinstated by Board", at);
     }
 
-    private void recordStatusChange(MemberStatus newStatus, String reason) {
-        this.statusChanges.add(new MemberStatusChange(newStatus, reason, Instant.now()));
+    public void exclude(AssemblyMinutes minutes, Instant at) {
+        require(MemberStatus.ACTIVE, MemberStatus.SUSPENDED);
+        transitionTo(MemberStatus.EXCLUDED, "Member excluded by Assembly, minutes " + minutes.number(), at);
     }
 
-    public MemberId getMemberId() {
+    /** A {@code null} value keeps the current one. */
+    public void updateContact(String phoneEnc, String emailEnc, String addressEnc, Instant at) {
+        require(MemberStatus.PENDING, MemberStatus.ACTIVE, MemberStatus.SUSPENDED);
+        personalData = personalData.withContact(phoneEnc, emailEnc, addressEnc);
+        pendingContactChanges.add(at);
+    }
+
+    /** Adds a restriction reported by another domain; returns whether the eligibility changed. */
+    public boolean addRestriction(Restriction restriction, Instant at) {
+        Set<Restriction> restrictions = currentRestrictions();
+        if (!restrictions.add(restriction)) {
+            return false;
+        }
+        recalculate(restrictions, at);
+        return true;
+    }
+
+    /** Lifts a restriction reported by another domain; returns whether the eligibility changed. */
+    public boolean removeRestriction(Restriction restriction, Instant at) {
+        Set<Restriction> restrictions = currentRestrictions();
+        if (!restrictions.remove(restriction)) {
+            return false;
+        }
+        recalculate(restrictions, at);
+        return true;
+    }
+
+    private void require(MemberStatus... allowed) {
+        for (MemberStatus candidate : allowed) {
+            if (status == candidate) {
+                return;
+            }
+        }
+        throw new DomainException(ErrorCode.MEMBER_NOT_ELIGIBLE);
+    }
+
+    private void transitionTo(MemberStatus target, String reason, Instant at) {
+        status = target;
+        recalculate(currentRestrictions(), at);
+        pendingStatusChanges.add(new MemberStatusChange(target, reason, at));
+    }
+
+    private Set<Restriction> currentRestrictions() {
+        Set<Restriction> restrictions = EnumSet.noneOf(Restriction.class);
+        restrictions.addAll(eligibility.restrictions());
+        return restrictions;
+    }
+
+    private void recalculate(Set<Restriction> restrictions, Instant at) {
+        eligibility = EligibilityCalculator.derive(status, restrictions, eligibility.version() + 1, at);
+    }
+
+    /** Returns and clears the status changes that are not persisted yet. */
+    public List<MemberStatusChange> drainStatusChanges() {
+        List<MemberStatusChange> changes = List.copyOf(pendingStatusChanges);
+        pendingStatusChanges.clear();
+        return changes;
+    }
+
+    /** Returns and clears the contact change instants that are not persisted yet. */
+    public List<Instant> drainContactChanges() {
+        List<Instant> changes = List.copyOf(pendingContactChanges);
+        pendingContactChanges.clear();
+        return changes;
+    }
+
+    public State state() {
+        return new State(
+                memberId,
+                memberNumber,
+                bondType,
+                registeredAt,
+                status,
+                admissionDate,
+                certificateNumber,
+                bondCertifiedAt,
+                eligibility,
+                personalData);
+    }
+
+    public UUID memberId() {
         return memberId;
     }
 
-    public MemberNumber getMemberNumber() {
+    public String memberNumber() {
         return memberNumber;
     }
 
-    public BondType getBondType() {
+    public BondType bondType() {
         return bondType;
     }
 
-    public MemberStatus getStatus() {
-        return status;
-    }
-
-    public LocalDate getAdmissionDate() {
-        return admissionDate;
-    }
-
-    public CertificateNumber getCertificateNumber() {
-        return certificateNumber;
-    }
-
-    public Instant getRegisteredAt() {
+    public Instant registeredAt() {
         return registeredAt;
     }
 
-    public Eligibility getEligibility() {
+    public MemberStatus status() {
+        return status;
+    }
+
+    public LocalDate admissionDate() {
+        return admissionDate;
+    }
+
+    public Integer certificateNumber() {
+        return certificateNumber;
+    }
+
+    public Eligibility eligibility() {
         return eligibility;
-    }
-
-    public String getFullNameEnc() {
-        return fullNameEnc;
-    }
-
-    public String getIdentityNumberEnc() {
-        return identityNumberEnc;
-    }
-
-    public String getIdentityNumberBidx() {
-        return identityNumberBidx;
-    }
-
-    public String getPhoneEnc() {
-        return phoneEnc;
-    }
-
-    public String getEmailEnc() {
-        return emailEnc;
-    }
-
-    public String getAddressEnc() {
-        return addressEnc;
-    }
-
-    public List<MemberStatusChange> getStatusChanges() {
-        return Collections.unmodifiableList(statusChanges);
-    }
-
-    public List<ContactChange> getContactChanges() {
-        return Collections.unmodifiableList(contactChanges);
-    }
-
-    public int getVersion() {
-        return version;
-    }
-
-    public void setVersion(int version) {
-        this.version = version;
-    }
-
-    // Package-private setters for repository reconstruction
-    public void setStatus(MemberStatus status) {
-        this.status = status;
-    }
-
-    public void setAdmissionDate(LocalDate admissionDate) {
-        this.admissionDate = admissionDate;
-    }
-
-    public void setCertificateNumber(CertificateNumber certificateNumber) {
-        this.certificateNumber = certificateNumber;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) {
-            return true;
-        }
-        if (o == null || getClass() != o.getClass()) {
-            return false;
-        }
-        Member member = (Member) o;
-        return Objects.equals(memberId, member.memberId);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(memberId);
     }
 }

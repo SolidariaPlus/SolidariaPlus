@@ -1,32 +1,28 @@
 package com.solidariaplus.membership.membermanagement.application.event;
 
 import com.solidariaplus.membership.membermanagement.domain.event.EligibilityHeartbeat;
-import com.solidariaplus.membership.membermanagement.domain.port.output.EligibilityCachePort;
 import com.solidariaplus.membership.membermanagement.domain.port.output.EventPublisherPort;
+import java.time.Clock;
 import java.time.Instant;
-import java.util.UUID;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
+/** Lets eligibility replicas measure their freshness (ADR-002). */
 @Component
 public class EligibilityHeartbeatPublisher {
+    private final EventPublisherPort events;
+    private final Clock clock;
 
-    private final EligibilityCachePort eligibilityCache;
-    private final EventPublisherPort eventPublisher;
-
-    public EligibilityHeartbeatPublisher(EligibilityCachePort eligibilityCache, EventPublisherPort eventPublisher) {
-        this.eligibilityCache = eligibilityCache;
-        this.eventPublisher = eventPublisher;
+    public EligibilityHeartbeatPublisher(EventPublisherPort events, Clock clock) {
+        this.events = events;
+        this.clock = clock;
     }
 
-    @Scheduled(fixedRate = 60000) // Every minute
+    @Scheduled(fixedRate = 60_000)
+    @Transactional
     public void publishHeartbeat() {
-        // In a real implementation, we would track the watermark from processed events
-        // For now, we emit a heartbeat with current time as watermark
-        Instant watermark = Instant.now();
-        UUID lastEventId = UUID.randomUUID(); // Would be actual last event ID
-
-        EligibilityHeartbeat heartbeat = new EligibilityHeartbeat(watermark, lastEventId);
-        eventPublisher.publish(heartbeat);
+        Instant now = clock.instant();
+        events.publish(new EligibilityHeartbeat(now, null, now));
     }
 }

@@ -45,6 +45,9 @@ mkdir -p "$KEYS_DIR"
 
 restore_or_create_secret() {
   stored="${KEYS_DIR}/$(basename "$1").json"
+  case "$1" in
+    */member-management-service/*) stored="${KEYS_DIR}/member-management-$(basename "$1").json" ;;
+  esac
   if [ ! -s "$stored" ]; then
     if ! awslocal secretsmanager get-secret-value --secret-id "$1" \
       --query SecretString --output text >"$stored" 2>/dev/null; then
@@ -53,6 +56,10 @@ restore_or_create_secret() {
   fi
   put_secret "$1" "$(cat "$stored")"
 }
+# MS-01 keys of the personal data fields and of the blind index; kept with the data they protect.
+restore_or_create_secret "/solidaria/${ENVIRONMENT}/member-management-service/field-encryption-key" \
+  "{\"aesKey\":\"$(head -c 32 /dev/urandom | base64 | tr -d '\n')\",\"blindIndexKey\":\"$(head -c 32 /dev/urandom | base64 | tr -d '\n')\"}"
+
 identity="/solidaria/${ENVIRONMENT}/identity-access-service"
 key_file="$(mktemp)"
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$key_file" 2>/dev/null

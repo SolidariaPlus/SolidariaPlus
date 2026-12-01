@@ -13,8 +13,3 @@ artifacts:
   - path: contracts/asyncapi/identity-access.asyncapi.yaml
     main: true
     mocks: Kafka mock publishing SessionRevoked on identity-access.events and AuditRecord on audit.records
-
-  - path: contracts/microcks/member-management.mock.asyncapi.yaml
-    main: true
-    mocks: Kafka mock publishing MemberAdmitted and MembershipEnded on member-management.events
-    until: contracts/asyncapi/member-management.asyncapi.yaml exists and MS-01 member-management-service runs in QA

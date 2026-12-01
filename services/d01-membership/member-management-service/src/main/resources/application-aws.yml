@@ -1,0 +1,33 @@
+# Shared by the qa and prod profiles: managed stores and the broker of account A1.
+spring:
+  datasource:
+    url: jdbc:postgresql://${db.host}:${db.port}/${db.dbname}?sslmode=require
+    username: ${db.username}
+    password: ${db.password}
+  data:
+    redis:
+      host: ${cache.host}
+      port: ${cache.port}
+      username: ${cache.username}
+      password: ${cache.password}
+      ssl:
+        enabled: true
+  kafka:
+    bootstrap-servers: ${kafka.bootstrap-servers}
+    security:
+      protocol: SASL_SSL
+    properties:
+      "[sasl.mechanism]": SCRAM-SHA-512
+      "[sasl.jaas.config]": org.apache.kafka.common.security.scram.ScramLoginModule required username="member-management-service" password="${kafka.member-management-service}";
+
+solidaria:
+  security:
+    # Inside the cluster; the issuer is the public origin, set per environment.
+    jwk-set-uri: http://identity-access-service/auth/oauth2/jwks
+
+app:
+  encryption:
+    key: ${encryption.aesKey}
+    blind-index-key: ${encryption.blindIndexKey}
+  cache:
+    key-prefix: ${cache.keyPrefix}

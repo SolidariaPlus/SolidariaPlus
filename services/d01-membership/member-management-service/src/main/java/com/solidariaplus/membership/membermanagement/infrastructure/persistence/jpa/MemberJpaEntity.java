@@ -1,7 +1,14 @@
 package com.solidariaplus.membership.membermanagement.infrastructure.persistence.jpa;
 
+import com.solidariaplus.membership.membermanagement.domain.model.BondType;
+import com.solidariaplus.membership.membermanagement.domain.model.Eligibility;
+import com.solidariaplus.membership.membermanagement.domain.model.Member;
+import com.solidariaplus.membership.membermanagement.domain.model.MemberStatus;
+import com.solidariaplus.membership.membermanagement.domain.model.PersonalData;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
@@ -16,14 +23,16 @@ public class MemberJpaEntity {
     @Column(name = "member_id", nullable = false, updatable = false)
     private UUID memberId;
 
-    @Column(name = "member_number", nullable = false, unique = true, length = 10)
+    @Column(name = "member_number", nullable = false, length = 10, updatable = false)
     private String memberNumber;
 
-    @Column(name = "bond_type", nullable = false, length = 50)
-    private String bondType;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "bond_type", nullable = false, length = 50, updatable = false)
+    private BondType bondType;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
-    private String status;
+    private MemberStatus status;
 
     @Column(name = "admission_date")
     private LocalDate admissionDate;
@@ -31,8 +40,11 @@ public class MemberJpaEntity {
     @Column(name = "certificate_number")
     private Integer certificateNumber;
 
-    @Column(name = "registered_at", nullable = false)
+    @Column(name = "registered_at", nullable = false, updatable = false)
     private Instant registeredAt;
+
+    @Column(name = "bond_certified_at")
+    private Instant bondCertifiedAt;
 
     @Column(name = "full_name_enc", nullable = false)
     private String fullNameEnc;
@@ -40,7 +52,7 @@ public class MemberJpaEntity {
     @Column(name = "identity_number_enc", nullable = false)
     private String identityNumberEnc;
 
-    @Column(name = "identity_number_bidx", nullable = false, unique = true)
+    @Column(name = "identity_number_bidx", nullable = false)
     private String identityNumberBidx;
 
     @Column(name = "phone_enc", nullable = false)
@@ -54,117 +66,46 @@ public class MemberJpaEntity {
 
     @Version
     @Column(name = "version", nullable = false)
-    private int version;
+    private Integer version;
+
+    protected MemberJpaEntity() {}
+
+    public MemberJpaEntity(UUID memberId) {
+        this.memberId = memberId;
+    }
 
     public UUID getMemberId() {
         return memberId;
     }
 
-    public void setMemberId(UUID memberId) {
-        this.memberId = memberId;
+    public void copyFrom(Member.State state) {
+        memberNumber = state.memberNumber();
+        bondType = state.bondType();
+        status = state.status();
+        admissionDate = state.admissionDate();
+        certificateNumber = state.certificateNumber();
+        registeredAt = state.registeredAt();
+        bondCertifiedAt = state.bondCertifiedAt();
+        PersonalData personal = state.personalData();
+        fullNameEnc = personal.fullNameEnc();
+        identityNumberEnc = personal.identityNumberEnc();
+        identityNumberBidx = personal.identityNumberBidx();
+        phoneEnc = personal.phoneEnc();
+        emailEnc = personal.emailEnc();
+        addressEnc = personal.addressEnc();
     }
 
-    public String getMemberNumber() {
-        return memberNumber;
-    }
-
-    public void setMemberNumber(String memberNumber) {
-        this.memberNumber = memberNumber;
-    }
-
-    public String getBondType() {
-        return bondType;
-    }
-
-    public void setBondType(String bondType) {
-        this.bondType = bondType;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public LocalDate getAdmissionDate() {
-        return admissionDate;
-    }
-
-    public void setAdmissionDate(LocalDate admissionDate) {
-        this.admissionDate = admissionDate;
-    }
-
-    public Integer getCertificateNumber() {
-        return certificateNumber;
-    }
-
-    public void setCertificateNumber(Integer certificateNumber) {
-        this.certificateNumber = certificateNumber;
-    }
-
-    public Instant getRegisteredAt() {
-        return registeredAt;
-    }
-
-    public void setRegisteredAt(Instant registeredAt) {
-        this.registeredAt = registeredAt;
-    }
-
-    public String getFullNameEnc() {
-        return fullNameEnc;
-    }
-
-    public void setFullNameEnc(String fullNameEnc) {
-        this.fullNameEnc = fullNameEnc;
-    }
-
-    public String getIdentityNumberEnc() {
-        return identityNumberEnc;
-    }
-
-    public void setIdentityNumberEnc(String identityNumberEnc) {
-        this.identityNumberEnc = identityNumberEnc;
-    }
-
-    public String getIdentityNumberBidx() {
-        return identityNumberBidx;
-    }
-
-    public void setIdentityNumberBidx(String identityNumberBidx) {
-        this.identityNumberBidx = identityNumberBidx;
-    }
-
-    public String getPhoneEnc() {
-        return phoneEnc;
-    }
-
-    public void setPhoneEnc(String phoneEnc) {
-        this.phoneEnc = phoneEnc;
-    }
-
-    public String getEmailEnc() {
-        return emailEnc;
-    }
-
-    public void setEmailEnc(String emailEnc) {
-        this.emailEnc = emailEnc;
-    }
-
-    public String getAddressEnc() {
-        return addressEnc;
-    }
-
-    public void setAddressEnc(String addressEnc) {
-        this.addressEnc = addressEnc;
-    }
-
-    public int getVersion() {
-        return version;
-    }
-
-    public void setVersion(int version) {
-        this.version = version;
+    public Member toDomain(Eligibility eligibility) {
+        return Member.reconstitute(new Member.State(
+                memberId,
+                memberNumber,
+                bondType,
+                registeredAt,
+                status,
+                admissionDate,
+                certificateNumber,
+                bondCertifiedAt,
+                eligibility,
+                new PersonalData(fullNameEnc, identityNumberEnc, identityNumberBidx, phoneEnc, emailEnc, addressEnc)));
     }
 }
