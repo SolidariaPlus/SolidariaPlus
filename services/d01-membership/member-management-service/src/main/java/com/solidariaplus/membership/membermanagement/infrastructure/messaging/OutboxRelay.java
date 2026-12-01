@@ -10,6 +10,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.errors.InvalidTopicException;
+import org.apache.kafka.common.errors.RecordTooLargeException;
+import org.apache.kafka.common.errors.SerializationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -65,16 +68,21 @@ public class OutboxRelay {
     }
 
     private void refreshMetrics() {
-        metrics.setPendingOutbox(jdbc.sql("SELECT count(*) FROM outbox WHERE published_at IS NULL")
-                .query(Long.class)
-                .single());
+        metrics.setPendingOutbox(
+                jdbc.sql("SELECT count(*) FROM outbox WHERE published_at IS NULL AND failed_at IS NULL")
+                        .query(Long.class)
+                        .single());
+        metrics.setParkedOutbox(
+                jdbc.sql("SELECT count(*) FROM outbox WHERE published_at IS NULL AND failed_at IS NOT NULL")
+                        .query(Long.class)
+                        .single());
         instant("""
                 SELECT max(published_at) FROM outbox
                 WHERE published_at IS NOT NULL AND event_type = 'EligibilityHeartbeat'
                 """).ifPresent(metrics::heartbeatPublished);
         metrics.setOldestPendingEvent(instant("""
                         SELECT min(created_at) FROM outbox
-                        WHERE published_at IS NULL AND topic = 'member-management.events'
+                        WHERE published_at IS NULL AND failed_at IS NULL AND topic = 'member-management.events'
                           AND event_type <> 'EligibilityHeartbeat'
                         """).orElse(null));
     }
@@ -90,7 +98,7 @@ public class OutboxRelay {
     private List<Pending> pending() {
         return jdbc.sql("""
                         SELECT event_id, topic, event_type, event_key, payload FROM outbox
-                        WHERE published_at IS NULL ORDER BY created_at, event_id LIMIT 100
+                        WHERE published_at IS NULL AND failed_at IS NULL ORDER BY created_at, event_id LIMIT 100
                         """)
                 .query((row, index) -> new Pending(
                         row.getObject("event_id", UUID.class),
@@ -112,6 +120,11 @@ public class OutboxRelay {
             return false;
         } catch (ExecutionException | TimeoutException | KafkaException e) {
             metrics.recordOutboxFailure(pending.eventType());
+            if (isUnsendable(e)) {
+                park(pending, e);
+                // The row can never be sent; the next ones are not blocked by it.
+                return true;
+            }
             LOG.error(
                     "Outbox publish failed (event_id={}, event_type={}, error_type={})",
                     pending.eventId(),
@@ -123,5 +136,40 @@ public class OutboxRelay {
                 .param("id", pending.eventId())
                 .update();
         return true;
+    }
+
+    /** Marks a row that Kafka can never accept, so that the relay skips it from now on. */
+    private void park(Pending pending, Exception cause) {
+        jdbc.sql("UPDATE outbox SET failed_at = clock_timestamp() WHERE event_id = :id")
+                .param("id", pending.eventId())
+                .update();
+        LOG.error(
+                "Outbox row parked, it can never be sent (event_id={}, event_type={}, error_type={})",
+                pending.eventId(),
+                metrics.eventTypeLabel(pending.eventType()),
+                rootCause(cause).getClass().getSimpleName());
+    }
+
+    /**
+     * True when Kafka rejects the record itself (too large, invalid topic or serialization), so
+     * retrying never helps. Timeouts and broker outages are transient and are retried.
+     */
+    static boolean isUnsendable(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+            if (cause instanceof RecordTooLargeException
+                    || cause instanceof InvalidTopicException
+                    || cause instanceof SerializationException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Throwable rootCause(Throwable error) {
+        Throwable root = error;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        return root;
     }
 }

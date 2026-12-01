@@ -27,16 +27,19 @@ public class RestrictedListUploadService {
     private final RestrictedListsRepository restrictedLists;
     private final RestrictedListStoragePort storage;
     private final MemberManagementMetrics metrics;
+    private final AuditTrail audit;
     private final Clock clock;
 
     public RestrictedListUploadService(
             RestrictedListsRepository restrictedLists,
             RestrictedListStoragePort storage,
             MemberManagementMetrics metrics,
+            AuditTrail audit,
             Clock clock) {
         this.restrictedLists = restrictedLists;
         this.storage = storage;
         this.metrics = metrics;
+        this.audit = audit;
         this.clock = clock;
     }
 
@@ -65,6 +68,7 @@ public class RestrictedListUploadService {
                 now,
                 now.plus(UPLOAD_VALIDITY),
                 uploadedBySub));
+        audit.restrictedList("RESTRICTED_LIST_UPLOADED", listId);
         return new RestrictedListUploadRequest(url, listId, now.plus(UPLOAD_VALIDITY));
     }
 }

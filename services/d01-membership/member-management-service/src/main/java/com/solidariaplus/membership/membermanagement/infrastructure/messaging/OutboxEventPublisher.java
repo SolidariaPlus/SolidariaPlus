@@ -16,11 +16,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Writes each event to the outbox as the CloudEvent that will be sent (ADR-001, KAN-15 section 3.3). */
 @Component
 public class OutboxEventPublisher implements EventPublisherPort, PublishedEventsPort {
+    private static final Object TRANSACTION_CORRELATION = new Object();
+
     private final JdbcClient jdbc;
     private final JsonMapper mapper;
     private final Clock clock;
@@ -46,7 +50,11 @@ public class OutboxEventPublisher implements EventPublisherPort, PublishedEvents
         cloudEvent.put("time", now);
         cloudEvent.put("datacontenttype", "application/json");
         cloudEvent.put("dataschema", "urn:solidariaplus:schema:" + event.context() + ":" + name + ":v1");
-        cloudEvent.put("correlationid", Uuids.v7());
+        CorrelationContext.Ids ids = CorrelationContext.current();
+        cloudEvent.put("correlationid", ids != null ? ids.correlationId() : transactionCorrelationId());
+        if (ids != null && ids.causationId() != null) {
+            cloudEvent.put("causationid", ids.causationId());
+        }
         cloudEvent.put("data", event);
         jdbc.sql("""
                         INSERT INTO outbox (event_id, topic, event_type, event_key, payload, created_at)
@@ -59,6 +67,26 @@ public class OutboxEventPublisher implements EventPublisherPort, PublishedEvents
                 .param("payload", mapper.writeValueAsString(cloudEvent))
                 .param("createdAt", Timestamp.from(now))
                 .update();
+    }
+
+    /**
+     * Without a request or a consumed record, the events of one transaction still share one id: it is
+     * bound to the transaction and released when it ends.
+     */
+    private static UUID transactionCorrelationId() {
+        Object bound = TransactionSynchronizationManager.getResource(TRANSACTION_CORRELATION);
+        if (bound instanceof UUID id) {
+            return id;
+        }
+        UUID id = Uuids.v7();
+        TransactionSynchronizationManager.bindResource(TRANSACTION_CORRELATION, id);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                TransactionSynchronizationManager.unbindResourceIfPossible(TRANSACTION_CORRELATION);
+            }
+        });
+        return id;
     }
 
     @Override

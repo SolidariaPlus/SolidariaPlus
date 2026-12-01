@@ -66,7 +66,8 @@ class ResilienceIntegrationTest extends AcceptanceTestBase {
             UUID pendingMember = memberId;
             await().during(Duration.ofSeconds(3))
                     .atMost(Duration.ofSeconds(10))
-                    .until(() -> unpublished(pendingMember) == 1);
+                    // MemberRegistered and the AuditRecord of the registration.
+                    .until(() -> unpublished(pendingMember) == 2);
         } finally {
             unpause(KAFKA);
         }

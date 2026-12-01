@@ -26,6 +26,7 @@ public class RegisterCandidateService {
     private final CountersRepository counters;
     private final EventPublisherPort events;
     private final EncryptionService encryption;
+    private final AuditTrail audit;
     private final Clock clock;
 
     public RegisterCandidateService(
@@ -33,11 +34,13 @@ public class RegisterCandidateService {
             CountersRepository counters,
             EventPublisherPort events,
             EncryptionService encryption,
+            AuditTrail audit,
             Clock clock) {
         this.members = members;
         this.counters = counters;
         this.events = events;
         this.encryption = encryption;
+        this.audit = audit;
         this.clock = clock;
     }
 
@@ -64,6 +67,7 @@ public class RegisterCandidateService {
         Member member = Member.register(Uuids.v7(), memberNumber, command.bondType(), personalData, now);
         members.save(member);
         events.publish(new MemberRegistered(member.memberId(), memberNumber, member.bondType(), now));
+        audit.member("CANDIDATE_REGISTERED", member.memberId());
         return member;
     }
 }
