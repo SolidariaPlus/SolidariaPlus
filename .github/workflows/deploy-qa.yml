@@ -138,7 +138,8 @@ jobs:
           node-version-file: .tool-versions
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @solidariaplus/web build
+      # The trailing "..." builds the workspace packages the web imports (auth, identity-api) first.
+      - run: pnpm --filter "@solidariaplus/web..." build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-dist
