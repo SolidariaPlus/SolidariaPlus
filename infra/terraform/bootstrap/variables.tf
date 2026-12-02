@@ -42,9 +42,9 @@ variable "runner_registration_token" {
 }
 
 variable "runner_instance_type" {
-  description = "Instance type of the runner. It builds the service images, so it needs at least 2 GiB."
+  description = "Instance type of the runner. It builds the service images: Gradle forks a 2 GiB JVM plus the Kotlin compiler, so 8 GiB is needed (a t3.small stalls in the Docker build)."
   type        = string
-  default     = "t3.small"
+  default     = "t3.large"
 }
 
 variable "runner_volume_size" {
