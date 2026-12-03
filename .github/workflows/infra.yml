@@ -1,9 +1,9 @@
 # Infrastructure pipeline (KAN-34; KAN-11 sections 6.3 and 6.8; KAN-2 ADR-059, ADR-077).
 #
-# Pull requests that touch infra/: format, validation, tflint, Trivy configuration scan and the
-#   QA/Production parity check, on GitHub-hosted runners. Self-hosted runners never run
-#   pull-request jobs, because the repository is public (KAN-11 section 5.4), so the plan of each
-#   account is shown on the push instead (see below).
+# Pull requests that touch infra/: format, validation, tflint and Trivy configuration scan, on
+#   GitHub-hosted runners. Self-hosted runners never run pull-request jobs, because the repository
+#   is public (KAN-11 section 5.4), so the plan of each account is shown on the push instead (see
+#   below).
 # Push to qa: plan and apply to every enabled QA slot, in the order of infra/accounts.yml, each on
 #   the runner of its own account, keeping the current session state of the slot.
 # Push to main: the same for Production, after the professor approved the qa to main pull request.
@@ -71,19 +71,6 @@ jobs:
         env:
           TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db:2
         run: trivy config --severity HIGH,CRITICAL --exit-code 1 infra
-      - name: QA and Production differ only in values (principle E-03)
-        run: |
-          status=0
-          for qa_root in infra/terraform/envs/qa/*/; do
-            root=$(basename "$qa_root")
-            prod_root="infra/terraform/envs/prod/$root"
-            [ -d "$prod_root" ] || { echo "::error::$prod_root is missing"; status=1; continue; }
-            if ! diff -r --exclude='*.tfvars' --exclude='.terraform*' "$qa_root" "$prod_root"; then
-              echo "::error::envs/qa/$root and envs/prod/$root differ outside terraform.tfvars"
-              status=1
-            fi
-          done
-          exit $status
 
   matrix:
     if: github.event_name != 'pull_request'

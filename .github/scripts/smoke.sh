@@ -18,10 +18,6 @@ origin_verify="$(aws secretsmanager get-secret-value --secret-id "/solidaria/${E
   --query SecretString --output text 2>/dev/null || true)"
 
 case "$SERVICE" in
-  sample-service)
-    url="${endpoint}/auth/ping"
-    check() { jq -e --arg env "$EXPECTED_ENV" '.status == "ok" and .environment == $env' >/dev/null; }
-    ;;
   identity-access-service)
     url="${endpoint}/auth/.well-known/openid-configuration"
     check() { jq -e '.issuer | endswith("/auth")' >/dev/null; }

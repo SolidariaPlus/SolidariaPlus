@@ -152,8 +152,8 @@ resource "aws_eks_addon" "this" {
     # The VPC CNI enforces the NetworkPolicies of the shared chart (KAN-2 ADR-120).
     "vpc-cni"        = jsonencode({ enableNetworkPolicy = "true" })
     "kube-proxy"     = null
-    "coredns"        = null
-    "metrics-server" = null
+    "coredns"        = var.system_addon_replicas == null ? null : jsonencode({ replicaCount = var.system_addon_replicas })
+    "metrics-server" = var.system_addon_replicas == null ? null : jsonencode({ replicas = var.system_addon_replicas })
   }) : tomap({})
 
   cluster_name                = aws_eks_cluster.this[0].name

@@ -38,6 +38,8 @@ A service that is not deployed yet keeps `enabled: false`, and the chart renders
   Spring Cloud AWS and the node role.
 - Rolling update with `maxUnavailable: 0`. `helm upgrade --atomic` rolls back a release whose pods do
   not become ready.
+- QA runs without replicas: `values-qa.yaml` sets one replica and disables the HPA, KEDA and the
+  PodDisruptionBudget. A service must not override this in its `values-qa.yaml`.
 - Every object carries `solidaria.io/environment` and `solidaria.io/slot` (principle E-07).
 
 ## Side Effects
@@ -49,8 +51,8 @@ A service that is not deployed yet keeps `enabled: false`, and the chart renders
 ```bash
 helm lint --strict deploy/helm/solidaria-service
 helm template ci deploy/helm/solidaria-service \
-  -f services/d00-platform/sample-service/helm/values.yaml \
-  -f services/d00-platform/sample-service/helm/values-qa.yaml | kubeconform -strict -ignore-missing-schemas
+  -f services/d07-identity/identity-access-service/helm/values.yaml \
+  -f services/d07-identity/identity-access-service/helm/values-qa.yaml | kubeconform -strict -ignore-missing-schemas
 ```
 
 `ci.yml` (job `helm`) runs both commands with the QA and Production values of every service.
