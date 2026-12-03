@@ -57,6 +57,8 @@ resource "aws_vpc_security_group_ingress_rule" "nodes_self" {
   referenced_security_group_id = aws_security_group.nodes.id
 }
 
+# Pods reach AWS APIs, the broker Elastic IP and image registries through the NAT gateway.
+#trivy:ignore:AVD-AWS-0104
 resource "aws_vpc_security_group_egress_rule" "nodes_all" {
   security_group_id = aws_security_group.nodes.id
   description       = "Outbound"

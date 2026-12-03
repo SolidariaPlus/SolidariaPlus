@@ -47,8 +47,8 @@ and Aurora keep charging (KAN-11 §5.5). The budget alarms at 50 % and 80 % are 
   (`/solidaria/<env>/...`).
 - Every resource carries the tags `environment` (`qa` or `production`), `slot` and `managed-by`
   (principle E-07).
-- QA and Production differ only in `terraform/envs/*/*/terraform.tfvars` and the Helm values
-  (principle E-03, AC 7).
+- QA and Production are not identical: each has its own root under `terraform/envs/` and its own
+  Helm values. The pipeline does not compare them.
 - Versions of PostgreSQL, Valkey, Kafka and RabbitMQ are the same in `compose.yaml`,
   `terraform/modules` and the Helm values. Change them together.
 

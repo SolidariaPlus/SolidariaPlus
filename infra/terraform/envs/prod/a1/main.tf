@@ -1,5 +1,4 @@
-# Account slot A1 of one environment (KAN-29 to KAN-33). envs/qa/a1 and envs/prod/a1 contain the
-# same .tf files and differ only in terraform.tfvars (principle E-03; ci.yml checks it).
+# Account slot A1 of one environment (KAN-29 to KAN-33).
 #
 # Applied by the self-hosted runner of the account:
 #   infra.yml    on a push to qa (QA) or main (Production), with the current session value

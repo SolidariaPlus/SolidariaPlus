@@ -30,8 +30,8 @@ services start.
 
 ## Invariants
 
-- **Principle E-03:** `envs/qa/<root>` and `envs/prod/<root>` contain the same `.tf` files and differ
-  only in `terraform.tfvars`. The job `static` of `infra.yml` fails otherwise.
+- `envs/qa/<root>` and `envs/prod/<root>` may differ. Apply a change that concerns both environments
+  to both roots; the pipeline does not compare them.
 - Applied only by the runner of the account (`[self-hosted, <env>-<slot>]`), never from a laptop after
   the bootstrap. Manual changes in the console are forbidden (P-07).
 - Terraform owns the clusters, node groups, add-ons and repositories. The pipelines own the Helm
