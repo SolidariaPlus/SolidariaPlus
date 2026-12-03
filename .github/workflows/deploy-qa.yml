@@ -4,8 +4,10 @@
 #             build logic or chart changed (all of them on a manual run)
 #   service   on the runner of the QA account of the service: build the image once, scan it with
 #             Trivy, push sha-<commit> to the ECR repository of that account, deploy it by digest
-#             with helm upgrade --atomic, run the smoke tests
-#   web       build the web client on GitHub, publish it to the S3 bucket and CloudFront of QA-A1
+#             with helm upgrade --atomic
+#   entry     wire the HTTP API to the ALB of the Ingress when it is not wired yet (second pass of
+#             infra apply), then smoke: rollout and a request through the HTTP API per service
+#   web     build the web client on GitHub, publish it to the S3 bucket and CloudFront of QA-A1
 #   manifest  digests deployed in QA at this commit, uploaded as the artifact "release-manifest";
 #             promote-prod.yml copies exactly these digests to Production
 # The GitHub environment "qa" records the deployment for Jira (rule AR-02, .jira/config.yml).
@@ -123,6 +125,71 @@ jobs:
           slot: ${{ matrix.service.slot }}
       - name: Deploy by digest
         run: .github/scripts/helm-deploy.sh qa "$SLOT" "$SERVICE" "${{ steps.push.outputs.digest }}"
+
+  # The routes of the HTTP API exist only when Terraform finds the ALB that the Ingress created
+  # (modules/http-api: second pass of session-start). The first deployment of a session creates
+  # that ALB, so the entry is wired here, once, before any smoke test goes through it.
+  entry:
+    needs: [affected, service]
+    if: needs.affected.outputs.services != '[]'
+    runs-on: [self-hosted, qa-A1]
+    environment: qa
+    env:
+      TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: A1
+      - name: Wire the HTTP API to the ALB of the Ingress
+        run: |
+          set -euo pipefail
+          cluster=solidaria-qa-a1
+          endpoint=$(aws ssm get-parameter --name /solidaria/qa/a1/platform/http-api-endpoint --query Parameter.Value --output text)
+          api_id=${endpoint#https://}; api_id=${api_id%%.*}
+
+          alb=""
+          for _ in $(seq 1 40); do
+            alb=$(aws resourcegroupstaggingapi get-resources --resource-type-filters elasticloadbalancing:loadbalancer \
+              --tag-filters "Key=elbv2.k8s.aws/cluster,Values=$cluster" \
+              --query 'ResourceTagMappingList[0].ResourceARN' --output text)
+            [ -n "$alb" ] && [ "$alb" != "None" ] && break
+            echo "Waiting for the ALB of the Ingress"; sleep 15
+          done
+          { [ -n "$alb" ] && [ "$alb" != "None" ]; } || { echo "::error::The ALB of the Ingress was not created"; exit 1; }
+          listener=$(aws elbv2 describe-listeners --load-balancer-arn "$alb" --output json \
+            | jq -r '.Listeners[] | select(.Port == 80) | .ListenerArn')
+          wired=$(aws apigatewayv2 get-integrations --api-id "$api_id" --output json | jq -r '.Items[0].IntegrationUri // ""')
+          routes=$(aws apigatewayv2 get-routes --api-id "$api_id" --query 'length(Items)' --output text)
+          echo "ALB listener: $listener"; echo "Wired to: ${wired:-nothing} ($routes routes)"
+          if [ "$wired" = "$listener" ] && [ "$routes" -ge 2 ]; then
+            echo "The HTTP API already points to this ALB"
+          else
+            .github/scripts/tf.sh qa A1 infra apply -var session=on
+          fi
+
+  smoke:
+    needs: [affected, entry]
+    if: needs.affected.outputs.services != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.affected.outputs.services) }}
+    runs-on: [self-hosted, "${{ matrix.service.runner }}"]
+    environment: qa
+    env:
+      SERVICE: ${{ matrix.service.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: ${{ matrix.service.slot }}
+      - uses: ./.github/actions/kube-auth
+        with:
+          environment: qa
+          slot: ${{ matrix.service.slot }}
       - name: Smoke tests
         run: .github/scripts/smoke.sh qa "$SERVICE"
 
@@ -178,7 +245,7 @@ jobs:
           echo "Web client published to s3://$bucket; purge the Cloudflare cache of $WEB_ORIGIN if needed"
 
   manifest:
-    needs: [service, web-publish]
+    needs: [smoke, web-publish]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: [self-hosted, qa-A1]
     environment: qa

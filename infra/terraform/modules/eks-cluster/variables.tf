@@ -59,6 +59,17 @@ variable "node_max_size" {
   type        = number
 }
 
+variable "system_addon_replicas" {
+  description = "Replicas of the CoreDNS and metrics-server add-ons. Null keeps the AWS default."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.system_addon_replicas == null ? true : var.system_addon_replicas >= 1
+    error_message = "system_addon_replicas must be null or at least 1."
+  }
+}
+
 variable "node_volume_size" {
   description = "Root volume of each node in GiB."
   type        = number

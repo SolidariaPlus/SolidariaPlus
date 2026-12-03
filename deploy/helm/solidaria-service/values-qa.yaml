@@ -1,8 +1,10 @@
-# QA defaults: same architecture as Production at reduced scale (KAN-11 section 5.3).
+# QA defaults: same architecture as Production at reduced scale (KAN-11 section 5.3), without
+# replicas or redundancy: one pod per service and no autoscaling.
 environment: qa
 replicaCount: 1
 autoscaling:
-  minReplicas: 1
-  maxReplicas: 2
+  enabled: false
+keda:
+  enabled: false
 podDisruptionBudget:
   enabled: false

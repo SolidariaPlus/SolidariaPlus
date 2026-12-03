@@ -27,13 +27,7 @@ environments:
         account_id: ""
         vpc_cidr: 10.10.0.0/16
         contents: platform, D-01 membership, D-07 identity
-        services:
-          [
-            sample-service,
-            member-management-service,
-            smart-kyc-onboarding-service,
-            identity-access-service,
-          ]
+        services: [member-management-service, smart-kyc-onboarding-service, identity-access-service]
       A2:
         enabled: false
         runner: qa-A2
@@ -84,13 +78,7 @@ environments:
         account_id: ""
         vpc_cidr: 10.20.0.0/16
         contents: platform, D-01 membership, D-07 identity
-        services:
-          [
-            sample-service,
-            member-management-service,
-            smart-kyc-onboarding-service,
-            identity-access-service,
-          ]
+        services: [member-management-service, smart-kyc-onboarding-service, identity-access-service]
       A2:
         enabled: false
         runner: prod-A2

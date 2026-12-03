@@ -50,6 +50,8 @@ variable "subnet_id" {
 
 data "aws_caller_identity" "current" {}
 
+data "aws_region" "current" {}
+
 data "aws_ssm_parameter" "al2023" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
 }
@@ -142,7 +144,10 @@ resource "aws_instance" "edge_proxy" {
   }
 
   user_data_base64 = base64encode(templatefile("${path.module}/templates/edge-proxy-init.sh.tftpl", {
-    api_host = local.api_domain
+    api_host         = local.api_domain
+    web_bucket       = module.web_bucket.id
+    region           = data.aws_region.current.region
+    origin_secret_id = aws_secretsmanager_secret.origin_verify.name
   }))
 
   lifecycle {

@@ -50,6 +50,12 @@ variable "node_max_size" {
   type        = number
 }
 
+variable "system_addon_replicas" {
+  description = "Replicas of the CoreDNS and metrics-server add-ons. Null keeps the AWS default."
+  type        = number
+  default     = null
+}
+
 variable "kubernetes_version" {
   description = "EKS version."
   type        = string
