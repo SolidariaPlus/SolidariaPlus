@@ -13,6 +13,7 @@
 #   KAFKA_PASSWORD_SOURCE    "env": every user gets KAFKA_SERVICE_PASSWORD (localhost only);
 #                            "dir": the password of user <u> is the content of $KAFKA_PASSWORD_DIR/<u>
 #   DEFINITIONS_DIR          directory with topics.conf, users.conf and acls.conf
+#   KAFKA_NONPROD_ACLS       "true" also applies acls.nonprod.conf (localhost and QA); default false
 set -euo pipefail
 
 : "${KAFKA_BOOTSTRAP:?KAFKA_BOOTSTRAP is required}"
@@ -69,17 +70,24 @@ while read -r user; do
   echo "user    ${user}"
 done < <(records "$DEFS/users.conf")
 
-while read -r user operation type name pattern; do
-  case "$type" in
-    topic) resource=(--topic "$name") ;;
-    group) resource=(--group "$name") ;;
-    cluster) resource=(--cluster) ;;
-    *) echo "Unknown resource type '$type' in acls.conf" >&2; exit 1 ;;
-  esac
-  "$BIN/kafka-acls.sh" --bootstrap-server "$KAFKA_BOOTSTRAP" --command-config "$ADMIN_CONFIG" \
-    --add --allow-principal "User:${user}" --operation "$operation" \
-    "${resource[@]}" --resource-pattern-type "$pattern" >/dev/null
-  echo "acl     ${user} ${operation} ${type}:${name} (${pattern})"
-done < <(records "$DEFS/acls.conf")
+apply_acls() {
+  while read -r user operation type name pattern; do
+    case "$type" in
+      topic) resource=(--topic "$name") ;;
+      group) resource=(--group "$name") ;;
+      cluster) resource=(--cluster) ;;
+      *) echo "Unknown resource type '$type' in $1" >&2; exit 1 ;;
+    esac
+    "$BIN/kafka-acls.sh" --bootstrap-server "$KAFKA_BOOTSTRAP" --command-config "$ADMIN_CONFIG" \
+      --add --allow-principal "User:${user}" --operation "$operation" \
+      "${resource[@]}" --resource-pattern-type "$pattern" >/dev/null
+    echo "acl     ${user} ${operation} ${type}:${name} (${pattern})"
+  done < <(records "$1")
+}
+
+apply_acls "$DEFS/acls.conf"
+if [ "${KAFKA_NONPROD_ACLS:-false}" = "true" ]; then
+  apply_acls "$DEFS/acls.nonprod.conf"
+fi
 
 echo "Kafka provisioning complete"

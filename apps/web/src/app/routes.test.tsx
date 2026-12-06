@@ -88,6 +88,7 @@ describe("home (B6)", () => {
     );
     expect(screen.queryByRole("link", { name: "Restablecer" })).toBeNull();
     expect(screen.getByText("Tus módulos aparecerán aquí")).toBeDefined();
+    expect(screen.queryByText("Datos de demostración")).toBeNull();
   });
 
   it("shows the reset card only to the President or the Compliance delegate", async () => {

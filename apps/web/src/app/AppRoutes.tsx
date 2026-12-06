@@ -2,7 +2,10 @@ import { Navigate, Route, Routes } from "react-router";
 import { IssueActivationCodePage } from "../features/activation-codes/IssueActivationCodePage";
 import {
   CAN_ISSUE_ACTIVATION_CODES,
+  CAN_LIST_MEMBERS,
+  CAN_REGISTER_CANDIDATES,
   CAN_RESET_STAFF_AUTHENTICATOR,
+  CAN_VIEW_MEMBER,
   ROLE_DASHBOARDS,
   dashboardPathForRoles,
 } from "../features/auth/access/roles";
@@ -14,6 +17,9 @@ import { SignInErrorPage } from "../features/auth/pages/SignInErrorPage";
 import { SignInRedirectPage } from "../features/auth/pages/SignInRedirectPage";
 import { ForbiddenPage } from "../features/home/ForbiddenPage";
 import { HomePage } from "../features/home/HomePage";
+import { MemberDetailPage } from "../features/members/MemberDetailPage";
+import { MembersPage } from "../features/members/MembersPage";
+import { RegisterCandidatePage } from "../features/members/RegisterCandidatePage";
 import { ResetAuthenticatorPage } from "../features/staff-authenticator/ResetAuthenticatorPage";
 
 export interface AppRoutesProps {
@@ -55,6 +61,30 @@ export function AppRoutes({ sessionStorage }: AppRoutesProps) {
           }
         />
       ))}
+      <Route
+        path="/members"
+        element={
+          <RequireAuth requirement={CAN_LIST_MEMBERS}>
+            <MembersPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/members/new"
+        element={
+          <RequireAuth requirement={CAN_REGISTER_CANDIDATES}>
+            <RegisterCandidatePage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/members/:memberId"
+        element={
+          <RequireAuth requirement={CAN_VIEW_MEMBER}>
+            <MemberDetailPage />
+          </RequireAuth>
+        }
+      />
       <Route
         path="/activation-codes/new"
         element={

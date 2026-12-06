@@ -14,3 +14,9 @@ spring:
 solidaria:
   security:
     issuer-uri: https://qa.solidariaplus.ec/auth
+
+app:
+  simulation:
+    # MS-02 is not implemented yet: the common bond of every candidate is certified automatically.
+    bond-certification:
+      enabled: true

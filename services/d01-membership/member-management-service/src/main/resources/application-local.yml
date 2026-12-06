@@ -39,6 +39,10 @@ spring:
       enabled: true
 
 app:
+  simulation:
+    # MS-02 is not implemented yet: the common bond of every candidate is certified automatically.
+    bond-certification:
+      enabled: true
   encryption:
     key: ${encryption.aesKey}
     blind-index-key: ${encryption.blindIndexKey}

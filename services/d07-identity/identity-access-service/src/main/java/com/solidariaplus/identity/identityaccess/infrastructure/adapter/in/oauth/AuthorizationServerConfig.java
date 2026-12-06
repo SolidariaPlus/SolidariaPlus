@@ -3,6 +3,7 @@ package com.solidariaplus.identity.identityaccess.infrastructure.adapter.in.oaut
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
+import com.solidariaplus.identity.identityaccess.application.port.in.AccountStandingUseCase;
 import com.solidariaplus.identity.identityaccess.application.port.in.RevokeSessionsUseCase;
 import com.solidariaplus.identity.identityaccess.application.port.in.SessionStatusUseCase;
 import com.solidariaplus.identity.identityaccess.application.port.in.SessionTokenUseCase;
@@ -34,6 +35,7 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.header.writers.CacheControlHeadersWriter;
 import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
 import org.springframework.security.web.savedrequest.RequestCache;
@@ -49,7 +51,10 @@ class AuthorizationServerConfig {
     @Bean
     @Order(1)
     SecurityFilterChain authorizationServerFilterChain(
-            HttpSecurity http, RegisteredClientRepository clients, RequestCache authorizationRequestCache)
+            HttpSecurity http,
+            RegisteredClientRepository clients,
+            RequestCache authorizationRequestCache,
+            AccountStandingUseCase accounts)
             throws Exception {
         PublicClientRefreshAuthentication publicRefresh = new PublicClientRefreshAuthentication(clients);
         LoopbackAwareRequestValidator loopbackValidator = new LoopbackAwareRequestValidator();
@@ -72,6 +77,7 @@ class AuthorizationServerConfig {
                                     endpoint.accessTokenResponseHandler(new RefreshCookieTokenResponseHandler()));
                 })
                 .addFilterBefore(cookieFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new DisabledMemberSessionFilter(accounts), SecurityContextHolderFilter.class)
                 .headers(headers -> headers.cacheControl(cache -> cache.disable())
                         .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
                                 new NegatedRequestMatcher(DiscoveryCacheFilter.CACHED_REQUESTS),
