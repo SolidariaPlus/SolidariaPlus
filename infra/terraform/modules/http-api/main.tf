@@ -1,6 +1,12 @@
 # Amazon API Gateway HTTP API of one account (KAN-32; KAN-2 section 6.4, ADR-095, ADR-115).
-# Routes of MS-17 (/auth/*) and, later, the GraphQL APIs (/api/*) go through a VPC link to the ALB
-# that the AWS Load Balancer Controller creates from the Ingress of the shared Helm chart.
+# It is the single public entry of the environment and needs no domain of our own: clients use the
+# invoke URL https://<id>.execute-api.<region>.amazonaws.com for the web client (/), MS-17 (/auth/*)
+# and the GraphQL APIs (/api/*). Everything goes through a VPC link to the ALB that the AWS Load
+# Balancer Controller creates from the Ingresses of the shared Helm chart; the web client is a pod
+# like any service, so the browser sees one origin (cookie, PKCE and issuer need nothing else).
+#
+# The integration adds X-Origin-Verify (the ALB only forwards requests that carry it). The public
+# host reaches the pods in the Host/X-Forwarded-* headers, from which MS-17 derives its issuer.
 #
 # The ALB is recreated in every session, so the integration exists only when the caller passes the
 # listener ARN of the current ALB: session-start applies twice (ADR-088): the first pass creates
@@ -16,11 +22,20 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
   }
 }
 
 variable "name" {
   description = "Name prefix, for example solidaria-qa-a1."
+  type        = string
+}
+
+variable "environment" {
+  description = "Environment: qa or prod. Names the origin-verify secret, which the deployment scripts read."
   type        = string
 }
 
@@ -46,13 +61,13 @@ variable "alb_listener_arn" {
 }
 
 variable "route_keys" {
-  description = "Routes sent to the ALB."
+  description = "Routes sent to the ALB. The default route carries the web client and the services alike; the Ingress rules of the ALB choose the pod."
   type        = list(string)
-  default     = ["ANY /auth/{proxy+}", "ANY /api/{proxy+}"]
+  default     = ["$default"]
 }
 
 variable "cors_allow_origins" {
-  description = "Strict CORS allow-list. The web client is served from the same CloudFront domain and needs no entry."
+  description = "Strict CORS allow-list. The web client is served from the same invoke URL and needs no entry."
   type        = list(string)
   default     = []
 }
@@ -67,6 +82,23 @@ variable "throttling_burst_limit" {
   description = "Burst of the stage."
   type        = number
   default     = 400
+}
+
+resource "random_password" "origin_verify" {
+  length  = 40
+  special = false
+}
+
+# The name keeps the path of the former edge module: helm-deploy.sh and smoke.sh read it.
+resource "aws_secretsmanager_secret" "origin_verify" {
+  name                    = "/solidaria/${var.environment}/edge/origin-verify"
+  description             = "Value of the X-Origin-Verify header that the HTTP API sends and the ALB requires."
+  recovery_window_in_days = 0
+}
+
+resource "aws_secretsmanager_secret_version" "origin_verify" {
+  secret_id     = aws_secretsmanager_secret.origin_verify.id
+  secret_string = random_password.origin_verify.result
 }
 
 resource "aws_security_group" "vpc_link" {
@@ -106,7 +138,7 @@ resource "aws_apigatewayv2_vpc_link" "this" {
 resource "aws_apigatewayv2_api" "this" {
   name          = var.name
   protocol_type = "HTTP"
-  description   = "Client entry of ${var.name} (CloudFront > HTTP API > VPC link > ALB)"
+  description   = "Client entry of ${var.name} (HTTP API > VPC link > ALB > pods)"
 
   dynamic "cors_configuration" {
     for_each = length(var.cors_allow_origins) > 0 ? [1] : []
@@ -161,6 +193,14 @@ resource "aws_apigatewayv2_integration" "alb" {
   connection_id          = aws_apigatewayv2_vpc_link.this.id
   payload_format_version = "1.0"
   timeout_milliseconds   = 29000
+
+  request_parameters = sensitive({
+    "overwrite:header.X-Origin-Verify" = random_password.origin_verify.result
+    # X-Forwarded-For/Proto/Port/Host are restricted, and the ALB (HTTP listener) overwrites
+    # X-Forwarded-Proto with "http". The pods read the real scheme from this header instead.
+    "overwrite:header.X-Public-Proto" = "https"
+    "overwrite:header.X-Public-Port"  = "443"
+  })
 }
 
 resource "aws_apigatewayv2_route" "alb" {
@@ -172,7 +212,7 @@ resource "aws_apigatewayv2_route" "alb" {
 }
 
 output "api_endpoint" {
-  description = "Invoke URL of the HTTP API (origin of CloudFront)."
+  description = "Invoke URL of the HTTP API (public origin of the environment)."
   value       = aws_apigatewayv2_api.this.api_endpoint
 }
 

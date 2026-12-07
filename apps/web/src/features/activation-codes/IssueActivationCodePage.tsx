@@ -15,7 +15,7 @@ import {
 } from "@solidariaplus/ui";
 import { colors } from "@solidariaplus/ui/tokens";
 import { useState, type FormEvent } from "react";
-import { Link as RouterLink, useNavigate } from "react-router";
+import { Link as RouterLink, useLocation, useNavigate } from "react-router";
 import { formatDateTime, hoursBetween } from "../../shared/format";
 import { useIdentityApi } from "../identity/IdentityApiContext";
 import { AppShell } from "../shell/AppShell";
@@ -48,7 +48,8 @@ export function IssueActivationCodePage() {
 
 function IssueForm({ onIssued }: { readonly onIssued: (code: IssuedActivationCode) => void }) {
   const api = useIdentityApi();
-  const [memberNumber, setMemberNumber] = useState("");
+  const preselected = (useLocation().state as { memberNumber?: string } | null)?.memberNumber;
+  const [memberNumber, setMemberNumber] = useState(preselected ?? "");
   const [fieldError, setFieldError] = useState<string>();
   const [bannerError, setBannerError] = useState<string>();
   const [pending, setPending] = useState(false);

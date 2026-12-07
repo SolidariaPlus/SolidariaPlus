@@ -41,8 +41,9 @@ docker compose --profile identity down -v              # stop and drop the data 
 | `localhost:9090`      | Prometheus                                                             |
 | `localhost:3000`      | Grafana (admin user `admin`)                                           |
 
-`scripts/publish-bond-certified.sh <memberId>` publishes the `BondCertified` event of MS-02, which is not
-implemented yet, so that a candidate of MS-01 can be admitted on localhost.
+MS-02 is not implemented yet. With the `local` profile MS-01 certifies the common bond of each candidate
+by itself; `scripts/publish-bond-certified.sh <memberId> [bondType]` publishes the `BondCertified` event by
+hand.
 
 `services.conf` lists the services that own a database, a cache user and AWS settings:
 `<service> <database> <key-prefix>`. Add a line when a service starts using these stores.

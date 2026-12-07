@@ -1,23 +1,35 @@
 import type { AuthClient } from "@solidariaplus/auth";
 import type { IdentityAccessApi } from "@solidariaplus/identity-api";
+import type { MemberManagementApi } from "@solidariaplus/member-api";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { AppProviders } from "../app/AppProviders";
 import { AppRoutes } from "../app/AppRoutes";
-import { createFakeIdentityApi } from "./fake-auth-client";
+import { createFakeIdentityApi, createFakeMemberApi } from "./fake-auth-client";
 
 export interface RenderAppOptions {
   readonly path: string;
   readonly state?: unknown;
   readonly identityApi?: IdentityAccessApi;
+  readonly memberApi?: MemberManagementApi;
 }
 
 export function renderApp(
   client: AuthClient,
-  { path, state, identityApi = createFakeIdentityApi() }: RenderAppOptions,
+  {
+    path,
+    state,
+    identityApi = createFakeIdentityApi(),
+    memberApi = createFakeMemberApi(),
+  }: RenderAppOptions,
 ) {
   return render(
-    <AppProviders authClient={client} identityApi={identityApi} sessionStorage={sessionStorage}>
+    <AppProviders
+      authClient={client}
+      identityApi={identityApi}
+      memberApi={memberApi}
+      sessionStorage={sessionStorage}
+    >
       <MemoryRouter initialEntries={[{ pathname: path, state }]}>
         <AppRoutes sessionStorage={sessionStorage} />
       </MemoryRouter>

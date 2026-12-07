@@ -15,12 +15,17 @@ import org.springframework.util.backoff.FixedBackOff;
 @Configuration
 public class KafkaConfig {
 
-    /** Four retries, then the record is parked on {@code <topic>.member-management.dlt} (ADR-049). */
+    /**
+     * Four retries, then the record is parked on {@code <topic>.member-management.dlt} (ADR-049). A record
+     * that breaks its contract is parked at once.
+     */
     @Bean
     public CommonErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> template) {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
                 template, (record, failure) -> new TopicPartition(record.topic() + ".member-management.dlt", -1));
-        return new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 4));
+        DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 4));
+        handler.addNotRetryableExceptions(InvalidEventException.class);
+        return handler;
     }
 
     @Bean(destroyMethod = "close")

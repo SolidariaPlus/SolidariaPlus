@@ -118,6 +118,10 @@ docker run -d --name rabbitmq --network host --restart on-failure \
   -e RABBITMQ_DEFAULT_VHOST=solidaria \
   "$RABBITMQ_IMAGE"
 
+# Simulated decisions of services that do not exist yet are allowed on QA only.
+NONPROD_ACLS=false
+if [ "$ENVIRONMENT" = "qa" ]; then NONPROD_ACLS=true; fi
+
 echo "Waiting for Kafka"
 for _ in $(seq 1 60); do
   docker exec kafka /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server 127.0.0.1:9091 >/dev/null 2>&1 && break
@@ -135,6 +139,7 @@ docker run --rm --network host \
   -e KAFKA_PASSWORD_SOURCE=dir \
   -e KAFKA_PASSWORD_DIR=/opt/solidaria/kafka-users \
   -e DEFINITIONS_DIR=/opt/solidaria/messaging/kafka \
+  -e KAFKA_NONPROD_ACLS="$NONPROD_ACLS" \
   -e KAFKA_HEAP_OPTS=-Xmx256m \
   --entrypoint bash "$KAFKA_IMAGE" /opt/solidaria/messaging/scripts/provision-kafka.sh
 

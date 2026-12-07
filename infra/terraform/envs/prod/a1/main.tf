@@ -181,7 +181,7 @@ module "eks" {
 module "ecr" {
   source = "../../../modules/ecr"
 
-  repositories     = toset(var.services)
+  repositories     = toset(concat(var.services, ["web"])) # "web" is the image of the web client (apps/web)
   pull_account_ids = var.promotion_pull_account_ids
 }
 
@@ -248,7 +248,7 @@ module "messaging" {
   subnet_id                 = local.public_subnet_ids[0]
   client_security_group_ids = local.store_clients
   public_client_cidrs       = var.broker_public_client_cidrs
-  rabbitmq_jwks_url         = var.rabbitmq_jwks_url
+  rabbitmq_jwks_url         = "${module.http_api.api_endpoint}/auth/oauth2/jwks"
   messaging_dir             = local.messaging_dir
   ca_cert_pem               = module.pki[0].ca_cert_pem
   ca_private_key_pem        = module.pki[0].ca_private_key_pem
@@ -294,6 +294,7 @@ module "http_api" {
   source = "../../../modules/http-api"
 
   name                   = local.name
+  environment            = var.environment
   vpc_id                 = data.aws_vpc.this.id
   subnet_ids             = module.network.private_app_subnet_ids
   alb_security_group_id  = aws_security_group.alb.id
@@ -301,17 +302,6 @@ module "http_api" {
   cors_allow_origins     = var.cors_allow_origins
   throttling_rate_limit  = var.api_throttling_rate_limit
   throttling_burst_limit = var.api_throttling_burst_limit
-}
-
-module "edge" {
-  source = "../../../modules/edge"
-  count  = var.platform_slot ? 1 : 0
-
-  name         = local.name
-  environment  = var.environment
-  api_endpoint = module.http_api.api_endpoint
-  vpc_id       = data.aws_vpc.this.id
-  subnet_id    = local.public_subnet_ids[0]
 }
 
 # ---------------------------------------------------------------------------------------------

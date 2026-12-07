@@ -20,6 +20,8 @@ NAMESPACE=apps
 
 [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Invalid digest: $DIGEST" >&2; exit 2; }
 SERVICE_DIR="$(find services -mindepth 2 -maxdepth 2 -type d -name "$SERVICE" | head -1)"
+# The web client is not a service: its image and chart values live in apps/web.
+[ -n "$SERVICE_DIR" ] || { [ "$SERVICE" = web ] && SERVICE_DIR=apps/web; }
 [ -n "$SERVICE_DIR" ] || { echo "Unknown service $SERVICE" >&2; exit 2; }
 
 REGION="$(python3 .github/scripts/accounts.py region "$ENVIRONMENT")"
@@ -30,6 +32,7 @@ PLATFORM="/solidaria/${ENVIRONMENT}/${SLOT_LOWER}/platform"
 CLUSTER="$(parameter "$PLATFORM/cluster-name")"
 ALB_SG="$(parameter "$PLATFORM/alb-security-group-id")"
 VPC_CIDR="$(aws ec2 describe-vpcs --vpc-ids "$(parameter "$PLATFORM/vpc-id")" --query 'Vpcs[0].CidrBlock' --output text)"
+PUBLIC_ORIGIN="$(parameter "$PLATFORM/http-api-endpoint")"
 ORIGIN_VERIFY="$(aws secretsmanager get-secret-value --secret-id "/solidaria/${ENVIRONMENT}/edge/origin-verify" \
   --query SecretString --output text 2>/dev/null || true)"
 
@@ -43,6 +46,9 @@ chmod 600 "$generated"
 cat > "$generated" <<EOF
 slot: ${SLOT}
 awsRegion: ${REGION}
+env:
+  # Public origin of the environment = invoke URL of its HTTP API (no domain of our own).
+  SOLIDARIA_PUBLIC_ORIGIN: "${PUBLIC_ORIGIN}"
 image:
   repository: ${REPOSITORY}
   digest: "${DIGEST}"

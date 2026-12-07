@@ -70,12 +70,21 @@ securityContext:
     drop: [ALL]
 
 # ALB through the AWS Load Balancer Controller (KAN-32). One ALB per account: every Ingress of
-# the account joins the same group. Only requests that carry the CloudFront origin header are
+# the account joins the same group. Only requests that carry the X-Origin-Verify header that the HTTP API adds are
 # forwarded (KAN-2 ADR-115).
 ingress:
   enabled: false
   className: alb
   groupName: ""
+  # Rule priority inside the group (lower first). The web client sets a high number so that its
+  # catch-all path "/" is evaluated after /auth and /api.
+  groupOrder: ""
+  # Extra Ingress that answers a fixed 404 for paths that must not be public. Enabled by the web
+  # release only, once per environment.
+  block:
+    enabled: false
+    groupOrder: -10
+    paths: []
   scheme: internal
   securityGroupId: ""
   paths: []

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
  * Functional checks against a deployed service; skipped unless {@code QA_BASE_URL} is set.
  *
  * <pre>
- * QA_BASE_URL=https://qa.solidariaplus.ec QA_TELLER_TOKEN=... \
+ * QA_BASE_URL=https://<api-id>.execute-api.us-west-2.amazonaws.com QA_TELLER_TOKEN=... \
  *   ./gradlew :member-management-service:test --tests '*QaFunctionalTest'
  * </pre>
  */

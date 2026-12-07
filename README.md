@@ -17,19 +17,19 @@ Solidaria is a project focused on the management of savings and credit cooperati
 
 ## Monorepo layout
 
-| Path                               | Contents                                                                      | Build tool              |
-| ---------------------------------- | ----------------------------------------------------------------------------- | ----------------------- |
-| `apps/web`                         | Web client — React + Vite                                                     | pnpm + Turborepo        |
-| `apps/mobile`                      | Mobile client — Expo (React Native)                                           | pnpm + Turborepo        |
-| `apps/desktop`                     | Desktop client — Electron + electron-vite                                     | pnpm + Turborepo        |
-| `apps/auth-portal`                 | Sign-in, MFA and activation pages served by MS-17                             | pnpm + Turborepo        |
-| `packages/*`                       | Shared TS packages: `auth`, `identity-api`, `ui`, `tsconfig`, `eslint-config` | pnpm + Turborepo        |
-| `services/dNN-<context>/<service>` | 17 Java 21 / Spring Boot 4 microservices (MS-01 … MS-17)                      | Gradle                  |
-| `libs/*`                           | Shared Java libraries (auto-included when they have a `build.gradle.kts`)     | Gradle                  |
-| `build-logic/`                     | Gradle convention plugins                                                     | Gradle (included build) |
-| `contracts/`                       | OpenAPI / AsyncAPI / GraphQL / Proto contracts                                | —                       |
-| `infra/`, `deploy/`                | Terraform, Helm, n8n                                                          | —                       |
-| `tests/`                           | e2e, functional, load and oracle tests                                        | —                       |
+| Path                               | Contents                                                                                    | Build tool              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------- |
+| `apps/web`                         | Web client — React + Vite                                                                   | pnpm + Turborepo        |
+| `apps/mobile`                      | Mobile client — Expo (React Native)                                                         | pnpm + Turborepo        |
+| `apps/desktop`                     | Desktop client — Electron + electron-vite                                                   | pnpm + Turborepo        |
+| `apps/auth-portal`                 | Sign-in, MFA and activation pages served by MS-17                                           | pnpm + Turborepo        |
+| `packages/*`                       | Shared TS packages: `auth`, `identity-api`, `member-api`, `ui`, `tsconfig`, `eslint-config` | pnpm + Turborepo        |
+| `services/dNN-<context>/<service>` | 17 Java 21 / Spring Boot 4 microservices (MS-01 … MS-17)                                    | Gradle                  |
+| `libs/*`                           | Shared Java libraries (auto-included when they have a `build.gradle.kts`)                   | Gradle                  |
+| `build-logic/`                     | Gradle convention plugins                                                                   | Gradle (included build) |
+| `contracts/`                       | OpenAPI / AsyncAPI / GraphQL / Proto contracts                                              | —                       |
+| `infra/`, `deploy/`                | Terraform, Helm, n8n                                                                        | —                       |
+| `tests/`                           | e2e, functional, load and oracle tests                                                      | —                       |
 
 ## Microservices
 

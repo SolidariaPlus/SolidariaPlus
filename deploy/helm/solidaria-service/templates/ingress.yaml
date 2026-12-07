@@ -14,6 +14,9 @@ metadata:
     {{- with .Values.ingress.groupName }}
     alb.ingress.kubernetes.io/group.name: {{ . }}
     {{- end }}
+    {{- with .Values.ingress.groupOrder }}
+    alb.ingress.kubernetes.io/group.order: {{ . | quote }}
+    {{- end }}
     {{- with .Values.ingress.securityGroupId }}
     alb.ingress.kubernetes.io/security-groups: {{ . }}
     alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"

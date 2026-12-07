@@ -232,7 +232,10 @@ operation to cancel a pending request.
 
 ## Integration with MS-17 identity-access-service
 
-1. A teller registers a candidate; the Board admits them after `BondCertified`.
+1. A teller registers a candidate; the Board admits them after `BondCertified`. MS-02 does not exist yet:
+   with `app.simulation.bond-certification.enabled` (profiles `local` and `qa` only) this service publishes
+   that decision itself on the topic of MS-02. Production refuses to start with the property enabled, and
+   only localhost and QA grant the ACL (`infra/messaging/kafka/acls.nonprod.conf`).
 2. MS-17 consumes `MemberAdmitted` and creates the member account.
 3. A teller issues an activation code in MS-17 and the member sets a password.
 4. The member signs in; the token's `mid` is the `memberId` of this service.
@@ -253,7 +256,7 @@ docker compose --profile identity up -d --wait
 ./gradlew :member-management-service:bootRun --args='--spring.profiles.active=local'
 pnpm --filter @solidariaplus/web dev        # proxies /auth and /api/membership/member-management
 
-# MS-02 does not exist yet: certify the common bond of a registered candidate
+# Only if the simulated certification is disabled
 sh infra/local/scripts/publish-bond-certified.sh <memberId>
 ```
 
