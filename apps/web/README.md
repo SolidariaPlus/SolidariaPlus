@@ -126,16 +126,17 @@ Staff sessions last up to 10 hours and member web sessions up to 12 hours.
 | `/consulting`                 | `EXTERNAL_CONSULTANT`                      |
 | `/members`                    | `TELLER`, `BOARD`                          |
 | `/members/new`                | `TELLER`                                   |
-| `/members/:memberId`          | `TELLER`, `BOARD`, `ACCOUNTANT`            |
+| `/members/:memberId`          | `TELLER`, `BOARD`                          |
 | `/activation-codes/new`       | `TELLER`                                   |
 | `/staff/authenticator-resets` | `BOARD` with `PRESIDENT` or `COMPLIANCE`   |
 | `/forbidden`                  | Signed in                                  |
 
 Route guards only improve the user experience. The services enforce authorization on every request.
 
-Dashboards show the register of MS-01: counts for tellers and directors, the own membership for a member
-and a lookup by identifier for accounting. The register carries no names or other personal data. Savings,
-credit, cash and accounting appear once their services exist.
+Dashboards show the register of MS-01: counts for directors, the member actions for tellers and the
+own membership for a member. Accounting only shows the placeholder for its future modules. The register
+carries no names or other personal data. Savings, credit, cash and accounting appear once their services
+exist.
 
 ## Project structure
 

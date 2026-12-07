@@ -27,7 +27,7 @@ claim `roles`, board functions from `fn`, and the member of the token from `mid`
 | ------------------------------------------------------------------------------------- | ---------------------------------- |
 | `me`, `updateMyContactDetails`                                                        | MEMBER                             |
 | `eligibility`, `certificateDownload`                                                  | TELLER, BOARD, MEMBER (own record) |
-| `member`                                                                              | TELLER, BOARD, ACCOUNTANT          |
+| `member`                                                                              | TELLER, BOARD                      |
 | `members`                                                                             | TELLER, BOARD                      |
 | `registerCandidate`                                                                   | TELLER                             |
 | `admitMember`, `rejectCandidate`, `suspendMember`, `reinstateMember`, `excludeMember` | BOARD                              |

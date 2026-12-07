@@ -6,7 +6,6 @@ import {
   CAN_DECIDE_MEMBERSHIP,
   CAN_DOWNLOAD_CERTIFICATES,
   CAN_ISSUE_ACTIVATION_CODES,
-  CAN_LIST_MEMBERS,
   satisfies,
 } from "../auth/access/roles";
 import { useAuth } from "../auth/hooks/useAuth";
@@ -24,12 +23,11 @@ export function MemberDetailPage() {
   const load = useCallback(() => api.getMember(memberId), [api, memberId]);
   const { data: member, error, reload } = useRemote(load);
   const [done, setDone] = useState<string>();
-  const canList = satisfies(claims, CAN_LIST_MEMBERS);
 
   return (
     <AppShell>
-      <BackLink component={RouterLink} to={canList ? "/members" : "/"}>
-        {canList ? "Volver a socios" : "Volver a mi inicio"}
+      <BackLink component={RouterLink} to="/members">
+        Volver a socios
       </BackLink>
       <Box sx={{ mt: 2 }}>
         <PageTitle title="Registro del socio" />
