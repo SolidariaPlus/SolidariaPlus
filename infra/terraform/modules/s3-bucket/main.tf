@@ -123,6 +123,6 @@ output "arn" {
 }
 
 output "regional_domain_name" {
-  description = "Regional domain name (S3 origin for Cloudflare or other CDN)."
+  description = "Regional domain name (S3 origin)."
   value       = local.bucket_regional_domain
 }

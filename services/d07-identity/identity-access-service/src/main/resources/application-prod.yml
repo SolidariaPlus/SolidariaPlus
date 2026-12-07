@@ -14,6 +14,18 @@ spring:
       - aws-parameterstore:/solidaria/prod/identity-access-service/kms/?prefix=kms.
       - aws-parameterstore:/solidaria/prod/pki/?prefix=pki.
 
+server:
+  # Behind HTTP API > VPC link > ALB (HTTP listener): the ALB overwrites X-Forwarded-Proto and
+  # X-Forwarded-Port, so the issuer and every absolute URL would be http://...:80. The HTTP API
+  # sends the real scheme and port in X-Public-Proto and X-Public-Port, which Tomcat's
+  # RemoteIpValve reads.
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      protocol-header: X-Public-Proto
+      port-header: X-Public-Port
+
 solidaria:
   clients:
-    web-origin: https://app.solidariaplus.ec
+    # Public origin of the environment: the invoke URL of its HTTP API, injected by helm-deploy.sh.
+    web-origin: ${SOLIDARIA_PUBLIC_ORIGIN}

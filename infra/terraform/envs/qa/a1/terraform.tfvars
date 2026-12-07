@@ -12,9 +12,6 @@ nat_gateway_count     = 1
 
 services = ["identity-access-service", "member-management-service"]
 
-# JWKS endpoint of MS-17 used by RabbitMQ to validate JWT Bearer tokens
-rabbitmq_jwks_url = "https://qa.solidariaplus.ec/auth/oauth2/jwks"
-
 database_services = {
   "identity-access-service"   = "identity_access"
   "member-management-service" = "member_management"

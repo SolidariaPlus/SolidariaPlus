@@ -163,7 +163,7 @@ pnpm --filter @solidariaplus/desktop build:local
 pnpm --filter @solidariaplus/desktop build:qa
 ```
 
-- Uses `runtime-config.qa.json` (points to `https://qa.solidariaplus.ec/auth`)
+- Uses `runtime-config.qa.json` (points to `https://gsvtbd1iuk.execute-api.us-west-2.amazonaws.com/auth`)
 - Output: `apps/desktop/out/`
 
 ### Production Build
@@ -172,7 +172,7 @@ pnpm --filter @solidariaplus/desktop build:qa
 pnpm --filter @solidariaplus/desktop build:prod
 ```
 
-- Uses `runtime-config.production.json` (points to `https://solidariaplus.ec/auth`)
+- Uses `runtime-config.production.json` (points to `https://<prod-api-id>.execute-api.us-east-1.amazonaws.com/auth`)
 - Output: `apps/desktop/out/`
 
 ### Windows Installers by Environment
@@ -240,11 +240,11 @@ Output: `apps/desktop/dist/SolidariaPlus-<version>.AppImage`
 
 Each environment has a dedicated config in `src/renderer/public/`:
 
-| File                             | Environment | Issuer                             |
-| -------------------------------- | ----------- | ---------------------------------- |
-| `runtime-config.local.json`      | Development | `http://127.0.0.1:8097/auth`       |
-| `runtime-config.qa.json`         | QA          | `https://qa.solidariaplus.ec/auth` |
-| `runtime-config.production.json` | Production  | `https://solidariaplus.ec/auth`    |
+| File                             | Environment | Issuer                                                           |
+| -------------------------------- | ----------- | ---------------------------------------------------------------- |
+| `runtime-config.local.json`      | Development | `http://127.0.0.1:8097/auth`                                     |
+| `runtime-config.qa.json`         | QA          | `https://gsvtbd1iuk.execute-api.us-west-2.amazonaws.com/auth`    |
+| `runtime-config.production.json` | Production  | `https://<prod-api-id>.execute-api.us-east-1.amazonaws.com/auth` |
 
 **Config Schema:**
 
@@ -383,7 +383,7 @@ If auth-portal domain changes, update `connect-src` in `src/renderer/index.html`
 ```html
 <meta
   http-equiv="Content-Security-Policy"
-  content="... connect-src 'self' http://localhost:* https://*.solidariaplus.ec; ..."
+  content="... connect-src 'self' http://localhost:* https://*.execute-api.us-west-2.amazonaws.com https://*.execute-api.us-east-1.amazonaws.com; ..."
 />
 ```
 

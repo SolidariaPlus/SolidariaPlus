@@ -123,12 +123,6 @@ variable "broker_public_client_cidrs" {
   default     = ["0.0.0.0/0"]
 }
 
-variable "rabbitmq_jwks_url" {
-  description = "JWKS URL of MS-17 for the RabbitMQ OAuth 2.0 backend; empty until KAN-18."
-  type        = string
-  default     = ""
-}
-
 variable "cors_allow_origins" {
   description = "CORS allow-list of the HTTP API."
   type        = list(string)

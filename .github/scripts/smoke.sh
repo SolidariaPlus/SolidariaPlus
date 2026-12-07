@@ -11,7 +11,12 @@ EXPECTED_ENV="$([ "$ENVIRONMENT" = "prod" ] && echo production || echo qa)"
 
 kubectl -n apps rollout status "deployment/${SERVICE}" --timeout=5m
 
-slot_lower="$(python3 .github/scripts/accounts.py slot-of "$ENVIRONMENT" "$SERVICE" | tr '[:upper:]' '[:lower:]')"
+# The web client is not in accounts.yml: it always runs in A1.
+if [ "$SERVICE" = web ]; then
+  slot_lower=a1
+else
+  slot_lower="$(python3 .github/scripts/accounts.py slot-of "$ENVIRONMENT" "$SERVICE" | tr '[:upper:]' '[:lower:]')"
+fi
 endpoint="$(aws ssm get-parameter --name "/solidaria/${ENVIRONMENT}/${slot_lower}/platform/http-api-endpoint" \
   --query Parameter.Value --output text)"
 origin_verify="$(aws secretsmanager get-secret-value --secret-id "/solidaria/${ENVIRONMENT}/edge/origin-verify" \
@@ -21,6 +26,11 @@ case "$SERVICE" in
   identity-access-service)
     url="${endpoint}/auth/.well-known/openid-configuration"
     check() { jq -e '.issuer | endswith("/auth")' >/dev/null; }
+    ;;
+  web)
+    # The client reads its origin from runtime-config.json, which must name the public host of the entry.
+    url="${endpoint}/runtime-config.json"
+    check() { jq -e --arg host "${endpoint#https://}" '.issuer == ("https://" + $host + "/auth")' >/dev/null; }
     ;;
   member-management-service)
     # The GraphQL endpoint is reachable through the entry and rejects a request without a token.

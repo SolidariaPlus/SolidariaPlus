@@ -1,6 +1,6 @@
 // Eligibility query against a deployed MS-01: p95 of 100 ms or less (RNF-01-01, ADR-103).
 //
-//   k6 run -e BASE_URL=https://qa.solidariaplus.ec -e TOKEN=<teller access token> \
+//   k6 run -e BASE_URL=https://<api-id>.execute-api.us-west-2.amazonaws.com -e TOKEN=<teller access token> \
 //          -e MEMBER_ID=<member id> tests/load/member-eligibility.js
 //
 // VUS defaults to the baseline of 5 tellers; use VUS=25 DURATION=10m before a promotion.

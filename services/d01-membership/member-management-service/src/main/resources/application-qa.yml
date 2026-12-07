@@ -13,7 +13,8 @@ spring:
 
 solidaria:
   security:
-    issuer-uri: https://qa.solidariaplus.ec/auth
+    # Public origin of the environment: the invoke URL of its HTTP API, injected by helm-deploy.sh.
+    issuer-uri: ${SOLIDARIA_PUBLIC_ORIGIN}/auth
 
 app:
   simulation:
