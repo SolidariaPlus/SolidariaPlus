@@ -1,12 +1,12 @@
-import { Box, Button, Stack, Typography } from "@mui/material";
-import { ActionCard, FormField, SurfaceCard } from "@solidariaplus/ui";
-import { useCallback, useState, type FormEvent } from "react";
-import { Link as RouterLink, useNavigate } from "react-router";
+import { Box, Stack, Typography } from "@mui/material";
+import { ActionCard, SurfaceCard } from "@solidariaplus/ui";
+import { useCallback } from "react";
+import { Link as RouterLink } from "react-router";
 import { CertificateAction, LoadError, Loading, MembershipDetails } from "./components";
 import { useMemberApi } from "./MemberApiContext";
 import { useRemote } from "./useRemote";
 
-/** Live counts of the register, for the roles that may list members. */
+/** Live counts of the register, for the board's dashboard. */
 export function MemberCountsSection() {
   const api = useMemberApi();
   const load = useCallback(() => api.countMembers(), [api]);
@@ -55,47 +55,5 @@ export function MyMembershipSection() {
         </SurfaceCard>
       )}
     </Stack>
-  );
-}
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Accounting may read one member by identifier, but may not list the register. */
-export function MemberLookupSection() {
-  const navigate = useNavigate();
-  const [memberId, setMemberId] = useState("");
-  const [error, setError] = useState<string>();
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const value = memberId.trim();
-    if (!UUID_PATTERN.test(value)) {
-      setError("Escribe el identificador completo del socio.");
-      return;
-    }
-    void navigate(`/members/${value}`);
-  };
-
-  return (
-    <SurfaceCard>
-      <Stack component="form" spacing={2} noValidate onSubmit={submit}>
-        <Typography variant="h3" component="h2">
-          Consultar un socio
-        </Typography>
-        <FormField
-          label="Identificador del socio"
-          value={memberId}
-          autoComplete="off"
-          errorText={error}
-          onChange={(event) => {
-            setMemberId(event.target.value);
-            setError(undefined);
-          }}
-        />
-        <Button type="submit" variant="contained" sx={{ alignSelf: "flex-start" }}>
-          Consultar
-        </Button>
-      </Stack>
-    </SurfaceCard>
   );
 }

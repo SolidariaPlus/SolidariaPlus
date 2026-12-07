@@ -19,14 +19,44 @@ const teller = () => createFakeAuthClient(claimsFor());
 const memberId = memberFor().memberId;
 
 describe("dashboards with the member register", () => {
-  it("shows the live counts to the teller", async () => {
-    renderApp(teller(), { path: "/teller" });
+  it("shows the live counts to the board", async () => {
+    renderApp(board(), { path: "/board" });
 
     expect(await screen.findByText("12")).toBeDefined();
     expect(screen.getByRole("heading", { name: "Candidatos pendientes" })).toBeDefined();
+  });
+
+  it("shows the teller the three actions without the counts", async () => {
+    const api = createFakeMemberApi();
+    renderApp(teller(), { path: "/teller", memberApi: api });
+
+    expect((await screen.findByRole("link", { name: "Ver socios" })).getAttribute("href")).toBe(
+      "/members",
+    );
     expect(screen.getByRole("link", { name: "Registrar" }).getAttribute("href")).toBe(
       "/members/new",
     );
+    expect(screen.getByRole("link", { name: "Emitir código" })).toBeDefined();
+    expect(screen.queryByRole("heading", { name: "Candidatos pendientes" })).toBeNull();
+    expect(api.countMembers).not.toHaveBeenCalled();
+  });
+
+  it("shows accounting only the placeholder for future modules", async () => {
+    renderApp(createFakeAuthClient(claimsFor({ roles: ["ACCOUNTANT"] })), { path: "/accounting" });
+
+    expect(await screen.findByText("Tus módulos aparecerán aquí")).toBeDefined();
+    expect(screen.queryByRole("heading", { name: "Consultar un socio" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Ver socios" })).toBeNull();
+  });
+
+  it("does not open a member record to accounting", async () => {
+    renderApp(createFakeAuthClient(claimsFor({ roles: ["ACCOUNTANT"] })), {
+      path: `/members/${memberId}`,
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "No tienes acceso a esta sección" }),
+    ).toBeDefined();
   });
 
   it("shows a member their own membership", async () => {
@@ -44,7 +74,7 @@ describe("dashboards with the member register", () => {
   it("explains an unreachable service and retries", async () => {
     const api = createFakeMemberApi();
     api.countMembers.mockRejectedValueOnce(new MemberApiError("network_error"));
-    renderApp(teller(), { path: "/teller", memberApi: api });
+    renderApp(board(), { path: "/board", memberApi: api });
 
     fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
 

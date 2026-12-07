@@ -56,7 +56,7 @@ public class MemberQueryController {
     }
 
     @QueryMapping
-    @PreAuthorize(Permissions.STAFF_READERS)
+    @PreAuthorize(Permissions.TELLER_OR_BOARD)
     public MemberView member(@Argument UUID memberId) {
         return MemberView.of(queries.member(memberId));
     }

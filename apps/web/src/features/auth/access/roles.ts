@@ -36,9 +36,7 @@ export const CAN_ISSUE_ACTIVATION_CODES: AccessRequirement = { roles: [ROLES.tel
 /** Permissions of MS-01, which enforces them on every operation. */
 export const CAN_LIST_MEMBERS: AccessRequirement = { roles: [ROLES.teller, ROLES.board] };
 
-export const CAN_VIEW_MEMBER: AccessRequirement = {
-  roles: [ROLES.teller, ROLES.board, ROLES.accountant],
-};
+export const CAN_VIEW_MEMBER: AccessRequirement = { roles: [ROLES.teller, ROLES.board] };
 
 export const CAN_REGISTER_CANDIDATES: AccessRequirement = { roles: [ROLES.teller] };
 

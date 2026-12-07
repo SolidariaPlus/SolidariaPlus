@@ -11,11 +11,7 @@ import {
 } from "../auth/access/roles";
 import { useAuth } from "../auth/hooks/useAuth";
 import { sessionWindow } from "../auth/session/session-start";
-import {
-  MemberCountsSection,
-  MemberLookupSection,
-  MyMembershipSection,
-} from "../members/HomeSections";
+import { MemberCountsSection, MyMembershipSection } from "../members/HomeSections";
 import { AppShell } from "../shell/AppShell";
 import { PageTitle } from "../shell/PageTitle";
 import { formatTime } from "../../shared/format";
@@ -52,8 +48,7 @@ export function HomePage({ storage, title = "Tu inicio", dashboardRole }: HomePa
       />
       <Stack spacing={2} sx={{ mb: 2 }}>
         {shows(ROLES.member) && <MyMembershipSection />}
-        {canListMembers && <MemberCountsSection />}
-        {shows(ROLES.accountant) && !canListMembers && <MemberLookupSection />}
+        {shows(ROLES.board) && <MemberCountsSection />}
       </Stack>
       <Box
         sx={{

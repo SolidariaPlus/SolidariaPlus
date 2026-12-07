@@ -15,7 +15,6 @@ final class Permissions {
     static final String TELLER = "hasRole('TELLER')";
     static final String BOARD = "hasRole('BOARD')";
     static final String TELLER_OR_BOARD = "hasAnyRole('TELLER', 'BOARD')";
-    static final String STAFF_READERS = "hasAnyRole('TELLER', 'BOARD', 'ACCOUNTANT')";
     static final String COMPLIANCE_DELEGATE = "hasRole('BOARD') and hasAuthority('FN_COMPLIANCE')";
     /** Staff, or the member asking about their own record (claim {@code mid} of MS-17). */
     static final String TELLER_BOARD_OR_OWNER = "hasAnyRole('TELLER', 'BOARD')"
