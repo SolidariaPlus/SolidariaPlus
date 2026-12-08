@@ -1,6 +1,6 @@
 import { createAuthClient, type FetchLike } from "@solidariaplus/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { testConfig } from "../../../test/fake-auth-client";
+import { testConfig } from "@solidariaplus/app-features/testing";
 import { TRANSACTION_STORAGE_KEY, WebPlatformAdapter } from "./web-platform-adapter";
 
 function encode(payload: unknown): string {

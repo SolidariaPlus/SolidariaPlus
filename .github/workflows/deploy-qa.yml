@@ -11,10 +11,13 @@
 #             of the HTTP API invoke URL, the only public origin of QA (no domain of our own)
 #   mobile    build the signed Android APK of apps/mobile on a GitHub-hosted runner and store it in
 #             the private mobile releases bucket of QA-A1 (KAN-77); no session needed
+#   desktop   build the Windows installer of apps/desktop on a GitHub-hosted Windows runner and
+#             store it under desktop/ in the same releases bucket (KAN-78); no session needed
 #   manifest  digests deployed in QA at this commit, uploaded as the artifact "release-manifest";
 #             promote-prod.yml copies exactly these digests to Production
 # Versions are semantic, from the Conventional Commits of each component (.github/scripts/version.sh),
-# and recorded as git tags <component>-v<version>.
+# and recorded as git tags <component>-v<version>. The desktop client also records which versions
+# reached each environment: desktop-qa-v<version> here and desktop-prod-v<version> on promotion.
 # The GitHub environment "qa" records the deployment for Jira (rule AR-02, .jira/config.yml).
 name: deploy-qa
 
@@ -38,6 +41,7 @@ jobs:
       services: ${{ steps.affected.outputs.services }}
       web: ${{ steps.affected.outputs.web }}
       mobile: ${{ steps.affected.outputs.mobile }}
+      desktop: ${{ steps.affected.outputs.desktop }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,10 +76,13 @@ jobs:
           if [ "$all" = true ] || echo "$changed" | grep -Eq '^(apps/web/|packages/|pnpm-lock.yaml)'; then web=true; fi
           mobile=false
           if [ "$all" = true ] || echo "$changed" | grep -Eq '^(apps/mobile/|packages/|pnpm-lock.yaml)'; then mobile=true; fi
-          echo "Affected services: $services; web: $web; mobile: $mobile"
+          desktop=false
+          if [ "$all" = true ] || echo "$changed" | grep -Eq '^(apps/desktop/|packages/|pnpm-lock.yaml)'; then desktop=true; fi
+          echo "Affected services: $services; web: $web; mobile: $mobile; desktop: $desktop"
           echo "services=$services" >> "$GITHUB_OUTPUT"
           echo "web=$web" >> "$GITHUB_OUTPUT"
           echo "mobile=$mobile" >> "$GITHUB_OUTPUT"
+          echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
 
   service:
     needs: affected
@@ -375,8 +382,116 @@ jobs:
           done
           aws ssm put-parameter --overwrite --type String --name /solidaria/qa/a1/deploy/mobile/version --value "$VERSION" >/dev/null
 
+  # The Windows installer needs a Windows runner, and the URL and the bucket belong to the account:
+  # the account runner reads the origin and the version, and stores what the Windows runner built.
+  desktop-target:
+    needs: affected
+    if: needs.affected.outputs.desktop == 'true'
+    runs-on: [self-hosted, qa-A1]
+    environment: qa
+    outputs:
+      origin: ${{ steps.target.outputs.origin }}
+      version: ${{ steps.target.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: A1
+      - name: Public origin of QA and version
+        id: target
+        run: |
+          set -euo pipefail
+          origin=$(aws ssm get-parameter --name /solidaria/qa/a1/platform/http-api-endpoint --query Parameter.Value --output text)
+          version=$(.github/scripts/version.sh desktop apps/desktop packages pnpm-lock.yaml)
+          echo "origin=${origin%/}" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  desktop-build:
+    needs: desktop-target
+    runs-on: windows-latest
+    environment: qa
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the Windows installer
+        env:
+          SOLIDARIA_PUBLIC_ORIGIN: ${{ needs.desktop-target.outputs.origin }}
+          SOLIDARIA_VERSION: ${{ needs.desktop-target.outputs.version }}
+        run: pnpm --filter @solidariaplus/desktop dist:qa
+      # Only to hand the files to the next job: the artifacts of a public repository are public.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-installer
+          path: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.exe.sha256
+          retention-days: 1
+          if-no-files-found: error
+
+  desktop-publish:
+    needs: [desktop-target, desktop-build]
+    runs-on: [self-hosted, qa-A1]
+    environment: qa
+    permissions:
+      contents: write # version tags
+      deployments: write
+    env:
+      VERSION: ${{ needs.desktop-target.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/assert-account
+        id: account
+        with:
+          environment: qa
+          slot: A1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-installer
+          path: desktop-installer
+      - name: Store the installer in the releases bucket
+        env:
+          ACCOUNT: ${{ steps.account.outputs.account-id }}
+        run: |
+          set -euo pipefail
+          bucket=$(.github/scripts/releases-bucket.sh qa "$AWS_REGION" "$ACCOUNT")
+          installer="solidariaplus-qa-v$VERSION.exe"
+          (cd desktop-installer && sha256sum --check "$installer.sha256")
+          for key in "desktop/$installer" desktop/solidariaplus-qa-latest.exe; do
+            aws s3 cp "desktop-installer/$installer" "s3://$bucket/$key" \
+              --content-type application/vnd.microsoft.portable-executable --only-show-errors
+            echo "Stored s3://$bucket/$key"
+          done
+          aws s3 cp "desktop-installer/$installer.sha256" "s3://$bucket/desktop/$installer.sha256" \
+            --content-type text/plain --only-show-errors
+          .github/scripts/version.sh --push desktop apps/desktop packages pnpm-lock.yaml >/dev/null
+          git tag "desktop-qa-v$VERSION" 2>/dev/null || true
+          git push --quiet origin "refs/tags/desktop-qa-v$VERSION"
+          aws ssm put-parameter --overwrite --type String --name /solidaria/qa/a1/deploy/desktop/version --value "$VERSION" >/dev/null
+
   manifest:
-    needs: [smoke, web, mobile-target, mobile-build, mobile-publish]
+    needs:
+      [
+        smoke,
+        web,
+        mobile-target,
+        mobile-build,
+        mobile-publish,
+        desktop-target,
+        desktop-build,
+        desktop-publish,
+      ]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: [self-hosted, qa-A1]
     environment: qa
@@ -413,6 +528,11 @@ jobs:
             --query Parameter.Value --output text 2>/dev/null || true)
           if [ -n "$mobile" ]; then
             manifest=$(echo "$manifest" | jq -c --arg v "$mobile" '.mobile = $v')
+          fi
+          desktop=$(aws ssm get-parameter --name /solidaria/qa/a1/deploy/desktop/version \
+            --query Parameter.Value --output text 2>/dev/null || true)
+          if [ -n "$desktop" ]; then
+            manifest=$(echo "$manifest" | jq -c --arg v "$desktop" '.desktop = $v')
           fi
           echo "$manifest" | jq . | tee release-manifest.json
           aws ssm put-parameter --overwrite --type String --name /solidaria/qa/release/tested-commit --value "${{ github.sha }}" >/dev/null

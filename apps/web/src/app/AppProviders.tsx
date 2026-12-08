@@ -1,12 +1,10 @@
 import { CssBaseline, ThemeProvider } from "@mui/material";
+import { AuthProvider, IdentityApiProvider, MemberApiProvider } from "@solidariaplus/app-features";
 import type { AuthClient } from "@solidariaplus/auth";
 import type { IdentityAccessApi } from "@solidariaplus/identity-api";
 import type { MemberManagementApi } from "@solidariaplus/member-api";
 import { solidariaTheme } from "@solidariaplus/ui/theme";
 import type { ReactNode } from "react";
-import { AuthProvider } from "../features/auth/context/AuthContext";
-import { IdentityApiProvider } from "../features/identity/IdentityApiContext";
-import { MemberApiProvider } from "../features/members/MemberApiContext";
 
 export interface AppProvidersProps {
   readonly authClient: AuthClient;

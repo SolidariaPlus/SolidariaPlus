@@ -1,0 +1,46 @@
+{
+  "name": "@solidariaplus/app-features",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@solidariaplus/auth": "workspace:*",
+    "@solidariaplus/identity-api": "workspace:*",
+    "@solidariaplus/member-api": "workspace:*",
+    "@solidariaplus/ui": "workspace:*"
+  },
+  "peerDependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/material": "^9.6.0",
+    "react": "^19.0.0",
+    "react-router": "^8.5.3",
+    "vitest": "^5.1.1"
+  },
+  "peerDependenciesMeta": {
+    "vitest": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/material": "^9.6.0",
+    "@solidariaplus/eslint-config": "workspace:*",
+    "@solidariaplus/tsconfig": "workspace:*",
+    "@types/react": "^19.3.0",
+    "eslint": "^10.15.0",
+    "react": "^19.3.1",
+    "react-router": "^8.5.3",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.1"
+  }
+}

@@ -1,0 +1,106 @@
+import {
+  test,
+  expect,
+  _electron as electron,
+  type ElectronApplication,
+  type Page,
+} from "@playwright/test";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startFakeGateway } from "./fake-gateway";
+
+const APP_PATH = join(__dirname, "../../out/main/index.js");
+
+test.describe.serial("desktop client against a fake gateway", () => {
+  let gateway: Awaited<ReturnType<typeof startFakeGateway>>;
+  let userData: string;
+  let app: ElectronApplication;
+  let page: Page;
+
+  const launch = async () => {
+    app = await electron.launch({ args: [APP_PATH, `--user-data-dir=${userData}`] });
+    page = await app.firstWindow();
+  };
+
+  const openSignInWindow = async () => {
+    const opened = app.waitForEvent("window");
+    await page.getByRole("button", { name: "Iniciar sesión" }).click();
+    const signIn = await opened;
+    await signIn.waitForLoadState();
+    return signIn;
+  };
+
+  test.beforeAll(async () => {
+    gateway = await startFakeGateway();
+    userData = mkdtempSync(join(tmpdir(), "solidaria-e2e-"));
+    await launch();
+  });
+
+  test.afterAll(async () => {
+    await app?.close();
+    await gateway.close();
+    rmSync(userData, { recursive: true, force: true });
+  });
+
+  test("gives the renderer the bridge and nothing of Node", async () => {
+    await expect(page.getByRole("button", { name: "Iniciar sesión" })).toBeVisible();
+    const globals = await page.evaluate(() => ({
+      bridge: Object.keys((window as unknown as { solidaria: object }).solidaria).sort(),
+      node: typeof (window as unknown as { require?: unknown }).require,
+    }));
+    expect(globals).toEqual({
+      bridge: [
+        "apiRequest",
+        "getConfig",
+        "onSessionChanged",
+        "restoreSession",
+        "signIn",
+        "signOut",
+      ],
+      node: "undefined",
+    });
+  });
+
+  test("allows a retry after closing the sign-in window", async () => {
+    const signIn = await openSignInWindow();
+    expect(await signIn.evaluate(() => "solidaria" in window)).toBe(false);
+    await signIn.close();
+
+    await expect(page.getByRole("button", { name: "Iniciar sesión" })).toBeEnabled();
+  });
+
+  test("signs in inside the application and stores the refresh token encrypted", async () => {
+    const signIn = await openSignInWindow();
+    // The window closes as soon as the redirect is intercepted.
+    await signIn.getByRole("link", { name: "Entrar" }).click({ noWaitAfter: true });
+
+    await expect(page.getByRole("heading", { name: "Panel de ventanilla" })).toBeVisible();
+    const stored = join(userData, "solidaria.refresh_token");
+    expect(existsSync(stored)).toBe(true);
+    expect(readFileSync(stored).includes("refresh-e2e-secret")).toBe(false);
+  });
+
+  test("reads the members of MS-01 through the main process", async () => {
+    await page.getByRole("link", { name: "Ver socios" }).click();
+
+    await expect(page.getByText("000007")).toBeVisible();
+    const call = gateway.requests.find((request) => request.path.endsWith("/graphql"));
+    expect(call?.authorization).toMatch(/^Bearer /);
+  });
+
+  test("restores the session after reopening the application", async () => {
+    await app.close();
+    await launch();
+
+    await expect(page.getByRole("heading", { name: "Panel de ventanilla" })).toBeVisible();
+  });
+
+  test("signs out and forgets the session", async () => {
+    await page.getByRole("button", { name: "Cerrar sesión" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Cerrar sesión" }).click();
+
+    await expect(page.getByRole("heading", { name: "Cerraste sesión" })).toBeVisible();
+    expect(existsSync(join(userData, "solidaria.refresh_token"))).toBe(false);
+  });
+});

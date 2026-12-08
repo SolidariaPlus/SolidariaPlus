@@ -1,101 +1,55 @@
-import { join } from "node:path";
-import { app, BrowserWindow, ipcMain } from "electron";
-import { createWindowManager } from "./windows/window-manager.js";
-import { loadMainRuntimeConfig } from "./config/runtime-config.js";
-import { getMainAuthClient } from "./auth/main-auth-client.js";
-import { IPC_CHANNELS } from "./ipc/channels.js";
-
-const preloadPath = join(__dirname, "../preload/index.js");
+import { createAuthClient } from "@solidariaplus/auth";
+import { IPC } from "@shared/ipc";
+import { app, type BrowserWindow } from "electron";
+import { createApiForwarder } from "./api/api-forwarder.js";
+import { AuthWindow } from "./auth/auth-window.js";
+import { ElectronPlatformAdapter } from "./auth/electron-platform-adapter.js";
+import { SafeStorageRefreshTokenVault } from "./auth/safe-storage-vault.js";
+import { SessionService } from "./auth/session-service.js";
+import { desktopAppId, loadDesktopConfig } from "./config/desktop-config.js";
+import { registerHandlers } from "./ipc/register-handlers.js";
+import { createMainWindow } from "./windows/main-window.js";
 
 let mainWindow: BrowserWindow | undefined;
-const windowManager = createWindowManager({
-  preloadPath,
-  rendererUrl: process.env["ELECTRON_RENDERER_URL"],
-});
-const authClient = getMainAuthClient();
 
-async function initializeApp(): Promise<void> {
-  try {
-    const config = await loadMainRuntimeConfig();
-    await authClient.initialize(config);
-    authClient.setMainWindow(mainWindow!);
-    authClient.setEvents({
-      onAuthStateChange: (claims) => {
-        mainWindow?.webContents.send(IPC_CHANNELS.AUTH.STATE_CHANGED, claims);
-      },
-      onSignInStarted: () => {
-        mainWindow?.webContents.send("auth:sign-in-started");
-      },
-      onSignInCompleted: (claims) => {
-        mainWindow?.webContents.send("auth:sign-in-completed", claims);
-      },
-      onSignInFailed: (error) => {
-        mainWindow?.webContents.send("auth:sign-in-failed", error.message);
-      },
-      onSignOutCompleted: (scope) => {
-        mainWindow?.webContents.send("auth:sign-out-completed", scope);
-      },
-      onError: (error) => {
-        mainWindow?.webContents.send("auth:error", error.message);
-      },
-    });
-  } catch (error) {
-    console.error("[main] Failed to initialize app:", error);
-    app.quit();
-  }
-}
+function start(): void {
+  const config = loadDesktopConfig();
+  const authWindow = new AuthWindow({
+    issuer: config.issuer,
+    redirectUri: config.redirectUri,
+    parent: () => mainWindow,
+  });
+  const client = createAuthClient(
+    config,
+    new ElectronPlatformAdapter(authWindow, new SafeStorageRefreshTokenVault()),
+  );
+  client.subscribe((claims) => mainWindow?.webContents.send(IPC.sessionChanged, claims));
 
-function createMainWindow(): void {
-  mainWindow = windowManager.createMainWindow();
-  windowManager.setupWindowControls();
+  registerHandlers({
+    config,
+    sessions: new SessionService(client, () => authWindow.focus()),
+    forward: createApiForwarder(config, client.fetch),
+    mainWindow: () => mainWindow,
+  });
 
+  mainWindow = createMainWindow();
   mainWindow.on("closed", () => {
     mainWindow = undefined;
   });
 }
 
-function setupWindowIpcHandlers(): void {
-  ipcMain.handle(IPC_CHANNELS.WINDOW.MINIMIZE, () => {
-    mainWindow?.minimize();
+// One instance only: two would rotate the same refresh token and MS-17 would revoke the session.
+if (app.requestSingleInstanceLock()) {
+  app.setAppUserModelId(desktopAppId());
+  app.on("second-instance", () => {
+    if (mainWindow?.isMinimized()) mainWindow.restore();
+    mainWindow?.focus();
   });
-
-  ipcMain.handle(IPC_CHANNELS.WINDOW.MAXIMIZE, () => {
-    if (mainWindow?.isMaximized()) {
-      mainWindow.unmaximize();
-    } else {
-      mainWindow?.maximize();
-    }
+  app.on("window-all-closed", () => app.quit());
+  app.whenReady().then(start, (error: unknown) => {
+    console.error("[main] Failed to start:", error);
+    app.quit();
   });
-
-  ipcMain.handle(IPC_CHANNELS.WINDOW.CLOSE, () => {
-    mainWindow?.close();
-  });
-
-  ipcMain.handle(IPC_CHANNELS.WINDOW.IS_MAXIMIZED, () => {
-    return mainWindow?.isMaximized() ?? false;
-  });
+} else {
+  app.quit();
 }
-
-function setupAppIpcHandlers(): void {
-  ipcMain.handle(IPC_CHANNELS.APP.GET_VERSION, () => app.getVersion());
-  ipcMain.handle(IPC_CHANNELS.APP.QUIT, () => app.quit());
-}
-
-app.whenReady().then(async () => {
-  await initializeApp();
-  createMainWindow();
-  setupWindowIpcHandlers();
-  setupAppIpcHandlers();
-
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
-      setupWindowIpcHandlers();
-    }
-  });
-});
-
-app.on("window-all-closed", () => {
-  authClient.destroy();
-  if (process.platform !== "darwin") app.quit();
-});
