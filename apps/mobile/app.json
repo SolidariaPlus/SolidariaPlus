@@ -5,11 +5,17 @@
     "version": "0.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "com.solidariaplus.mobile"
     },
     "android": {
-      "package": "com.solidariaplus.mobile"
+      "package": "com.solidariaplus.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1E3A8A"
+      }
     },
     "plugins": [
       "expo-status-bar",
