@@ -23,6 +23,11 @@ ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
 REGION="$(python3 .github/scripts/accounts.py region "$ENVIRONMENT")"
 BUCKET="solidaria-tfstate-${ENVIRONMENT}-${SLOT_LOWER}-${ACCOUNT}"
 
+# The bucket of the mobile releases must exist before Terraform configures it.
+if [ "$SLOT_LOWER/$ROOT" = "a1/infra" ] && { [ "$COMMAND" = plan ] || [ "$COMMAND" = apply ]; }; then
+  .github/scripts/releases-bucket.sh "$ENVIRONMENT" "$REGION" "$ACCOUNT" >/dev/null
+fi
+
 export TF_IN_AUTOMATION=1
 export TF_INPUT=0
 terraform -chdir="$DIR" init -reconfigure \

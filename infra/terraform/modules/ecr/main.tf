@@ -10,7 +10,7 @@ variable "pull_account_ids" {
 }
 
 variable "keep_images" {
-  description = "Number of sha-* images kept per repository (Learner Lab storage budget)."
+  description = "Number of versioned images kept per repository (Learner Lab storage budget)."
   type        = number
   default     = 15
 }
@@ -54,6 +54,17 @@ resource "aws_ecr_lifecycle_policy" "this" {
         selection = {
           tagStatus     = "tagged"
           tagPrefixList = ["sha-"]
+          countType     = "imageCountMoreThan"
+          countNumber   = var.keep_images
+        }
+        action = { type = "expire" }
+      },
+      {
+        rulePriority = 3
+        description  = "Keep the latest v* images"
+        selection = {
+          tagStatus     = "tagged"
+          tagPrefixList = ["v"]
           countType     = "imageCountMoreThan"
           countNumber   = var.keep_images
         }

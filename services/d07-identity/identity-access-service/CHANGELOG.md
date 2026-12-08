@@ -4,6 +4,11 @@ All notable changes to identity-access-service are documented here by release-pl
 
 ## Unreleased
 
+### Bug Fixes
+
+- The mobile sign-in returns to the app (KAN-77): the redirect to `ec.solidariaplus.mobile:/oauth2/callback`
+  no longer gets the `/auth` context path in front, which left the member in the web client.
+
 ### Features
 
 - Hexagonal service base (KAN-2 §5.7): domain, application ports and adapters for OAuth 2.1, pages,

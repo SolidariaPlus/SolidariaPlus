@@ -24,6 +24,7 @@ jobs:
     outputs:
       qa_commit: ${{ steps.commit.outputs.qa_commit }}
       services: ${{ steps.manifest.outputs.services }}
+      mobile: ${{ steps.manifest.outputs.mobile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,6 +61,9 @@ jobs:
           jq . manifest/release-manifest.json
           services=$(jq -c '[.services[] | . + {slot_lower: (.slot | ascii_downcase), runner: ("prod-" + .slot)}]' manifest/release-manifest.json)
           echo "services=$services" >> "$GITHUB_OUTPUT"
+          mobile=$(jq -r '.mobile // empty' manifest/release-manifest.json)
+          [[ -z "$mobile" || "$mobile" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid mobile version: $mobile"; exit 1; }
+          echo "mobile=$mobile" >> "$GITHUB_OUTPUT"
 
   promote:
     needs: verify
@@ -101,7 +105,8 @@ jobs:
           qa_token=$(aws ecr get-login-password --region "$qa_region")
           prod_token=$(aws ecr get-login-password --region "$AWS_REGION")
           tag=$(aws ecr describe-images --region "$qa_region" --registry-id "$qa_account" --repository-name "$SERVICE" \
-            --image-ids "imageDigest=$DIGEST" --query 'imageDetails[0].imageTags[0]' --output text)
+            --image-ids "imageDigest=$DIGEST" --query 'imageDetails[0].imageTags' --output text \
+            | tr '\t' '\n' | sort -V | tail -1)
           if aws ecr describe-images --repository-name "$SERVICE" --image-ids "imageDigest=$DIGEST" >/dev/null 2>&1; then
             echo "$SERVICE@$DIGEST is already in the Production registry"
           else
@@ -120,3 +125,93 @@ jobs:
         run: .github/scripts/helm-deploy.sh prod "$SLOT" "$SERVICE" "$DIGEST"
       - name: Smoke tests
         run: .github/scripts/smoke.sh prod "$SERVICE"
+
+  # The URL is compiled into the APK, so Production builds its own from the code and the version
+  # released in QA (git tag mobile-v<version>).
+  mobile-target:
+    needs: verify
+    if: needs.verify.outputs.mobile != ''
+    runs-on: [self-hosted, prod-A1]
+    environment: production
+    outputs:
+      origin: ${{ steps.target.outputs.origin }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: prod
+          slot: A1
+      - name: Public origin of Production
+        id: target
+        run: |
+          origin=$(aws ssm get-parameter --name /solidaria/prod/a1/platform/http-api-endpoint --query Parameter.Value --output text)
+          echo "origin=${origin%/}" >> "$GITHUB_OUTPUT"
+
+  mobile-build:
+    needs: [verify, mobile-target]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/mobile-v${{ needs.verify.outputs.mobile }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MOBILE_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::Missing secret MOBILE_KEYSTORE_BASE64 in the production environment (apps/mobile/README.md)"; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/mobile-release.keystore"
+      - name: Build the signed APK
+        env:
+          SOLIDARIA_PUBLIC_ORIGIN: ${{ needs.mobile-target.outputs.origin }}
+          SOLIDARIA_KEYSTORE: ${{ runner.temp }}/mobile-release.keystore
+          SOLIDARIA_KEYSTORE_PASSWORD: ${{ secrets.MOBILE_KEYSTORE_PASSWORD }}
+          SOLIDARIA_VERSION: ${{ needs.verify.outputs.mobile }}
+        run: pnpm --filter @solidariaplus/mobile apk:prod
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-apk
+          path: apps/mobile/dist/*.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  mobile-publish:
+    needs: [verify, mobile-build]
+    runs-on: [self-hosted, prod-A1]
+    environment: production
+    env:
+      VERSION: ${{ needs.verify.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        id: account
+        with:
+          environment: prod
+          slot: A1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mobile-apk
+          path: mobile-apk
+      - name: Store the APK in the mobile releases bucket
+        env:
+          ACCOUNT: ${{ steps.account.outputs.account-id }}
+        run: |
+          set -euo pipefail
+          bucket=$(.github/scripts/releases-bucket.sh prod "$AWS_REGION" "$ACCOUNT")
+          apk="mobile-apk/solidariaplus-prod-v$VERSION.apk"
+          for key in "mobile/solidariaplus-prod-v$VERSION.apk" mobile/solidariaplus-prod-latest.apk; do
+            aws s3 cp "$apk" "s3://$bucket/$key" --content-type application/vnd.android.package-archive --only-show-errors
+            echo "Stored s3://$bucket/$key"
+          done
+          aws ssm put-parameter --overwrite --type String --name /solidaria/prod/a1/deploy/mobile/version --value "$VERSION" >/dev/null
