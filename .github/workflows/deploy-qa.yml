@@ -317,9 +317,13 @@ jobs:
       - name: Signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.MOBILE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.MOBILE_KEYSTORE_PASSWORD }}
         run: |
           [ -n "$KEYSTORE_BASE64" ] || { echo "::error::Missing secret MOBILE_KEYSTORE_BASE64 in the qa environment (apps/mobile/README.md)"; exit 1; }
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/mobile-release.keystore"
+          # Fails here in seconds instead of at the end of the Gradle build.
+          keytool -list -keystore "$RUNNER_TEMP/mobile-release.keystore" -storepass:env KEYSTORE_PASSWORD -alias solidariaplus > /dev/null ||
+            { echo "::error::MOBILE_KEYSTORE_PASSWORD or the solidariaplus alias does not match MOBILE_KEYSTORE_BASE64 in the qa environment (apps/mobile/README.md)"; exit 1; }
       - name: Build the signed APK
         env:
           SOLIDARIA_PUBLIC_ORIGIN: ${{ needs.mobile-target.outputs.origin }}

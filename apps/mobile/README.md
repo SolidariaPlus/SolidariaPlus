@@ -1,134 +1,168 @@
 # @solidariaplus/mobile
 
-Android client for members (Expo, React Native). Staff accounts get an "access denied" screen; they
-use the web and desktop clients.
+Android app for members, built with Expo and React Native. Staff accounts get "access denied".
 
-Sign-in, activation and the second factor are the pages of MS-17, opened in a browser tab with
-Authorization Code + PKCE (client `solidaria-mobile`). The refresh token is stored with
-`expo-secure-store`; the access token lives in memory.
+- **Auth:** OAuth 2.0 Authorization Code + PKCE against MS-17, in a browser tab.
+  Client `solidaria-mobile`, redirect `ec.solidariaplus.mobile:/oauth2/callback`.
+- **Tokens:** refresh token in `expo-secure-store`, access token in memory.
+- **Package:** `com.solidariaplus.mobile` (`arm64-v8a`). Expo Go is not supported (custom scheme).
 
-Expo Go cannot be used: the redirect URI `ec.solidariaplus.mobile:/oauth2/callback` needs the custom
-scheme of a development build.
+## Structure
 
-## Run on a phone against the local backend
+```text
+apps/mobile/
+├── app.json          # Expo config: package, scheme, icons, plugins
+├── assets/           # launcher icons
+├── environments/     # public URLs per environment (qa.json)
+├── scripts/          # APK build and signing key
+└── src/
+    ├── auth/         # session, PKCE, secure storage
+    ├── config/       # runtime configuration
+    ├── member/       # membership data and certificate
+    ├── screens/      # app screens
+    ├── test/         # test fakes
+    └── ui/           # shared components and theme
+```
 
-1. Enable USB debugging on the phone and check that `adb devices` lists it. On Xiaomi phones also
-   enable "Install via USB".
-2. Start the backend and the web client as described in [`apps/web/README.md`](../web/README.md). The
-   app reaches the services through the Vite proxy on port 5173.
-3. From the repository root, in PowerShell:
+Shared packages: `@solidariaplus/auth`, `@solidariaplus/member-api`.
+
+## Requirements
+
+Node and pnpm (`.tool-versions`), JDK 17, Android SDK, and a phone with USB debugging
+(Xiaomi: also "Install via USB").
+
+Run all commands in PowerShell, from the repository root:
 
 ```powershell
+pnpm install
 $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
 $env:Path+=";$env:ANDROID_HOME\platform-tools"
-adb reverse tcp:5173 tcp:5173   # web, auth and APIs
-adb reverse tcp:4566 tcp:4566   # certificate downloads (LocalStack)
-adb reverse tcp:8082 tcp:8082   # Metro (8081 belongs to MS-01)
+adb devices
+```
+
+## Development (local backend)
+
+Start the backend and the web client first ([`apps/web/README.md`](../web/README.md)).
+
+```powershell
+adb reverse tcp:5173 tcp:5173   # web, auth, APIs (Vite proxy)
+adb reverse tcp:4566 tcp:4566   # LocalStack (certificates)
+adb reverse tcp:8082 tcp:8082   # Metro (8081 is used by MS-01)
 
 pnpm turbo run build --filter=@solidariaplus/mobile^...
 cd apps\mobile
-pnpm exec expo run:android --port 8082   # first time, or after changing native dependencies
+pnpm exec expo run:android --port 8082          # first run or native changes
 pnpm exec expo start --dev-client --port 8082   # afterwards
 ```
 
-`adb reverse` is lost when the cable is unplugged: run it again.
+- Run `adb reverse` again after unplugging the phone.
+- Default URL is `http://localhost:5173`. To override it, copy `.env.example` to `.env.local` and set
+  `EXPO_PUBLIC_ISSUER` and `EXPO_PUBLIC_API_ENDPOINT`.
+- Test account: a teller registers the candidate, the board admits them, a teller issues the
+  activation code. In the app: "Iniciar sesión" → "Activa tu cuenta con el código de ventanilla".
 
-To get a member account: a teller registers the candidate in the web, the board admits it, and a
-teller issues the activation code. On the phone tap "Iniciar sesión" and then "Activa tu cuenta con
-el código de ventanilla".
+## Release APK
 
-## Standalone APK per environment
+A release APK is standalone (no Metro) and has its URLs compiled in.
 
-A release APK carries its JavaScript, so it runs without Metro or a cable. Each environment is one
-file in `environments/` with its `issuer` and `apiEndpoint` (public HTTPS URLs, not secrets). All
-builds are the same app (`com.solidariaplus.mobile`): installing one replaces the other.
+### Signing key (once)
 
 ```powershell
-pnpm --filter @solidariaplus/mobile apk:key   # once: creates the signing key
-pnpm --filter @solidariaplus/mobile apk:qa    # dist\solidariaplus-qa-<version>.apk
-adb install -r apps\mobile\dist\solidariaplus-qa-0.0.0.apk
+pnpm --filter @solidariaplus/mobile apk:key
 ```
 
-- The key and its password are in `%USERPROFILE%\.solidariaplus\`. Back that folder up: without it an
-  installed app cannot be updated. Never copy it into the repository, which is public.
-- A phone holding the development build must uninstall it first, because the signature differs
-  (`adb uninstall com.solidariaplus.mobile`).
-- On Windows the script builds in `C:\spb` (`SOLIDARIA_BUILD_DIR`) and needs ninja 1.12 or later,
-  taken from CLion or from `SOLIDARIA_NINJA`.
-- The URL is compiled into the APK: if the environment gets a new one, edit its file and build again.
+Stored in `%USERPROFILE%\.solidariaplus\`. **Back it up and never commit it:** without it, installed
+apps cannot be updated.
 
-### Built by the pipeline
+### QA
 
-A push to `qa` that touches `apps/mobile`, `packages` or the lockfile runs the `mobile-*` jobs of
-`deploy-qa.yml`. They build the APK with the current URL of the QA HTTP API and store it in the private
-bucket `solidaria-qa-a1-mobile-releases-<account>` (Terraform `envs/qa/a1`):
+URLs come from `environments/qa.json`.
 
-- `mobile/solidariaplus-qa-latest.apk`
-- `mobile/solidariaplus-qa-v<version>.apk`
+```powershell
+$env:SOLIDARIA_VERSION="1.0.0"   # default: 0.0.0
+pnpm --filter @solidariaplus/mobile apk:qa
+adb install -r apps\mobile\dist\solidariaplus-qa-v1.0.0.apk
+```
 
-Download it with the credentials of the QA account:
+### Production
+
+```powershell
+$env:SOLIDARIA_PUBLIC_ORIGIN="https://<production-api-host>"
+$env:SOLIDARIA_VERSION="1.0.0"
+pnpm --filter @solidariaplus/mobile apk:prod
+adb install -r apps\mobile\dist\solidariaplus-prod-v1.0.0.apk
+```
+
+### Notes
+
+- All builds share one package name. To switch between a development and a release build, run
+  `adb uninstall com.solidariaplus.mobile` first (different signature).
+- Android rejects installing a lower version over a higher one.
+- On Windows the script builds in `C:\spb` (`SOLIDARIA_BUILD_DIR`) and needs ninja ≥ 1.12
+  (bundled with CLion, or set `SOLIDARIA_NINJA`).
+
+## Tests and checks
+
+```powershell
+pnpm turbo run lint typecheck test --filter=@solidariaplus/mobile   # all
+pnpm --filter @solidariaplus/mobile test                            # Jest only (after a build)
+```
+
+## CI/CD
+
+| Environment | Trigger                                                         | Workflow           | API URL                   |
+| ----------- | --------------------------------------------------------------- | ------------------ | ------------------------- |
+| QA          | push to `qa` touching `apps/mobile`, `packages` or the lockfile | `deploy-qa.yml`    | QA HTTP API (SSM)         |
+| Production  | merge of `qa` into `main`                                       | `promote-prod.yml` | Production HTTP API (SSM) |
+
+**Secrets**, required in the GitHub environments `qa` and `production`:
+
+```powershell
+$env_name="qa"   # or "production"
+$dir="$env:USERPROFILE\.solidariaplus"
+$password=((Get-Content "$dir\signing.properties") -match '^password=') -replace '^password=',''
+gh secret set MOBILE_KEYSTORE_PASSWORD --env $env_name --body "$password"
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$dir\mobile-release.keystore")) | gh secret set MOBILE_KEYSTORE_BASE64 --env $env_name
+```
+
+**Versioning:** semantic, from Conventional Commits (`.github/scripts/version.sh`). First release
+`1.0.0`; `fix` → patch, `feat` → minor, breaking change → major. Git tag: `mobile-v<version>`.
+`versionCode` = major × 10000 + minor × 100 + patch. Production builds the tag released in QA.
+
+## APK storage (AWS S3)
+
+Private buckets, written by the pipeline (`.github/scripts/releases-bucket.sh`):
+
+| Environment | Bucket                                           | Objects                                                                              |
+| ----------- | ------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| QA          | `solidaria-qa-a1-mobile-releases-<account-id>`   | `mobile/solidariaplus-qa-v<version>.apk`<br>`mobile/solidariaplus-qa-latest.apk`     |
+| Production  | `solidaria-prod-a1-mobile-releases-<account-id>` | `mobile/solidariaplus-prod-v<version>.apk`<br>`mobile/solidariaplus-prod-latest.apk` |
+
+Download the latest QA APK (needs current AWS Academy credentials):
 
 ```powershell
 $account = aws sts get-caller-identity --profile solidaria-qa-a1 --query Account --output text
-aws s3 cp "s3://solidaria-qa-a1-mobile-releases-$account/mobile/solidariaplus-qa-latest.apk" . --profile solidaria-qa-a1
+$bucket = "solidaria-qa-a1-mobile-releases-$account"
+aws s3 ls "s3://$bucket/mobile/" --profile solidaria-qa-a1
+aws s3 cp "s3://$bucket/mobile/solidariaplus-qa-latest.apk" . --profile solidaria-qa-a1
 ```
 
-The jobs need two secrets in the GitHub environment `qa`, set once from the local signing key:
+## Troubleshooting
 
-```powershell
-$dir = "$env:USERPROFILE\.solidariaplus"
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("$dir\mobile-release.keystore")) | gh secret set MOBILE_KEYSTORE_BASE64 --env qa
-((Get-Content "$dir\signing.properties") -match '^password=') -replace '^password=', '' | gh secret set MOBILE_KEYSTORE_PASSWORD --env qa
-```
+**Windows "path too long" in the development build** (`CreateProcess error=2`, `ninja: error`).
+Build the native app once from a short copy; repeat only if native dependencies or `app.json` change.
 
-### Versions and Production
+1. Copy the repository without `node_modules` to a short folder, e.g. `C:\spb`.
+2. In the copy, add `nodeLinker: hoisted` to `pnpm-workspace.yaml`, then run
+   `pnpm install --frozen-lockfile --ignore-scripts` and
+   `pnpm turbo run build --filter=@solidariaplus/mobile^...`.
+3. In the copy's `apps\mobile`: `node ..\..\node_modules\expo\bin\cli prebuild --platform android`.
+4. Enable Windows long paths and append to `android\app\build.gradle` (ninja ≥ 1.12):
+   ```groovy
+   android.defaultConfig.externalNativeBuild.cmake.arguments "-DCMAKE_MAKE_PROGRAM=C:/path/to/ninja.exe"
+   ```
+5. In the copy's `apps\mobile`: `node ..\..\node_modules\expo\bin\cli run:android --no-bundler`.
+6. In the real repository: `pnpm exec expo start --dev-client --port 8082`.
 
-The version is semantic and comes from the Conventional Commits that touch `apps/mobile`, `packages` or
-the lockfile (`.github/scripts/version.sh`): the first release is `1.0.0`, `fix` raises the patch, `feat`
-the minor and a breaking change the major. It is recorded as the git tag `mobile-v<version>` and is also
-the Android `versionName` (`versionCode` = major·10000 + minor·100 + patch).
-
-A merge of `qa` into `main` runs `promote-prod.yml`, which builds the Production APK from the tag of the
-version released in QA, with the URL of the Production HTTP API, and stores it in
-`solidaria-prod-a1-mobile-releases-<account>`. It needs the GitHub environment `production` with the same
-two secrets. To build one locally, set `SOLIDARIA_PUBLIC_ORIGIN` and run `pnpm apk:prod`.
-
-## Windows: "path too long" in the development build
-
-The native build fails when the repository lives in a deep folder (`CreateProcess error=2` or
-`ninja: error: ... No such file or directory`). The development APK holds only native code, so it can
-be built once from a short throwaway copy while Metro keeps serving the JavaScript from the real
-repository. Repeat this only when a native dependency or `app.json` changes.
-
-1. Copy the repository, without `node_modules`, to a short folder such as `C:\spb`.
-2. In the copy only, add `nodeLinker: hoisted` to `pnpm-workspace.yaml` and run
-   `pnpm install --frozen-lockfile --ignore-scripts`.
-3. In the copy, run `node ..\..\node_modules\expo\bin\cli prebuild --platform android` from
-   `apps\mobile`.
-4. The `ninja` of the Android SDK (CMake 3.22.1) cannot create paths over 260 characters. Append to
-   the copy's `android\app\build.gradle`, pointing to ninja 1.12 or later (CLion bundles one), with
-   Windows long paths enabled:
-
-```groovy
-android.defaultConfig.externalNativeBuild.cmake.arguments "-DCMAKE_MAKE_PROGRAM=C:/path/to/ninja.exe"
-```
-
-5. From the copy's `apps\mobile`, run `node ..\..\node_modules\expo\bin\cli run:android --no-bundler`.
-6. Back in the real repository, run `pnpm exec expo start --dev-client --port 8082`.
-
-## Configuration
-
-A development build uses `http://localhost:5173` by default. For another environment copy
-`.env.example` to `.env.local` and set `EXPO_PUBLIC_ISSUER` and `EXPO_PUBLIC_API_ENDPOINT`. Release
-builds have no default and refuse to start without them.
-
-## Checks
-
-```powershell
-pnpm turbo run lint typecheck test --filter=@solidariaplus/mobile
-```
-
-## Known limitation
-
-Signing out revokes the tokens and then opens MS-17 `/connect/logout` to end the browser session.
-`solidaria-mobile` has no post-logout redirect, so the tab stays open until the user closes it.
+**Sign-out:** the browser tab stays open until closed, because `solidaria-mobile` has no post-logout
+redirect.
