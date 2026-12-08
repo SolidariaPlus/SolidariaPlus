@@ -28,6 +28,11 @@ output "broker_public_ip" {
   value       = try(module.messaging[0].public_ip, null)
 }
 
+output "mobile_releases_bucket" {
+  description = "Bucket with the Android APK of the mobile client."
+  value       = try(module.mobile_releases_bucket[0].id, null)
+}
+
 output "alerts_topic_arn" {
   description = "SNS topic of the alerts."
   value       = module.alerting.topic_arn

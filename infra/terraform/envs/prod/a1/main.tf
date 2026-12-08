@@ -369,6 +369,18 @@ module "restricted_lists_bucket" {
 }
 
 # ---------------------------------------------------------------------------------------------
+# Android APK of the mobile client (KAN-77): private bucket written by promote-prod.yml. The APK holds
+# only public URLs, so SSE-S3 is enough. .github/scripts/releases-bucket.sh creates the bucket (see
+# modules/s3-bucket).
+# ---------------------------------------------------------------------------------------------
+module "mobile_releases_bucket" {
+  source = "../../../modules/s3-bucket"
+  count  = var.platform_slot ? 1 : 0
+
+  name = "${local.name}-mobile-releases-${data.aws_caller_identity.certificates.account_id}"
+}
+
+# ---------------------------------------------------------------------------------------------
 # Settings read by the services and the pipelines (/solidaria/<env>/<service>/...)
 # ---------------------------------------------------------------------------------------------
 module "service_settings" {
@@ -486,14 +498,14 @@ resource "random_password" "ms17_services_client" {
 
 # Values that the workflows and the platform root read (no account ids in workflows).
 resource "aws_ssm_parameter" "platform" {
-  for_each = {
+  for_each = merge(var.platform_slot ? { "mobile-releases-bucket" = module.mobile_releases_bucket[0].id } : {}, {
     "cluster-name"           = local.name
     "alb-security-group-id"  = aws_security_group.alb.id
     "node-security-group-id" = aws_security_group.nodes.id
     "vpc-id"                 = data.aws_vpc.this.id
     "http-api-endpoint"      = module.http_api.api_endpoint
     "apps-log-group"         = module.alerting.apps_log_group
-  }
+  })
 
   name  = "/solidaria/${var.environment}/${lower(var.slot)}/platform/${each.key}"
   type  = "String"
