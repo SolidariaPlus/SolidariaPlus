@@ -34,6 +34,11 @@ public class MembershipEventsConsumer {
         boolean handled = false;
         try {
             IncomingCloudEvent event = mapper.readValue(record.value(), IncomingCloudEvent.class);
+            // Other event types of these topics are not for MS-01.
+            if (InboundEventContract.validate(event) == null) {
+                handled = true;
+                return;
+            }
             // The events written while handling this one keep its correlation and cite it as their cause.
             CorrelationContext.set(event.correlationid() != null ? event.correlationid() : Uuids.v7(), event.id());
             dispatch(event);
@@ -60,7 +65,6 @@ public class MembershipEventsConsumer {
                 signals.restrictionReported(event.id(), memberId(event), Restriction.CREDIT_DELINQUENCY);
             case LOANS + "DelinquencyCleared.v1" ->
                 signals.restrictionCleared(event.id(), memberId(event), Restriction.CREDIT_DELINQUENCY);
-            // Other event types of these topics are not for MS-01.
             default -> {}
         }
     }

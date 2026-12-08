@@ -308,7 +308,7 @@ type Query {
 
   """
   Member by identifier (RF-01-10)
-  Roles: TELLER, BOARD, ACCOUNTANT
+  Roles: TELLER, BOARD
   """
   member(memberId: UUID!): Member!
 

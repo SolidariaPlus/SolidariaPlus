@@ -31,8 +31,8 @@ step 2, every change goes through the workflows.
 | 2   | Bootstrap PROD-A1   | The same with `prod A1` in the PROD-A1 account. Write both account ids in `accounts.yml` (`account_id`)                                                                                                                     | AC 4, KAN-28            |
 | 3   | First apply         | Merge to `qa` (and later `main`): `infra.yml` applies `envs/<env>/a1` with `session=off`. Its first job prints `aws sts get-caller-identity` on the runner                                                                  | KAN-28 "Done when"      |
 | 4   | Start a session     | Actions > session > `qa`, `start`: about 15 minutes (EKS control plane, ADR-123 order, add-ons, broker)                                                                                                                     | AC 5, KAN-29, KAN-31    |
-| 5   | Deploy to QA        | Push to `qa` (merge of `dev`): `deploy-qa.yml` builds `sample-service` once, pushes `sha-<commit>` to ECR, deploys it by digest and runs `curl https://<cloudfront>/auth/ping`                                              | AC 6, KAN-32, KAN-34    |
-| 6   | Observe             | Grafana by port forwarding from the bastion (`scripts/bastion.sh on qa A1`), CloudWatch Logs `/solidaria/solidaria-qa-a1/apps`, an alert e-mail with `[QA]` (scale `sample-service` to 0 for 2 minutes)                     | AC 8, KAN-33            |
+| 5   | Deploy to QA        | Push to `qa` (merge of `dev`): `deploy-qa.yml` builds each affected service once, pushes `sha-<commit>` to ECR, deploys it by digest and runs its smoke test                                                                | AC 6, KAN-32, KAN-34    |
+| 6   | Observe             | Grafana by port forwarding from the bastion (`scripts/bastion.sh on qa A1`), CloudWatch Logs `/solidaria/solidaria-qa-a1/apps`, an alert e-mail with `[QA]` (scale `identity-access-service` to 0 for 2 minutes)            | AC 8, KAN-33            |
 | 7   | Promote             | Pull request `qa` → `main`, approved by the professor: `infra.yml` applies Production and `promote-prod.yml` copies the same digest with `skopeo copy --preserve-digests` and deploys it (start a Production session first) | AC 6, AC 7, KAN-34 (M1) |
 | 8   | Learner Lab checks  | `infra/learner-lab-tests` in QA-A1 (and PROD-A1 where the region matters), then `99-cleanup.sh`                                                                                                                             | KAN-35                  |
 | 9   | Stop                | Actions > session > `qa` (and `production`), `stop`. The last step verifies that nothing with an hourly price remains. Then end the lab sessions                                                                            | AC 5                    |
@@ -47,8 +47,8 @@ and Aurora keep charging (KAN-11 §5.5). The budget alarms at 50 % and 80 % are 
   (`/solidaria/<env>/...`).
 - Every resource carries the tags `environment` (`qa` or `production`), `slot` and `managed-by`
   (principle E-07).
-- QA and Production differ only in `terraform/envs/*/*/terraform.tfvars` and the Helm values
-  (principle E-03, AC 7).
+- QA and Production are not identical: each has its own root under `terraform/envs/` and its own
+  Helm values. The pipeline does not compare them.
 - Versions of PostgreSQL, Valkey, Kafka and RabbitMQ are the same in `compose.yaml`,
   `terraform/modules` and the Helm values. Change them together.
 

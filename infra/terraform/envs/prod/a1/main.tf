@@ -1,5 +1,4 @@
-# Account slot A1 of one environment (KAN-29 to KAN-33). envs/qa/a1 and envs/prod/a1 contain the
-# same .tf files and differ only in terraform.tfvars (principle E-03; ci.yml checks it).
+# Account slot A1 of one environment (KAN-29 to KAN-33).
 #
 # Applied by the self-hosted runner of the account:
 #   infra.yml    on a push to qa (QA) or main (Production), with the current session value
@@ -104,6 +103,19 @@ resource "aws_vpc_security_group_egress_rule" "alb_nodes" {
   referenced_security_group_id = aws_security_group.nodes.id
 }
 
+# The ALB reaches the pods by IP (target-type ip), and the pods sit on the ENIs of the nodes. The
+# egress rule above is not enough: the nodes must admit the ALB. The AWS Load Balancer Controller
+# is meant to add this rule itself, but it does not in the Learner Lab (targets stay unhealthy with
+# Target.Timeout), so it is declared here, on a security group that survives the sessions.
+resource "aws_vpc_security_group_ingress_rule" "nodes_from_alb" {
+  security_group_id            = aws_security_group.nodes.id
+  description                  = "Pod ports from the ALB of the Ingress"
+  ip_protocol                  = "tcp"
+  from_port                    = 1024
+  to_port                      = 65535
+  referenced_security_group_id = aws_security_group.alb.id
+}
+
 locals {
   store_clients = {
     nodes   = aws_security_group.nodes.id
@@ -156,10 +168,11 @@ module "eks" {
     runner  = data.aws_security_group.runner.id
     bastion = module.bastion.security_group_id
   }
-  node_instance_types = var.node_instance_types
-  node_desired_size   = var.node_desired_size
-  node_min_size       = var.node_min_size
-  node_max_size       = var.node_max_size
+  node_instance_types   = var.node_instance_types
+  node_desired_size     = var.node_desired_size
+  node_min_size         = var.node_min_size
+  node_max_size         = var.node_max_size
+  system_addon_replicas = var.system_addon_replicas
 
   # The NAT route must exist before the nodes join; the log group before the control plane.
   depends_on = [module.network, module.alerting]
@@ -168,7 +181,7 @@ module "eks" {
 module "ecr" {
   source = "../../../modules/ecr"
 
-  repositories     = toset(var.services)
+  repositories     = toset(concat(var.services, ["web"])) # "web" is the image of the web client (apps/web)
   pull_account_ids = var.promotion_pull_account_ids
 }
 
@@ -235,7 +248,7 @@ module "messaging" {
   subnet_id                 = local.public_subnet_ids[0]
   client_security_group_ids = local.store_clients
   public_client_cidrs       = var.broker_public_client_cidrs
-  rabbitmq_jwks_url         = var.rabbitmq_jwks_url
+  rabbitmq_jwks_url         = "${module.http_api.api_endpoint}/auth/oauth2/jwks"
   messaging_dir             = local.messaging_dir
   ca_cert_pem               = module.pki[0].ca_cert_pem
   ca_private_key_pem        = module.pki[0].ca_private_key_pem
@@ -281,6 +294,7 @@ module "http_api" {
   source = "../../../modules/http-api"
 
   name                   = local.name
+  environment            = var.environment
   vpc_id                 = data.aws_vpc.this.id
   subnet_ids             = module.network.private_app_subnet_ids
   alb_security_group_id  = aws_security_group.alb.id
@@ -288,17 +302,6 @@ module "http_api" {
   cors_allow_origins     = var.cors_allow_origins
   throttling_rate_limit  = var.api_throttling_rate_limit
   throttling_burst_limit = var.api_throttling_burst_limit
-}
-
-module "edge" {
-  source = "../../../modules/edge"
-  count  = var.platform_slot ? 1 : 0
-
-  name         = local.name
-  environment  = var.environment
-  api_endpoint = module.http_api.api_endpoint
-  vpc_id       = data.aws_vpc.this.id
-  subnet_id    = local.public_subnet_ids[0]
 }
 
 # ---------------------------------------------------------------------------------------------

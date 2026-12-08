@@ -22,6 +22,7 @@ in through the identity-access-service (MS-17) and land on a dashboard for their
 | Routing      | React Router                                                                  |
 | Sign-in      | `@solidariaplus/auth` (OAuth 2.1 authorization code flow with PKCE)           |
 | Identity API | `@solidariaplus/identity-api`                                                 |
+| Member API   | `@solidariaplus/member-api` (GraphQL of MS-01)                                |
 | Build        | Vite                                                                          |
 | Tests        | Vitest, Testing Library, jsdom                                                |
 
@@ -29,11 +30,15 @@ in through the identity-access-service (MS-17) and land on a dashboard for their
 
 Prerequisites: Node.js 24, pnpm 11, Java 21 and Docker. Run every command from the repository root.
 
-1. Start the dependencies and the identity service:
+1. Start the dependencies, build the sign-in pages that MS-17 serves, and start the identity service
+   and the member service, each in its own terminal:
 
    ```bash
    docker compose --profile identity up -d --wait
+   pnpm install
+   pnpm turbo run build --filter=@solidariaplus/auth-portal...
    SPRING_PROFILES_ACTIVE=local ./gradlew :identity-access-service:bootRun
+   SPRING_PROFILES_ACTIVE=local ./gradlew :member-management-service:bootRun
    ```
 
 2. Install the packages, build the shared libraries and start the web client:
@@ -62,7 +67,15 @@ authenticator by scanning the QR code.
 | `isabel.ejem21`    | Accountant          |            | `/accounting` |
 | `sebastian.fict26` | External consultant |            | `/consulting` |
 
-The seeded members (numbers 1001 to 1004) must be activated before they can sign in.
+Staff are preloaded; members are not. A person becomes a member through the registration process:
+
+1. A teller registers the candidate (`/members/new`).
+2. The common bond is certified. With the `local` and `qa` profiles MS-01 simulates this decision of
+   MS-02 within a few seconds.
+3. A director admits the candidate with a certificate number (record of the member, `/members`).
+4. MS-17 creates the account; a teller issues an activation code (`/activation-codes/new`).
+5. The member activates the account at `/auth/activate` with the full member number (for example
+   `000001`) and signs in to `/member`.
 
 ## Configuration
 
@@ -79,8 +92,10 @@ environment.
 }
 ```
 
-During development Vite proxies `/auth` to the identity service, which keeps the browser on a single
-origin. Set `IDENTITY_ACCESS_URL` to change the target (default `http://localhost:8097`).
+During development Vite proxies `/auth` to the identity service and
+`/api/membership/member-management` to the member service, which keeps the browser on a single origin.
+Set `IDENTITY_ACCESS_URL` (default `http://localhost:8097`) or `MEMBER_MANAGEMENT_URL` (default
+`http://localhost:8081`) to change the targets.
 
 ## Authentication
 
@@ -109,14 +124,19 @@ Staff sessions last up to 10 hours and member web sessions up to 12 hours.
 | `/board`                      | `BOARD`                                    |
 | `/accounting`                 | `ACCOUNTANT`                               |
 | `/consulting`                 | `EXTERNAL_CONSULTANT`                      |
+| `/members`                    | `TELLER`, `BOARD`                          |
+| `/members/new`                | `TELLER`                                   |
+| `/members/:memberId`          | `TELLER`, `BOARD`                          |
 | `/activation-codes/new`       | `TELLER`                                   |
 | `/staff/authenticator-resets` | `BOARD` with `PRESIDENT` or `COMPLIANCE`   |
 | `/forbidden`                  | Signed in                                  |
 
 Route guards only improve the user experience. The services enforce authorization on every request.
 
-Dashboards currently show **demo data** from `packages/ui/src/dashboard/`. Replace it once the domain
-services expose their read models.
+Dashboards show the register of MS-01: counts for directors, the member actions for tellers and the
+own membership for a member. Accounting only shows the placeholder for its future modules. The register
+carries no names or other personal data. Savings, credit, cash and accounting appear once their services
+exist.
 
 ## Project structure
 
@@ -130,6 +150,7 @@ apps/web/
 │   │   ├── home/                # Role dashboards and forbidden page
 │   │   ├── shell/               # Header, page title, sign-out dialog
 │   │   ├── activation-codes/    # Teller: issue member activation codes
+│   │   ├── members/             # Member register, registration, admission and lifecycle
 │   │   ├── staff-authenticator/ # Board: reset a staff second factor
 │   │   └── identity/            # Identity API context
 │   ├── shared/                  # Formatting helpers
@@ -158,3 +179,5 @@ apps/web/
 | The authenticator code is always rejected    | Delete old Solidaria+ entries in the authenticator app and check the device clock.                                                                          |
 | `Port 5173 is already in use`                | Stop the other process. The port is fixed because it is part of the registered redirect URI.                                                                |
 | `Cannot find module '@solidariaplus/auth'`   | Build the shared libraries (step 2 of [Getting started](#getting-started)).                                                                                 |
+| The sign-in page is blank                    | Build the sign-in pages before starting MS-17 (step 1 of [Getting started](#getting-started)).                                                              |
+| Member screens cannot connect                | Start `member-management-service` (port 8081).                                                                                                              |

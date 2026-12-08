@@ -107,13 +107,21 @@ class ResilienceIntegrationTest extends AcceptanceTestBase {
     void retriesAndThenParksARecordThatKeepsFailing() {
         UUID eventId = Uuids.v7();
         UUID unknownMember = Uuids.v7();
+        Map<String, Object> data = Map.of(
+                "memberId",
+                unknownMember,
+                "kycFileId",
+                Uuids.v7(),
+                "bondType",
+                "FAMILY_GROUP",
+                "decidedAt",
+                "2026-01-02T00:00:00Z");
         String event = mapper.writeValueAsString(Map.of(
-                "id",
-                eventId,
-                "type",
-                "ec.solidariaplus.membership.BondCertified.v1",
-                "data",
-                Map.of("memberId", unknownMember)));
+                "specversion", "1.0",
+                "id", eventId,
+                "source", "/services/smart-kyc-onboarding-service",
+                "type", "ec.solidariaplus.membership.BondCertified.v1",
+                "data", data));
 
         kafka.send("smart-kyc-onboarding.events", unknownMember.toString(), event)
                 .join();

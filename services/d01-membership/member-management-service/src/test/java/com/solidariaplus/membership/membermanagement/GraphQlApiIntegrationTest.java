@@ -110,7 +110,7 @@ class GraphQlApiIntegrationTest extends IntegrationTestBase {
         allowed.put("{ me { memberId } }", List.of("MEMBER"));
         allowed.put("{ eligibility(memberId: " + uuid + ") { version } }", List.of("TELLER", "BOARD"));
         allowed.put("{ certificateDownload(memberId: " + uuid + ") { downloadUrl } }", List.of("TELLER", "BOARD"));
-        allowed.put("{ member(memberId: " + uuid + ") { memberId } }", List.of("TELLER", "BOARD", "ACCOUNTANT"));
+        allowed.put("{ member(memberId: " + uuid + ") { memberId } }", List.of("TELLER", "BOARD"));
         allowed.put("{ members { totalCount } }", List.of("TELLER", "BOARD"));
         allowed.put(
                 "mutation { registerCandidate(input: {fullName: \"A\", identityNumber: \"1\", "
@@ -173,7 +173,7 @@ class GraphQlApiIntegrationTest extends IntegrationTestBase {
         signals.bondCertified(Uuids.v7(), memberId);
         admit(memberId).execute().path("admitMember.certificateNumber").hasValue();
 
-        as(null, "ROLE_ACCOUNTANT")
+        as(null, "ROLE_TELLER")
                 .document(MEMBER)
                 .variable("id", memberId)
                 .execute()

@@ -4,8 +4,11 @@
 #             build logic or chart changed (all of them on a manual run)
 #   service   on the runner of the QA account of the service: build the image once, scan it with
 #             Trivy, push sha-<commit> to the ECR repository of that account, deploy it by digest
-#             with helm upgrade --atomic, run the smoke tests
-#   web       build the web client on GitHub, publish it to the S3 bucket and CloudFront of QA-A1
+#             with helm upgrade --atomic
+#   entry     wire the HTTP API to the ALB of the Ingress when it is not wired yet (second pass of
+#             infra apply), then smoke: rollout and a request through the HTTP API per service
+#   web       build the web client image, push it to ECR and deploy it by digest: it is served at "/"
+#             of the HTTP API invoke URL, the only public origin of QA (no domain of our own)
 #   manifest  digests deployed in QA at this commit, uploaded as the artifact "release-manifest";
 #             promote-prod.yml copies exactly these digests to Production
 # The GitHub environment "qa" records the deployment for Jira (rule AR-02, .jira/config.yml).
@@ -123,62 +126,115 @@ jobs:
           slot: ${{ matrix.service.slot }}
       - name: Deploy by digest
         run: .github/scripts/helm-deploy.sh qa "$SLOT" "$SERVICE" "${{ steps.push.outputs.digest }}"
-      - name: Smoke tests
-        run: .github/scripts/smoke.sh qa "$SERVICE"
 
-  web-build:
-    needs: affected
-    if: needs.affected.outputs.web == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .tool-versions
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # The trailing "..." builds the workspace packages the web imports (auth, identity-api) first.
-      - run: pnpm --filter "@solidariaplus/web..." build
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-dist
-          path: apps/web/dist
-          retention-days: 30
-
-  web-publish:
-    needs: web-build
+  # The routes of the HTTP API exist only when Terraform finds the ALB that the Ingress created
+  # (modules/http-api: second pass of session-start). The first deployment of a session creates
+  # that ALB, so the entry is wired here, once, before any smoke test goes through it.
+  entry:
+    needs: [affected, service]
+    if: needs.affected.outputs.services != '[]'
     runs-on: [self-hosted, qa-A1]
     environment: qa
+    env:
+      TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/assert-account
         with:
           environment: qa
           slot: A1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-dist
-          path: web-dist
-      - name: Publish to S3 (Cloudflare serves the bucket as the SPA origin)
-        env:
-          WEB_ORIGIN: https://qa.solidariaplus.ec
+      - name: Wire the HTTP API to the ALB of the Ingress
         run: |
-          bucket=$(aws ssm get-parameter --name /solidaria/qa/edge/web-bucket --query Parameter.Value --output text)
-          jq -n --arg origin "$WEB_ORIGIN" '{
-            issuer: ($origin + "/auth"),
-            clientId: "solidaria-web",
-            redirectUri: ($origin + "/callback"),
-            apiEndpoint: ($origin + "/api"),
-            scopes: ["openid", "offline_access"]
-          }' > web-dist/runtime-config.json
-          aws s3 sync web-dist "s3://$bucket" --delete --cache-control "public,max-age=300"
-          aws s3 cp web-dist/index.html "s3://$bucket/index.html" --cache-control "no-cache"
-          aws s3 cp web-dist/runtime-config.json "s3://$bucket/runtime-config.json" --cache-control "no-cache"
-          echo "Web client published to s3://$bucket; purge the Cloudflare cache of $WEB_ORIGIN if needed"
+          set -euo pipefail
+          cluster=solidaria-qa-a1
+          endpoint=$(aws ssm get-parameter --name /solidaria/qa/a1/platform/http-api-endpoint --query Parameter.Value --output text)
+          api_id=${endpoint#https://}; api_id=${api_id%%.*}
+
+          alb=""
+          for _ in $(seq 1 40); do
+            alb=$(aws resourcegroupstaggingapi get-resources --resource-type-filters elasticloadbalancing:loadbalancer \
+              --tag-filters "Key=elbv2.k8s.aws/cluster,Values=$cluster" \
+              --query 'ResourceTagMappingList[0].ResourceARN' --output text)
+            [ -n "$alb" ] && [ "$alb" != "None" ] && break
+            echo "Waiting for the ALB of the Ingress"; sleep 15
+          done
+          { [ -n "$alb" ] && [ "$alb" != "None" ]; } || { echo "::error::The ALB of the Ingress was not created"; exit 1; }
+          listener=$(aws elbv2 describe-listeners --load-balancer-arn "$alb" --output json \
+            | jq -r '.Listeners[] | select(.Port == 80) | .ListenerArn')
+          wired=$(aws apigatewayv2 get-integrations --api-id "$api_id" --output json | jq -r '.Items[0].IntegrationUri // ""')
+          routes=$(aws apigatewayv2 get-routes --api-id "$api_id" --query 'length(Items)' --output text)
+          echo "ALB listener: $listener"; echo "Wired to: ${wired:-nothing} ($routes routes)"
+          if [ "$wired" = "$listener" ] && [ "$routes" -ge 1 ]; then
+            echo "The HTTP API already points to this ALB"
+          else
+            .github/scripts/tf.sh qa A1 infra apply -var session=on
+          fi
+
+  smoke:
+    needs: [affected, entry]
+    if: needs.affected.outputs.services != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.affected.outputs.services) }}
+    runs-on: [self-hosted, "${{ matrix.service.runner }}"]
+    environment: qa
+    env:
+      SERVICE: ${{ matrix.service.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: ${{ matrix.service.slot }}
+      - uses: ./.github/actions/kube-auth
+        with:
+          environment: qa
+          slot: ${{ matrix.service.slot }}
+      - name: Smoke tests
+        run: .github/scripts/smoke.sh qa "$SERVICE"
+
+  # The web client is a pod behind the HTTP API (same origin as /auth and /api), so it is built,
+  # pushed and deployed by digest like a service. The entry job wires the HTTP API to the ALB first.
+  web:
+    needs: [affected, entry]
+    if: ${{ !cancelled() && needs.affected.outputs.web == 'true' && needs.entry.result != 'failure' }}
+    runs-on: [self-hosted, qa-A1]
+    environment: qa
+    env:
+      SERVICE: web
+      SLOT: A1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        id: account
+        with:
+          environment: qa
+          slot: A1
+      - name: Build, push and deploy the web client
+        env:
+          ACCOUNT: ${{ steps.account.outputs.account-id }}
+        run: |
+          set -euo pipefail
+          docker build -f apps/web/Dockerfile -t "web:sha-${{ github.sha }}" .
+          registry="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          docker tag "web:sha-${{ github.sha }}" "$registry/web:sha-${{ github.sha }}"
+          docker push "$registry/web:sha-${{ github.sha }}"
+          digest=$(aws ecr describe-images --repository-name web --image-ids "imageTag=sha-${{ github.sha }}" \
+            --query 'imageDetails[0].imageDigest' --output text)
+          echo "WEB_DIGEST=$digest" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/kube-auth
+        with:
+          environment: qa
+          slot: A1
+      - name: Deploy by digest
+        run: .github/scripts/helm-deploy.sh qa A1 web "$WEB_DIGEST"
+      - name: Smoke test
+        run: .github/scripts/smoke.sh qa web
 
   manifest:
-    needs: [service, web-publish]
+    needs: [smoke, web]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: [self-hosted, qa-A1]
     environment: qa
@@ -204,6 +260,12 @@ jobs:
             manifest=$(echo "$manifest" | jq -c --arg n "$name" --arg s "$slot" --arg d "$digest" \
               '.services += [{name: $n, slot: $s, digest: $d}]')
           done
+          # The web client is not under services/: it is promoted by digest like a service.
+          web_digest=$(aws ssm get-parameter --name /solidaria/qa/a1/deploy/web/digest \
+            --query Parameter.Value --output text 2>/dev/null || true)
+          if [ -n "$web_digest" ]; then
+            manifest=$(echo "$manifest" | jq -c --arg d "$web_digest" '.services += [{name: "web", slot: "A1", digest: $d}]')
+          fi
           echo "$manifest" | jq . | tee release-manifest.json
           aws ssm put-parameter --overwrite --type String --name /solidaria/qa/release/tested-commit --value "${{ github.sha }}" >/dev/null
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

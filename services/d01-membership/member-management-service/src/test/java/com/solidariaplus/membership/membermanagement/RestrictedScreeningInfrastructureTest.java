@@ -42,6 +42,20 @@ class RestrictedScreeningInfrastructureTest {
                 .contains(TOPIC);
     }
 
+    @Test
+    void letsMs01WriteTheTopicOfMs02OnlyThroughTheNonProductionAcls() throws IOException {
+        assertThat(writersOfKycTopic("infra/messaging/kafka/acls.conf")).isEmpty();
+        assertThat(writersOfKycTopic("infra/messaging/kafka/acls.nonprod.conf"))
+                .containsExactly("member-management-service");
+    }
+
+    private static List<String> writersOfKycTopic(String file) throws IOException {
+        return records(file).stream()
+                .filter(acl -> acl[1].equals("Write") && acl[3].equals("smart-kyc-onboarding.events"))
+                .map(acl -> acl[0])
+                .toList();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"qa", "prod"})
     void keepsTheListsInAPrivateBucketWithItsOwnKey(String environment) throws IOException {

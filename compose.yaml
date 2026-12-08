@@ -113,6 +113,7 @@ services:
       KAFKA_PASSWORD_SOURCE: env
       KAFKA_SERVICE_PASSWORD: ${KAFKA_SERVICE_PASSWORD:-local-kafka-service}
       DEFINITIONS_DIR: /opt/solidaria/messaging/kafka
+      KAFKA_NONPROD_ACLS: "true"
       KAFKA_HEAP_OPTS: -Xmx256m
     volumes:
       - ./infra/messaging:/opt/solidaria/messaging:ro

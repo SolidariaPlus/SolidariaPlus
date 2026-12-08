@@ -65,11 +65,11 @@ cloud account and no mock of MS-01 are involved. A local JWKS endpoint stands fo
 
 ```bash
 # Functional checks (skipped unless QA_BASE_URL is set)
-QA_BASE_URL=https://qa.solidariaplus.ec QA_TELLER_TOKEN=<token> \
+QA_BASE_URL=https://<api-id>.execute-api.us-west-2.amazonaws.com QA_TELLER_TOKEN=<token> \
   ./gradlew :member-management-service:test --tests '*QaFunctionalTest'
 
 # Load: baseline, then five times the baseline with VUS=25 DURATION=10m
-k6 run -e BASE_URL=https://qa.solidariaplus.ec -e TOKEN=<token> -e MEMBER_ID=<id> \
+k6 run -e BASE_URL=https://<api-id>.execute-api.us-west-2.amazonaws.com -e TOKEN=<token> -e MEMBER_ID=<id> \
   tests/load/member-eligibility.js
 ```
 

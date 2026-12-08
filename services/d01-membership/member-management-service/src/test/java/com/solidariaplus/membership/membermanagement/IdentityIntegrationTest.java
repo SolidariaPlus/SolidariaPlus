@@ -98,10 +98,7 @@ class IdentityIntegrationTest extends IntegrationTestBase {
     @Test
     void admitsAfterBondCertifiedAndPublishesTheEventThatMs17Reads() {
         Member member = register(SyntheticIdentity.next());
-        publish(
-                "smart-kyc-onboarding.events",
-                "ec.solidariaplus.membership.BondCertified.v1",
-                Map.of("memberId", member.memberId()));
+        publishBondCertified(member.memberId());
         await().atMost(Duration.ofSeconds(30))
                 .ignoreExceptions()
                 .untilAsserted(() -> lifecycle.admit(member.memberId(), 1, LocalDate.parse("2026-01-02")));
@@ -125,6 +122,27 @@ class IdentityIntegrationTest extends IntegrationTestBase {
                 "synthetic@example.ec",
                 "Street 1",
                 BondType.COMMON_EMPLOYER));
+    }
+
+    private void publishBondCertified(UUID memberId) {
+        Map<String, Object> data = Map.of(
+                "memberId",
+                memberId,
+                "kycFileId",
+                Uuids.v7(),
+                "bondType",
+                BondType.COMMON_EMPLOYER,
+                "decidedAt",
+                Instant.now());
+        kafka.send(
+                        "smart-kyc-onboarding.events",
+                        mapper.writeValueAsString(Map.of(
+                                "specversion", "1.0",
+                                "id", Uuids.v7(),
+                                "source", "/services/smart-kyc-onboarding-service",
+                                "type", "ec.solidariaplus.membership.BondCertified.v1",
+                                "data", data)))
+                .join();
     }
 
     private void publish(String topic, String type, Map<String, Object> data) {

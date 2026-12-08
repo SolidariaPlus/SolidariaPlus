@@ -50,6 +50,12 @@ variable "node_max_size" {
   type        = number
 }
 
+variable "system_addon_replicas" {
+  description = "Replicas of the CoreDNS and metrics-server add-ons. Null keeps the AWS default."
+  type        = number
+  default     = null
+}
+
 variable "kubernetes_version" {
   description = "EKS version."
   type        = string
@@ -115,12 +121,6 @@ variable "broker_public_client_cidrs" {
   description = "CIDRs allowed on the public Kafka and AMQPS listeners of the broker."
   type        = list(string)
   default     = ["0.0.0.0/0"]
-}
-
-variable "rabbitmq_jwks_url" {
-  description = "JWKS URL of MS-17 for the RabbitMQ OAuth 2.0 backend; empty until KAN-18."
-  type        = string
-  default     = ""
 }
 
 variable "cors_allow_origins" {
