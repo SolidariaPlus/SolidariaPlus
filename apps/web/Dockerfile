@@ -12,4 +12,6 @@ RUN pnpm install --frozen-lockfile --ignore-scripts --filter "@solidariaplus/web
 FROM nginxinc/nginx-unprivileged:1.29-alpine
 COPY apps/web/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /workspace/apps/web/dist /usr/share/nginx/html
+# Same user as the base image. Stated here for Trivy (DS-0002), numeric so runAsNonRoot can verify it.
+USER 101
 EXPOSE 8080
