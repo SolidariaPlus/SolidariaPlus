@@ -54,13 +54,13 @@ class AuthorizationServerConfig {
             HttpSecurity http,
             RegisteredClientRepository clients,
             RequestCache authorizationRequestCache,
-            AccountStandingUseCase accounts)
-            throws Exception {
+            AccountStandingUseCase accounts,
+            CorsConfigurationSource corsConfigurationSource) {
         PublicClientRefreshAuthentication publicRefresh = new PublicClientRefreshAuthentication(clients);
         LoopbackAwareRequestValidator loopbackValidator = new LoopbackAwareRequestValidator();
         RefreshCookieRequestFilter cookieFilter = new RefreshCookieRequestFilter();
         http.requestCache(cache -> cache.requestCache(authorizationRequestCache))
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .oauth2AuthorizationServer(server -> {
                     http.securityMatcher(server.getEndpointsMatcher());
                     server.oidc(Customizer.withDefaults())
@@ -77,6 +77,7 @@ class AuthorizationServerConfig {
                                     endpoint.accessTokenResponseHandler(new RefreshCookieTokenResponseHandler()));
                 })
                 .addFilterBefore(cookieFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new NativeClientRedirectFilter(), SecurityContextHolderFilter.class)
                 .addFilterAfter(new DisabledMemberSessionFilter(accounts), SecurityContextHolderFilter.class)
                 .headers(headers -> headers.cacheControl(cache -> cache.disable())
                         .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
