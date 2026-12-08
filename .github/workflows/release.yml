@@ -1,8 +1,9 @@
+# Manual only: the deployment pipelines version each component and own the <component>-v<version>
+# tags (.github/scripts/version.sh), which release-please would also try to create.
 name: release
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
