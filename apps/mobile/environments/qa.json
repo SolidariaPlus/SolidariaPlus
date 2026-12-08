@@ -1,0 +1,4 @@
+{
+  "issuer": "https://gsvtbd1iuk.execute-api.us-west-2.amazonaws.com/auth",
+  "apiEndpoint": "https://gsvtbd1iuk.execute-api.us-west-2.amazonaws.com/api"
+}

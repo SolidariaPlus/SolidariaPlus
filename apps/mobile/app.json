@@ -4,13 +4,27 @@
     "slug": "solidariaplus",
     "version": "0.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "com.solidariaplus.mobile"
     },
     "android": {
       "package": "com.solidariaplus.mobile"
     },
-    "plugins": ["expo-status-bar"]
+    "plugins": [
+      "expo-status-bar",
+      "expo-web-browser",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "buildArchs": ["arm64-v8a"]
+          }
+        }
+      ]
+    ],
+    "scheme": "ec.solidariaplus.mobile"
   }
 }
