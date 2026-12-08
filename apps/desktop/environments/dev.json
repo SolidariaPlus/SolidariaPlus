@@ -1,0 +1,4 @@
+{
+  "issuer": "http://localhost:5173/auth",
+  "apiEndpoint": "http://localhost:5173/api"
+}

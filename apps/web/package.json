@@ -18,6 +18,7 @@
     "@fontsource/inter": "^5.3.0",
     "@fontsource/plus-jakarta-sans": "^5.3.0",
     "@mui/material": "^9.6.0",
+    "@solidariaplus/app-features": "workspace:*",
     "@solidariaplus/auth": "workspace:*",
     "@solidariaplus/identity-api": "workspace:*",
     "@solidariaplus/member-api": "workspace:*",

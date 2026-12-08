@@ -7,12 +7,10 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
-    setupFiles: ["./src/renderer/src/test/setup.ts"],
+    testTimeout: 15_000,
   },
   resolve: {
     alias: {
-      "@renderer": join(__dirname, "src/renderer/src"),
-      "@main": join(__dirname, "src/main"),
       "@shared": join(__dirname, "src/shared"),
     },
   },

@@ -1,10 +1,12 @@
 import { isAuthError } from "@solidariaplus/auth";
+import {
+  FullPageProgress,
+  dashboardPathForRoles,
+  useAuth,
+  type SignInErrorState,
+} from "@solidariaplus/app-features";
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
-import { FullPageProgress } from "../components/FullPageProgress";
-import { useAuth } from "../hooks/useAuth";
-import { dashboardPathForRoles } from "../access/roles";
-import type { SignInErrorState } from "./SignInErrorPage";
 
 export function AuthCallbackPage() {
   const { completeSignIn } = useAuth();

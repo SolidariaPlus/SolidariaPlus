@@ -89,10 +89,3 @@ export class SafeStorageRefreshTokenVault implements RefreshTokenVault {
     }
   }
 }
-
-export function createSafeStorageVault(): SafeStorageRefreshTokenVault {
-  if (!safeStorage.isEncryptionAvailable()) {
-    console.warn("[safe-storage] Encryption not available at startup");
-  }
-  return new SafeStorageRefreshTokenVault();
-}
