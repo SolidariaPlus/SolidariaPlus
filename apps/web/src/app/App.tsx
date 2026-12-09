@@ -1,27 +1,20 @@
+import type { AppModule } from "@solidariaplus/app-features";
 import type { AuthClient } from "@solidariaplus/auth";
-import type { IdentityAccessApi } from "@solidariaplus/identity-api";
-import type { MemberManagementApi } from "@solidariaplus/member-api";
 import { BrowserRouter } from "react-router";
 import { AppProviders } from "./AppProviders";
 import { AppRoutes } from "./AppRoutes";
 
 export interface AppProps {
   readonly authClient: AuthClient;
-  readonly identityApi: IdentityAccessApi;
-  readonly memberApi: MemberManagementApi;
+  readonly modules: readonly AppModule[];
   readonly sessionStorage: Storage;
 }
 
-export function App({ authClient, identityApi, memberApi, sessionStorage }: AppProps) {
+export function App({ authClient, modules, sessionStorage }: AppProps) {
   return (
-    <AppProviders
-      authClient={authClient}
-      identityApi={identityApi}
-      memberApi={memberApi}
-      sessionStorage={sessionStorage}
-    >
+    <AppProviders authClient={authClient} modules={modules} sessionStorage={sessionStorage}>
       <BrowserRouter>
-        <AppRoutes sessionStorage={sessionStorage} />
+        <AppRoutes sessionStorage={sessionStorage} modules={modules} />
       </BrowserRouter>
     </AppProviders>
   );

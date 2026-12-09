@@ -1,13 +1,9 @@
 import { MemberApiError, memberErrorMessage } from "@solidariaplus/member-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  claimsFor,
-  createFakeAuthClient,
-  createFakeMemberApi,
-  memberFor,
-} from "@solidariaplus/app-features/testing";
-import { renderApp } from "../test/render-app";
+import { claimsFor, createFakeAuthClient } from "@solidariaplus/app-features/testing";
+import { createFakeMemberApi, memberFor } from "./testing";
+import { renderMembers as renderApp } from "./test/render-members";
 
 afterEach(() => {
   cleanup();
