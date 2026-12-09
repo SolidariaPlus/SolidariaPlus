@@ -8,5 +8,5 @@
       "@shared/*": ["src/shared/*"]
     }
   },
-  "include": ["src", "scripts/*.d.mts", "electron.vite.config.ts", "vitest.config.ts"]
+  "include": ["src", "scripts/*.d.mts", "tests", "electron.vite.config.ts", "vitest.config.ts"]
 }
