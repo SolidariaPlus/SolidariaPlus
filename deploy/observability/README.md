@@ -11,6 +11,12 @@ Production load the same files into the kube-prometheus-stack of the A1 cluster.
 | `dashboards/` | Grafana dashboards (JSON), datasource uid `prometheus`       |
 | `alerts/`     | Prometheus alert rules in plain rule-file format (`groups:`) |
 
+`dashboards/service-statistics.json` shows the request statistics of a service and route: counts, error
+rate, histogram, heat map, summary table (p50, p90, p95, p99, mean, max) and the normal curve over the
+real histogram. The curve uses the Business Charts plugin (`volkovlabs-echarts-panel`), installed by
+`GF_INSTALL_PLUGINS` in `compose.yaml` and by `grafana.plugins` in the kube-prometheus-stack values.
+It needs `percentiles-histogram` for `http.server.requests` in the service.
+
 ## Interface
 
 - A dashboard is a Grafana JSON model with a stable `uid` and datasource uid `prometheus`.

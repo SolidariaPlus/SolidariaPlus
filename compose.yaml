@@ -223,6 +223,7 @@ services:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-local-grafana-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_INSTALL_PLUGINS: volkovlabs-echarts-panel
       GF_ANALYTICS_REPORTING_ENABLED: "false"
     ports: ["3000:3000"]
     volumes:
