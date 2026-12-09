@@ -23,7 +23,7 @@ name: deploy-qa
 
 on:
   push:
-    branches: [qa, "feature/kan-*-release-*"]
+    branches: [qa, "feature/kan-*-release-r[0-9]*"]
   workflow_dispatch:
 
 permissions:

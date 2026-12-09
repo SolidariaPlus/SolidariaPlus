@@ -19,6 +19,8 @@ RUN chmod +x gradlew && ./gradlew :identity-access-service:bootJar --no-daemon
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
+# Fixed OS packages that the base image does not carry yet (Trivy).
+RUN apt-get update && apt-get -y --no-install-recommends upgrade && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app app
 COPY --from=builder /workspace/services/d07-identity/identity-access-service/build/libs/app.jar app.jar
 USER 10001:10001
