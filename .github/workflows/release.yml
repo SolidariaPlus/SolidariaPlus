@@ -1,0 +1,19 @@
+# Manual only: the deployment pipelines version each component and own the <component>-v<version>
+# tags (.github/scripts/version.sh), which release-please would also try to create.
+name: release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
