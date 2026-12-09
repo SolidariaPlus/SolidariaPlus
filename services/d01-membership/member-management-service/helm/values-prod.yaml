@@ -3,6 +3,11 @@ environment: production
 env:
   SPRING_PROFILES_ACTIVE: prod
 
+replicaCount: 2
+
+podDisruptionBudget:
+  enabled: true
+
 resources:
   requests:
     cpu: 250m
