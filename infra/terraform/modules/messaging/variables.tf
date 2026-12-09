@@ -34,9 +34,9 @@ variable "client_security_group_ids" {
 }
 
 variable "public_client_cidrs" {
-  description = "CIDRs allowed on the public SASL_SSL (9094) and AMQPS (5671) listeners: the other accounts of the environment and the Lambda functions (ADR-122)."
+  description = "CIDRs allowed on the public SASL_SSL (9094) and AMQPS (5671) listeners. Empty: only the VPC reaches the broker."
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  default     = []
 }
 
 variable "instance_type" {
