@@ -17,12 +17,6 @@ env:
   # Tried in order: the next mirror is used when one is rate limited (TOOMANYREQUESTS).
   TRIVY_DB_REPOSITORY: mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2
   TRIVY_JAVA_DB_REPOSITORY: mirror.gcr.io/aquasec/trivy-java-db:1,ghcr.io/aquasecurity/trivy-java-db:1,public.ecr.aws/aquasecurity/trivy-java-db:1
-  # Services in scope for the current phase; the rest are scaffolds that CI does not build or scan.
-  # Add a service here when its implementation starts.
-  IN_SCOPE_SERVICES: >-
-    services/d01-membership/member-management-service
-    services/d07-identity/identity-access-service
-
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -37,6 +31,7 @@ jobs:
       services: ${{ steps.services.outputs.services }}
       projects: ${{ steps.services.outputs.projects }}
       base: ${{ steps.base.outputs.sha }}
+      languages: ${{ steps.languages.outputs.languages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -112,17 +107,31 @@ jobs:
               - infra/terraform/**
               - .tflint.hcl
 
+      - name: Languages present for CodeQL
+        id: languages
+        run: |
+          langs='"actions"'
+          if [ -n "$(git ls-files 'services/*.java' 'libs/*.java' | head -1)" ]; then langs="$langs,\"java-kotlin\""; fi
+          if [ -n "$(git ls-files 'apps/*.ts' 'apps/*.tsx' 'packages/*.ts' 'packages/*.tsx' | head -1)" ]; then langs="$langs,\"javascript-typescript\""; fi
+          echo "languages=[$langs]" >> "$GITHUB_OUTPUT"
+          echo "CodeQL languages: [$langs]"
+
       - name: Compute affected services
         id: services
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: |
-          read -ra all <<< "$IN_SCOPE_SERVICES"
-          for dir in "${all[@]}"; do
+          # In scope: services whose chart has "enabled: true"; the rest are scaffolds.
+          all=()
+          for values in services/*/*/helm/values.yaml; do
+            [ -f "$values" ] || continue
+            grep -q '^enabled: true' "$values" || continue
+            dir="${values%/helm/values.yaml}"
             if [ ! -f "$dir/build.gradle.kts" ]; then
-              echo "::error::IN_SCOPE_SERVICES lists a missing service: $dir"
+              echo "::error::$dir is enabled but has no build.gradle.kts"
               exit 1
             fi
+            all+=("$dir")
           done
           changed=$(git diff --name-only "$BASE" HEAD)
           shared='^(\.github/workflows/ci\.yml|\.tool-versions|build-logic/|gradle/|libs/|config/checkstyle/|settings\.gradle\.kts|gradle\.properties|gradlew)'
@@ -257,6 +266,7 @@ jobs:
           exit $status
 
   codeql:
+    needs: changes
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -264,7 +274,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, java-kotlin, javascript-typescript]
+        language: ${{ fromJSON(needs.changes.outputs.languages) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
