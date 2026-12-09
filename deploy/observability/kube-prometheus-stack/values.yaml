@@ -51,6 +51,9 @@ alertmanager:
 
 grafana:
   defaultDashboardsTimezone: browser
+  # Draws the normal curve of the statistics dashboard.
+  plugins:
+    - volkovlabs-echarts-panel
   sidecar:
     dashboards:
       enabled: true
