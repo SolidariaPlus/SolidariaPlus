@@ -6,7 +6,7 @@ import {
   createFakeAuthClient,
   createFakeMemberApi,
   memberFor,
-} from "../test/fake-auth-client";
+} from "@solidariaplus/app-features/testing";
 import { renderApp } from "../test/render-app";
 
 afterEach(() => {

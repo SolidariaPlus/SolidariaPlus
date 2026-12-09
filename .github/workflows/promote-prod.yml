@@ -25,6 +25,7 @@ jobs:
       qa_commit: ${{ steps.commit.outputs.qa_commit }}
       services: ${{ steps.manifest.outputs.services }}
       mobile: ${{ steps.manifest.outputs.mobile }}
+      desktop: ${{ steps.manifest.outputs.desktop }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,6 +65,9 @@ jobs:
           mobile=$(jq -r '.mobile // empty' manifest/release-manifest.json)
           [[ -z "$mobile" || "$mobile" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid mobile version: $mobile"; exit 1; }
           echo "mobile=$mobile" >> "$GITHUB_OUTPUT"
+          desktop=$(jq -r '.desktop // empty' manifest/release-manifest.json)
+          [[ -z "$desktop" || "$desktop" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid desktop version: $desktop"; exit 1; }
+          echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
 
   promote:
     needs: verify
@@ -169,9 +173,13 @@ jobs:
       - name: Signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.MOBILE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.MOBILE_KEYSTORE_PASSWORD }}
         run: |
           [ -n "$KEYSTORE_BASE64" ] || { echo "::error::Missing secret MOBILE_KEYSTORE_BASE64 in the production environment (apps/mobile/README.md)"; exit 1; }
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/mobile-release.keystore"
+          # Fails here in seconds instead of at the end of the Gradle build.
+          keytool -list -keystore "$RUNNER_TEMP/mobile-release.keystore" -storepass:env KEYSTORE_PASSWORD -alias solidariaplus > /dev/null ||
+            { echo "::error::MOBILE_KEYSTORE_PASSWORD or the solidariaplus alias does not match MOBILE_KEYSTORE_BASE64 in the production environment (apps/mobile/README.md)"; exit 1; }
       - name: Build the signed APK
         env:
           SOLIDARIA_PUBLIC_ORIGIN: ${{ needs.mobile-target.outputs.origin }}
@@ -215,3 +223,94 @@ jobs:
             echo "Stored s3://$bucket/$key"
           done
           aws ssm put-parameter --overwrite --type String --name /solidaria/prod/a1/deploy/mobile/version --value "$VERSION" >/dev/null
+
+  # Like the APK, the installer carries the URL, so Production builds its own from the code and the
+  # version released in QA (git tag desktop-v<version>).
+  desktop-target:
+    needs: verify
+    if: needs.verify.outputs.desktop != ''
+    runs-on: [self-hosted, prod-A1]
+    environment: production
+    outputs:
+      origin: ${{ steps.target.outputs.origin }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: prod
+          slot: A1
+      - name: Public origin of Production
+        id: target
+        run: |
+          origin=$(aws ssm get-parameter --name /solidaria/prod/a1/platform/http-api-endpoint --query Parameter.Value --output text)
+          echo "origin=${origin%/}" >> "$GITHUB_OUTPUT"
+
+  desktop-build:
+    needs: [verify, desktop-target]
+    runs-on: windows-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/desktop-v${{ needs.verify.outputs.desktop }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the Windows installer
+        env:
+          SOLIDARIA_PUBLIC_ORIGIN: ${{ needs.desktop-target.outputs.origin }}
+          SOLIDARIA_VERSION: ${{ needs.verify.outputs.desktop }}
+        run: pnpm --filter @solidariaplus/desktop dist:prod
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-installer
+          path: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.exe.sha256
+          retention-days: 1
+          if-no-files-found: error
+
+  desktop-publish:
+    needs: [verify, desktop-build]
+    runs-on: [self-hosted, prod-A1]
+    environment: production
+    permissions:
+      contents: write # environment tag
+      deployments: write
+    env:
+      VERSION: ${{ needs.verify.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/assert-account
+        id: account
+        with:
+          environment: prod
+          slot: A1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-installer
+          path: desktop-installer
+      - name: Store the installer in the releases bucket
+        env:
+          ACCOUNT: ${{ steps.account.outputs.account-id }}
+        run: |
+          set -euo pipefail
+          bucket=$(.github/scripts/releases-bucket.sh prod "$AWS_REGION" "$ACCOUNT")
+          installer="solidariaplus-prod-v$VERSION.exe"
+          (cd desktop-installer && sha256sum --check "$installer.sha256")
+          for key in "desktop/$installer" desktop/solidariaplus-prod-latest.exe; do
+            aws s3 cp "desktop-installer/$installer" "s3://$bucket/$key" \
+              --content-type application/vnd.microsoft.portable-executable --only-show-errors
+            echo "Stored s3://$bucket/$key"
+          done
+          aws s3 cp "desktop-installer/$installer.sha256" "s3://$bucket/desktop/$installer.sha256" \
+            --content-type text/plain --only-show-errors
+          git tag "desktop-prod-v$VERSION" "desktop-v$VERSION^{commit}" 2>/dev/null || true
+          git push --quiet origin "refs/tags/desktop-prod-v$VERSION"
+          aws ssm put-parameter --overwrite --type String --name /solidaria/prod/a1/deploy/desktop/version --value "$VERSION" >/dev/null

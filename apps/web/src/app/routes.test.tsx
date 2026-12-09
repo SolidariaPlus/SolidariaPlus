@@ -1,8 +1,12 @@
 import { ERROR_MESSAGES_ES, AuthError } from "@solidariaplus/auth";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { ROLE_DASHBOARDS, dashboardPathForRoles } from "../features/auth/access/roles";
-import { claimsFor, createFakeAuthClient, createFakeIdentityApi } from "../test/fake-auth-client";
+import { ROLE_DASHBOARDS, dashboardPathForRoles } from "@solidariaplus/app-features";
+import {
+  claimsFor,
+  createFakeAuthClient,
+  createFakeIdentityApi,
+} from "@solidariaplus/app-features/testing";
 import { renderApp } from "../test/render-app";
 
 afterEach(() => {

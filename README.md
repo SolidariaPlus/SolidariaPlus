@@ -196,7 +196,10 @@ Services opt into extra modules without versions, e.g.
 - **Branches**: the name Jira creates, `feature/kan-<number>-<summary>` (`^feature/kan-[0-9]+-[a-z0-9-]{1,40}$`).
 - **PR titles**: Conventional Commits with the Jira key at the start of the subject, e.g.
   `feat(credit): KAN-42 add scoring endpoint`.
-- **Releases**: release-please per component (`release-please-config.json`, `.release-please-manifest.json`).
+- **Releases**: semantic versions from Conventional Commits, tagged `<component>-v<version>` by the
+  deployment workflows (`.github/scripts/version.sh`). The desktop client adds `desktop-qa-v*` and
+  `desktop-prod-v*`. See [`apps/desktop/README.md`](./apps/desktop/README.md) and
+  [`apps/mobile/README.md`](./apps/mobile/README.md).
 
 ## CI
 

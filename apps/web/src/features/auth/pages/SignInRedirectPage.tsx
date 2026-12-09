@@ -1,9 +1,7 @@
 import { isAuthError } from "@solidariaplus/auth";
+import { FullPageProgress, useAuth, type SignInErrorState } from "@solidariaplus/app-features";
 import { useEffect, useRef } from "react";
 import { Navigate, useNavigate } from "react-router";
-import { FullPageProgress } from "../components/FullPageProgress";
-import { useAuth } from "../hooks/useAuth";
-import type { SignInErrorState } from "./SignInErrorPage";
 
 export function SignInRedirectPage() {
   const { status, signIn } = useAuth();

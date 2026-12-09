@@ -1,14 +1,98 @@
-import { createHashRouter, RouterProvider } from "react-router";
-import { AppProviders } from "./app/AppProviders";
-import { routes } from "./app/AppRoutes";
+import { Button } from "@mui/material";
+import {
+  AuthProvider,
+  FullPageProgress,
+  IdentityApiProvider,
+  MemberApiProvider,
+} from "@solidariaplus/app-features";
+import type { AuthClient, AuthRuntimeConfig } from "@solidariaplus/auth";
+import { createIdentityAccessApi } from "@solidariaplus/identity-api";
+import { createMemberManagementApi } from "@solidariaplus/member-api";
+import { SESSION_DURATION_ASIDE, StatusScreen } from "@solidariaplus/ui";
+import type { DesktopBridge } from "@shared/ipc";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { HashRouter } from "react-router";
+import { AppRoutes } from "./AppRoutes";
+import { createDesktopAuthClient } from "./auth/desktop-auth-client";
 
-// Hash routing: the packaged app loads index.html from file://, where path routing cannot work.
-const router = createHashRouter(routes);
+// Refresh token lifetime of the solidaria-desktop client in MS-17.
+const DESKTOP_SESSION_HOURS = 10;
 
-export function App() {
+type Startup =
+  | { readonly status: "loading" }
+  | { readonly status: "unreachable" }
+  | { readonly status: "ready"; readonly client: AuthClient };
+
+async function connect(bridge: DesktopBridge): Promise<Startup> {
+  const config: AuthRuntimeConfig = await bridge.getConfig();
+  const restored = await bridge.restoreSession();
+  // Without network the stored session may still be good, so do not ask for the password.
+  if (!restored.ok) return { status: "unreachable" };
+  return { status: "ready", client: createDesktopAuthClient(config, bridge, restored.value) };
+}
+
+export function App({ bridge }: { readonly bridge: DesktopBridge }) {
+  const [startup, setStartup] = useState<Startup>({ status: "loading" });
+
+  const start = useCallback(() => {
+    connect(bridge)
+      .catch((): Startup => ({ status: "unreachable" }))
+      .then(setStartup);
+  }, [bridge]);
+
+  useEffect(start, [start]);
+
+  if (startup.status === "loading") return <FullPageProgress message="Abriendo Solidaria+…" />;
+  if (startup.status === "unreachable") {
+    return (
+      <StatusScreen
+        tone="warning"
+        title="No pudimos conectar con el servidor"
+        description="Revisa tu conexión a internet. Tu sesión sigue guardada en este equipo."
+        action={
+          <Button
+            variant="contained"
+            size="large"
+            onClick={() => {
+              setStartup({ status: "loading" });
+              start();
+            }}
+          >
+            Reintentar
+          </Button>
+        }
+        aside={SESSION_DURATION_ASIDE}
+      />
+    );
+  }
+  return <Session client={startup.client} />;
+}
+
+function Session({ client }: { readonly client: AuthClient }) {
+  const { identityApi, memberApi } = useMemo(
+    () => ({
+      identityApi: createIdentityAccessApi({ baseUrl: client.config.issuer, fetch: client.fetch }),
+      memberApi: createMemberManagementApi({
+        apiEndpoint: client.config.apiEndpoint,
+        fetch: client.fetch,
+      }),
+    }),
+    [client],
+  );
+
   return (
-    <AppProviders>
-      <RouterProvider router={router} />
-    </AppProviders>
+    <AuthProvider
+      client={client}
+      sessionStorage={window.sessionStorage}
+      memberSessionHours={DESKTOP_SESSION_HOURS}
+    >
+      <IdentityApiProvider api={identityApi}>
+        <MemberApiProvider api={memberApi}>
+          <HashRouter>
+            <AppRoutes sessionStorage={window.sessionStorage} />
+          </HashRouter>
+        </MemberApiProvider>
+      </IdentityApiProvider>
+    </AuthProvider>
   );
 }

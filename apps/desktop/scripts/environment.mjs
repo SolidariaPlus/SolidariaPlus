@@ -1,0 +1,41 @@
+// Single source of what changes between environments. Read at build time by electron.vite.config.ts
+// and electron-builder.config.cjs, so an installed app cannot be pointed at another server.
+import { readFileSync } from "node:fs";
+
+const APPS = {
+  dev: { productName: "SolidariaPlus Dev", appId: "com.solidariaplus.desktop.dev" },
+  qa: { productName: "SolidariaPlus QA", appId: "com.solidariaplus.desktop.qa" },
+  prod: { productName: "SolidariaPlus", appId: "com.solidariaplus.desktop" },
+};
+
+export function resolveEnvironment(env = process.env) {
+  const name = env["SOLIDARIA_ENV"] || "dev";
+  const app = APPS[name];
+  if (!app) throw new Error(`SOLIDARIA_ENV must be dev, qa or prod, not "${name}"`);
+
+  const file = JSON.parse(
+    readFileSync(new URL(`../environments/${name}.json`, import.meta.url), "utf8"),
+  );
+  // CI passes the invoke URL of the HTTP API, read from SSM, because it changes with the account.
+  const origin = env["SOLIDARIA_PUBLIC_ORIGIN"]?.replace(/\/+$/, "");
+  const issuer = origin ? `${origin}/auth` : file.issuer;
+  const apiEndpoint = origin ? `${origin}/api` : file.apiEndpoint;
+  if (!issuer || !apiEndpoint) {
+    throw new Error(`The ${name} build needs SOLIDARIA_PUBLIC_ORIGIN`);
+  }
+  if (name !== "dev" && !issuer.startsWith("https://")) {
+    throw new Error(`The ${name} build only accepts https origins`);
+  }
+
+  return {
+    name,
+    ...app,
+    config: {
+      issuer,
+      apiEndpoint,
+      clientId: "solidaria-desktop",
+      // Registered in MS-17. Nothing listens on it: the sign-in window intercepts the redirect.
+      redirectUri: "http://127.0.0.1/callback",
+    },
+  };
+}

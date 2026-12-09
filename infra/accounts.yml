@@ -1,18 +1,5 @@
-# Service-to-account map of each environment (KAN-2 section 6.2.1, ADR-076; KAN-11 section 5.3).
-# The pipelines read this file; no account is hard-coded in a workflow.
-#
-# - Each slot is one AWS Academy Learner Lab account. QA and Production use the same slots,
-#   each in its own five accounts.
-# - apply_order is the order in which infra.yml and session.yml apply the slots: A1 first,
-#   because MS-17, the broker instance and the directory live there.
-# - enabled: false keeps a slot out of every pipeline until its services start (KAN-21 scope:
-#   slot A1 only).
-# - runner is the label of the self-hosted runner of the account (infra/terraform/bootstrap).
-#   Jobs run on [self-hosted, <runner>] and first check the account with
-#   `aws sts get-caller-identity` (.github/actions/assert-account).
-# - account_id is optional. When set, assert-account also checks the account number; account
-#   numbers of Learner Lab accounts are not secrets, but they change when an account is replaced.
-
+# AWS account of each environment and slot, read by the pipelines.
+# Update account_id when a Learner Lab account is replaced.
 apply_order: [A1, A2, A3, A4, A5]
 
 environments:
@@ -24,7 +11,7 @@ environments:
       A1:
         enabled: true
         runner: qa-A1
-        account_id: ""
+        account_id: "516477657141"
         vpc_cidr: 10.10.0.0/16
         contents: platform, D-01 membership, D-07 identity
         services: [member-management-service, smart-kyc-onboarding-service, identity-access-service]
@@ -75,7 +62,7 @@ environments:
       A1:
         enabled: true
         runner: prod-A1
-        account_id: ""
+        account_id: "499198886314"
         vpc_cidr: 10.20.0.0/16
         contents: platform, D-01 membership, D-07 identity
         services: [member-management-service, smart-kyc-onboarding-service, identity-access-service]

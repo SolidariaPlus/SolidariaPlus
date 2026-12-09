@@ -1,8 +1,11 @@
+# Checks the Windows desktop client (KAN-78) on a Windows runner, the only platform it ships on.
+# It also packages an installer with the dev environment, so packaging breaks here and not in
+# deploy-qa.yml. Nothing is versioned or published from this workflow.
 name: Desktop CI
 
 on:
   push:
-    branches: [qa, main]
+    branches: [dev, qa, main]
     paths:
       - "apps/desktop/**"
       - "packages/**"
@@ -11,7 +14,7 @@ on:
       - "turbo.json"
       - ".github/workflows/desktop-ci.yml"
   pull_request:
-    branches: [qa, main]
+    branches: [dev, qa, main]
     paths:
       - "apps/desktop/**"
       - "packages/**"
@@ -27,17 +30,15 @@ concurrency:
   group: desktop-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-env:
-  TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha || github.sha }}
-
 jobs:
-  lint-and-typecheck:
-    name: Lint & Typecheck
-    runs-on: ubuntu-latest
+  windows:
+    name: Lint, test and package (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -48,90 +49,16 @@ jobs:
         run: pnpm --filter "@solidariaplus/desktop^..." build
       - run: pnpm --filter @solidariaplus/desktop lint
       - run: pnpm --filter @solidariaplus/desktop typecheck
-
-  build:
-    name: Build
-    needs: lint-and-typecheck
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .tool-versions
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Build workspace dependencies
-        run: pnpm --filter "@solidariaplus/desktop^..." build
-      - run: pnpm --filter @solidariaplus/desktop build
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: desktop-build
-          path: apps/desktop/out
-          retention-days: 7
-
-  test-unit:
-    name: Unit Tests
-    needs: lint-and-typecheck
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .tool-versions
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Build workspace dependencies
-        run: pnpm --filter "@solidariaplus/desktop^..." build
-      - run: pnpm --filter @solidariaplus/desktop test -- --coverage
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: desktop-coverage
-          path: apps/desktop/coverage
-          retention-days: 7
-
-  test-e2e:
-    name: E2E Tests (Playwright)
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .tool-versions
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Build workspace dependencies
-        run: pnpm --filter "@solidariaplus/desktop^..." build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: desktop-build
-          path: apps/desktop/out
+      - run: pnpm --filter @solidariaplus/desktop test --coverage
       # Electron no longer downloads its binary on postinstall.
       - name: Install Electron binary
         run: pnpm --filter @solidariaplus/desktop exec install-electron
-      - name: Install Playwright system dependencies
-        run: pnpm --filter @solidariaplus/desktop exec playwright install-deps chromium
-      # Ubuntu 24.04 blocks the unprivileged user namespaces the Electron sandbox needs.
-      - name: Allow the Electron sandbox
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Run Playwright tests
-        run: xvfb-run --auto-servernum pnpm --filter @solidariaplus/desktop test:e2e
-        env:
-          # Keeps the sign-in redirect from spawning a real browser on the runner.
-          BROWSER: "true"
+      - name: End-to-end tests against a fake gateway
+        run: pnpm --filter @solidariaplus/desktop test:e2e
+      - name: Package the installer
+        run: pnpm --filter @solidariaplus/desktop dist:dev
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: failure()
         with:
           name: playwright-report
           path: apps/desktop/playwright-report
@@ -140,17 +67,11 @@ jobs:
   desktop-ci-passed:
     name: Desktop CI Passed
     if: always()
-    needs: [lint-and-typecheck, build, test-unit, test-e2e]
+    needs: [windows]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          RESULT: ${{ needs.windows.result }}
         run: |
-          echo "Job results: $RESULTS"
-          for result in $RESULTS; do
-            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
-              echo "::error::At least one Desktop CI job did not succeed"
-              exit 1
-            fi
-          done
+          [ "$RESULT" = "success" ] || { echo "::error::Desktop CI did not succeed: $RESULT"; exit 1; }

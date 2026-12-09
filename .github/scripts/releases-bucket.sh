@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Prints the name of the mobile releases bucket of an environment (slot A1), creating it first when
-# it does not exist. Terraform only configures it: Learner Lab denies the refresh of aws_s3_bucket
+# Prints the name of the client releases bucket of an environment (slot A1), creating it first when
+# it does not exist. It keeps the Android APKs under mobile/ and the Windows installers under
+# desktop/; the name predates the desktop client. Terraform only configures it: Learner Lab denies the refresh of aws_s3_bucket
 # (infra/terraform/modules/s3-bucket). A new bucket is already private and encrypted by default.
 #
 #   .github/scripts/releases-bucket.sh <qa|prod> <region> <account-id>
