@@ -32,6 +32,7 @@ jobs:
       projects: ${{ steps.services.outputs.projects }}
       base: ${{ steps.base.outputs.sha }}
       languages: ${{ steps.languages.outputs.languages }}
+      format: ${{ steps.format.outputs.mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,14 +108,40 @@ jobs:
               - infra/terraform/**
               - .tflint.hcl
 
-      - name: Languages present for CodeQL
+      # CodeQL only analyses a language when its files changed; codeql-weekly.yml scans everything.
+      - name: Languages to analyse with CodeQL
         id: languages
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
         run: |
-          langs='"actions"'
-          if [ -n "$(git ls-files 'services/*.java' 'libs/*.java' | head -1)" ]; then langs="$langs,\"java-kotlin\""; fi
-          if [ -n "$(git ls-files 'apps/*.ts' 'apps/*.tsx' 'packages/*.ts' 'packages/*.tsx' | head -1)" ]; then langs="$langs,\"javascript-typescript\""; fi
-          echo "languages=[$langs]" >> "$GITHUB_OUTPUT"
-          echo "CodeQL languages: [$langs]"
+          changed=$(git diff --name-only "$BASE" HEAD)
+          shared='^(\.github/workflows/ci\.yml|\.tool-versions)$'
+          langs=()
+          if grep -Eq "$shared|^\.github/(workflows|actions)/" <<< "$changed"; then langs+=('"actions"'); fi
+          if [ -n "$(git ls-files 'services/*.java' 'libs/*.java' | head -1)" ] \
+            && grep -Eq "$shared|^(services|libs|build-logic|gradle)/" <<< "$changed"; then langs+=('"java-kotlin"'); fi
+          if [ -n "$(git ls-files 'apps/*.ts' 'apps/*.tsx' 'packages/*.ts' 'packages/*.tsx' | head -1)" ] \
+            && grep -Eq "$shared|^(apps|packages)/" <<< "$changed"; then langs+=('"javascript-typescript"'); fi
+          json="[$(IFS=,; echo "${langs[*]}")]"
+          echo "languages=$json" >> "$GITHUB_OUTPUT"
+          echo "CodeQL languages: $json"
+
+      # Prettier checks only the files of the change, or everything when its own setup changes.
+      - name: Files to format
+        id: format
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE" HEAD)
+          if grep -Eq '^(\.prettierrc\.json|\.prettierignore|package\.json|pnpm-lock\.yaml|\.github/workflows/ci\.yml)$' <<< "$changed"; then
+            mode=all
+          elif git diff --name-only --diff-filter=ACMR "$BASE" HEAD | grep -Eq '\.(ts|tsx|js|mjs|cjs|json|md|ya?ml|css|html)$'; then
+            mode=changed
+          else
+            mode=none
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Format check: $mode"
 
       - name: Compute affected services
         id: services
@@ -152,16 +179,31 @@ jobs:
           echo "Affected services: $services"
 
   format:
+    needs: changes
+    if: needs.changes.outputs.format != 'none'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .tool-versions
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm format:check
+      # Prettier is a dependency of the root project only.
+      - run: pnpm install --frozen-lockfile --filter .
+      - name: Prettier
+        env:
+          MODE: ${{ needs.changes.outputs.format }}
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          if [ "$MODE" = all ]; then
+            pnpm format:check
+          else
+            git diff --name-only --diff-filter=ACMR "$BASE" HEAD > "$RUNNER_TEMP/files.txt"
+            xargs -a "$RUNNER_TEMP/files.txt" pnpm exec prettier --check --ignore-unknown
+          fi
 
   frontend:
     needs: changes
@@ -181,9 +223,19 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Lint, typecheck and build
-        run: pnpm exec turbo run lint typecheck build --affected
+        run: pnpm exec turbo run lint typecheck build --affected --filter='!@solidariaplus/desktop'
       - name: Unit tests with coverage
-        run: pnpm exec turbo run test --affected -- --coverage
+        run: pnpm exec turbo run test --affected --filter='!@solidariaplus/desktop' -- --coverage
+      # The desktop client has its own Windows workflow (desktop-ci.yml). The web end-to-end tests run
+      # only when the web or one of its dependencies changed.
+      - name: Web end-to-end tests (fake gateway)
+        run: |
+          if [ "$(pnpm exec turbo run e2e --affected --dry=json | jq '[.tasks[] | select(.command != "<NONEXISTENT>")] | length')" = "0" ]; then
+            echo "The web is not affected, end-to-end tests skipped"
+            exit 0
+          fi
+          (cd apps/web && pnpm exec playwright install --with-deps chromium)
+          pnpm exec turbo run e2e --affected
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -191,6 +243,7 @@ jobs:
           path: |
             apps/*/coverage/
             packages/*/coverage/
+            apps/web/playwright-report/
           if-no-files-found: ignore
 
   backend:
@@ -267,6 +320,7 @@ jobs:
 
   codeql:
     needs: changes
+    if: needs.changes.outputs.languages != '[]'
     runs-on: ubuntu-latest
     permissions:
       contents: read

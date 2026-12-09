@@ -2,12 +2,13 @@ import { Button } from "@mui/material";
 import {
   AuthProvider,
   FullPageProgress,
-  IdentityApiProvider,
-  MemberApiProvider,
+  ModuleProviders,
+  createIdentityModule,
 } from "@solidariaplus/app-features";
 import type { AuthClient, AuthRuntimeConfig } from "@solidariaplus/auth";
 import { createIdentityAccessApi } from "@solidariaplus/identity-api";
 import { createMemberManagementApi } from "@solidariaplus/member-api";
+import { createMembersModule } from "@solidariaplus/members-features";
 import { SESSION_DURATION_ASIDE, StatusScreen } from "@solidariaplus/ui";
 import type { DesktopBridge } from "@shared/ipc";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -69,14 +70,15 @@ export function App({ bridge }: { readonly bridge: DesktopBridge }) {
 }
 
 function Session({ client }: { readonly client: AuthClient }) {
-  const { identityApi, memberApi } = useMemo(
-    () => ({
-      identityApi: createIdentityAccessApi({ baseUrl: client.config.issuer, fetch: client.fetch }),
-      memberApi: createMemberManagementApi({
-        apiEndpoint: client.config.apiEndpoint,
-        fetch: client.fetch,
-      }),
-    }),
+  const modules = useMemo(
+    () => [
+      createMembersModule(
+        createMemberManagementApi({ apiEndpoint: client.config.apiEndpoint, fetch: client.fetch }),
+      ),
+      createIdentityModule(
+        createIdentityAccessApi({ baseUrl: client.config.issuer, fetch: client.fetch }),
+      ),
+    ],
     [client],
   );
 
@@ -86,13 +88,11 @@ function Session({ client }: { readonly client: AuthClient }) {
       sessionStorage={window.sessionStorage}
       memberSessionHours={DESKTOP_SESSION_HOURS}
     >
-      <IdentityApiProvider api={identityApi}>
-        <MemberApiProvider api={memberApi}>
-          <HashRouter>
-            <AppRoutes sessionStorage={window.sessionStorage} />
-          </HashRouter>
-        </MemberApiProvider>
-      </IdentityApiProvider>
+      <ModuleProviders modules={modules}>
+        <HashRouter>
+          <AppRoutes sessionStorage={window.sessionStorage} modules={modules} />
+        </HashRouter>
+      </ModuleProviders>
     </AuthProvider>
   );
 }

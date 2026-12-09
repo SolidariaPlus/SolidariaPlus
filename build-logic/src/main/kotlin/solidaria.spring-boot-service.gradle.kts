@@ -46,3 +46,30 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
 tasks.named<Jar>("jar") {
     enabled = false
 }
+
+// 80 % line coverage of the whole service, without configuration classes (KAN-96).
+val overallCoverage =
+    tasks.register<JacocoCoverageVerification>("overallCoverage") {
+        description = "Requires 80 % line coverage of the service, excluding configuration."
+        group = LifecycleBasePlugin.VERIFICATION_GROUP
+        dependsOn(tasks.named("test"))
+        executionData.setFrom(layout.buildDirectory.file("jacoco/test.exec"))
+        sourceDirectories.setFrom(sourceSets.main.get().allJava.srcDirs)
+        classDirectories.setFrom(
+            sourceSets.main.get().output.classesDirs.asFileTree.matching {
+                exclude("**/config/**", "**/*Application.class")
+            },
+        )
+        violationRules {
+            rule {
+                limit {
+                    counter = "LINE"
+                    minimum = "0.80".toBigDecimal()
+                }
+            }
+        }
+    }
+
+tasks.named("check") {
+    dependsOn(overallCoverage)
+}

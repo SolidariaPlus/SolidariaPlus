@@ -20,6 +20,9 @@
       "dependsOn": ["^build"],
       "outputs": ["coverage/**"]
     },
+    "e2e": {
+      "cache": false
+    },
     "clean": {
       "cache": false
     }

@@ -10,8 +10,7 @@ import {
 import { BackLink, FormField, NoticeBanner, SurfaceCard } from "@solidariaplus/ui";
 import { useState, type FormEvent } from "react";
 import { Link as RouterLink } from "react-router";
-import { AppShell } from "../shell/AppShell";
-import { PageTitle } from "../shell/PageTitle";
+import { AppShell, PageTitle } from "@solidariaplus/app-features";
 import { BOND_TYPE_LABELS, todayInGuayaquil } from "./labels";
 import { useMemberApi } from "./MemberApiContext";
 import { SelectField } from "./SelectField";
