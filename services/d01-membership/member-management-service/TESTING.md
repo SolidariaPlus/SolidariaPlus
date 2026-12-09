@@ -94,7 +94,8 @@ k6 run -e BASE_URL=https://<api-id>.execute-api.us-west-2.amazonaws.com -e TOKEN
 
 ## Postman
 
-`postman/member-management.postman_collection.json` is the GraphQL collection. Its `Smoke` folder is read only and
-valid in every environment; the other folders need `tellerAccessToken` and `memberAccessToken` (sign in with the
-identity-access collection). Environments are in `postman/environments`; they hold no secrets, so pass
-`baseUrl` and `originVerify` with `--env-var`.
+`postman/member-management.postman_collection.json` is the GraphQL collection, run by hand in Postman. Import it
+with an environment of `postman/environments` (`local`, `qa` or `prod`) and set `baseUrl` to the public URL of the
+API (and `originVerify` when the entry needs the edge header). The environments hold no secrets. The `Smoke`
+folder is read only and valid in every environment; the other folders need `tellerAccessToken` and
+`memberAccessToken` (sign in with the identity-access collection). The pipeline does not run these collections.
