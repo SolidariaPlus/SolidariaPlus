@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       qa_commit:
-        description: "qa commit to promote again (rollback or re-run); its tree must equal main"
+        description: "qa commit to promote again (rollback or re-run); or release commit; its tree must equal main"
         required: true
 
 permissions:
@@ -42,7 +42,16 @@ jobs:
             echo "::error::HEAD of main is not a merge of qa: Production only changes through the qa to main pull request"
             exit 1
           fi
-          git merge-base --is-ancestor "$qa_commit" origin/qa || { echo "::error::$qa_commit is not on qa"; exit 1; }
+          if git merge-base --is-ancestor "$qa_commit" origin/qa; then
+            echo "$qa_commit is on qa"
+          elif git cat-file -e "$qa_commit:.release/SOURCE" 2>/dev/null; then
+            # Release branch: only a slice of a tested qa commit, deployed to QA on its own push.
+            git cat-file -e HEAD:.release/SOURCE || { echo "::error::main lacks .release/SOURCE"; exit 1; }
+            bash tools/slice/verify-slice.sh "$qa_commit"
+          else
+            echo "::error::$qa_commit is neither on qa nor a verified release slice"
+            exit 1
+          fi
           if ! git diff --quiet "$qa_commit" HEAD; then
             echo "::error::The tree of main differs from the tested qa commit $qa_commit"
             git diff --stat "$qa_commit" HEAD

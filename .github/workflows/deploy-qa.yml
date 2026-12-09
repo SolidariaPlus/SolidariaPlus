@@ -23,7 +23,7 @@ name: deploy-qa
 
 on:
   push:
-    branches: [qa]
+    branches: [qa, "feature/kan-*-release-r[0-9]*"]
   workflow_dispatch:
 
 permissions:
@@ -53,7 +53,8 @@ jobs:
         run: |
           set -euo pipefail
           all=false
-          if [ "$EVENT" != "push" ] || [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+          # A release branch always deploys everything it carries.
+          if [ "$GITHUB_REF" != "refs/heads/qa" ] || [ "$EVENT" != "push" ] || [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             all=true
             changed=""
           else
@@ -78,6 +79,10 @@ jobs:
           if [ "$all" = true ] || echo "$changed" | grep -Eq '^(apps/mobile/|packages/|pnpm-lock.yaml)'; then mobile=true; fi
           desktop=false
           if [ "$all" = true ] || echo "$changed" | grep -Eq '^(apps/desktop/|packages/|pnpm-lock.yaml)'; then desktop=true; fi
+          # A release slice may not carry every client yet.
+          [ -d apps/web ] || web=false
+          [ -d apps/mobile ] || mobile=false
+          [ -d apps/desktop ] || desktop=false
           echo "Affected services: $services; web: $web; mobile: $mobile; desktop: $desktop"
           echo "services=$services" >> "$GITHUB_OUTPUT"
           echo "web=$web" >> "$GITHUB_OUTPUT"
