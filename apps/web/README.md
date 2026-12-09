@@ -181,3 +181,9 @@ apps/web/
 | `Cannot find module '@solidariaplus/auth'`   | Build the shared libraries (step 2 of [Getting started](#getting-started)).                                                                                 |
 | The sign-in page is blank                    | Build the sign-in pages before starting MS-17 (step 1 of [Getting started](#getting-started)).                                                              |
 | Member screens cannot connect                | Start `member-management-service` (port 8081).                                                                                                              |
+
+## End-to-end tests
+
+`pnpm --filter @solidariaplus/web e2e` runs Playwright (Chromium) against the dev server and a fake gateway, so no
+backend is needed. `e2e/auth` and `e2e/members` are separate (`E2E_DOMAIN=auth`). `BASE_URL` (and `ORIGIN_VERIFY`)
+point the public checks at a deployed environment. First time: `pnpm exec playwright install chromium`.
