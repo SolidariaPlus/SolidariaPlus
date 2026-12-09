@@ -95,9 +95,9 @@ resource "aws_launch_template" "bastion" {
   user_data = base64encode(<<-EOT
     #!/bin/bash
     set -euo pipefail
-    dnf -y install postgresql16 jq
     curl -fsSL -o /usr/local/bin/kubectl "https://dl.k8s.io/release/v${var.kubectl_version}/bin/linux/amd64/kubectl"
     chmod 0755 /usr/local/bin/kubectl
+    dnf -y install postgresql16 jq || dnf -y install jq || true
   EOT
   )
 
