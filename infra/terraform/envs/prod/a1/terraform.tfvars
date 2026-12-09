@@ -7,7 +7,7 @@ node_instance_types = ["t3.large"]
 node_desired_size   = 2
 node_min_size       = 2
 node_max_size       = 3
-nat_gateway_count   = 1
+nat_gateway_count   = 2
 
 services = ["identity-access-service", "member-management-service"]
 
@@ -22,9 +22,9 @@ cache_services = {
 }
 
 aurora_instance_class = "db.t4g.medium"
-aurora_reader_count   = 0
+aurora_reader_count   = 1
 valkey_node_type      = "cache.t4g.micro"
-valkey_replicas       = 0
+valkey_replicas       = 1
 
 api_throttling_rate_limit  = 500
 api_throttling_burst_limit = 1000
