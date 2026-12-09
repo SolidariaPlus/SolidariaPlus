@@ -238,7 +238,25 @@ services:
       prometheus:
         condition: service_healthy
 
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.123.0
+    profiles: [automation]
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-local-n8n-encryption-key}
+      N8N_SECURE_COOKIE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+    ports: ["5678:5678"]
+    volumes:
+      - n8n-data:/home/node/.n8n
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5678/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
 volumes:
+  n8n-data:
   postgres-data:
   valkey-data:
   kafka-data:

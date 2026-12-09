@@ -270,6 +270,21 @@ module "directory" {
   ca_private_key_pem              = module.pki[0].ca_private_key_pem
 }
 
+module "n8n" {
+  source = "../../../modules/n8n"
+  count  = var.platform_slot ? 1 : 0
+
+  name        = local.name
+  environment = var.environment
+  session_on  = local.session_on
+  vpc_id      = data.aws_vpc.this.id
+  subnet_id   = module.network.private_app_subnet_ids[0]
+  client_security_group_ids = {
+    nodes   = aws_security_group.nodes.id
+    bastion = module.bastion.security_group_id
+  }
+}
+
 # ---------------------------------------------------------------------------------------------
 # Client entry (KAN-32). The ALB is created by the Ingress of the shared Helm chart; the second
 # pass of session-start finds it by the tags of the AWS Load Balancer Controller.
