@@ -118,9 +118,9 @@ variable "platform_slot" {
 }
 
 variable "broker_public_client_cidrs" {
-  description = "CIDRs allowed on the public Kafka and AMQPS listeners of the broker."
+  description = "CIDRs allowed on the public Kafka and AMQPS listeners. Empty: only the VPC reaches the broker."
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  default     = []
 }
 
 variable "cors_allow_origins" {
