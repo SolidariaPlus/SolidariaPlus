@@ -1,0 +1,8 @@
+import { createFakeIdentityApi } from "@solidariaplus/app-features/testing";
+import { createFakeMemberApi } from "@solidariaplus/members-features/testing";
+import type { ModuleApis } from "./modules";
+
+// Fakes of the domains listed in modules.ts.
+export function createFakeApis(): ModuleApis {
+  return { identityApi: createFakeIdentityApi(), memberApi: createFakeMemberApi() };
+}

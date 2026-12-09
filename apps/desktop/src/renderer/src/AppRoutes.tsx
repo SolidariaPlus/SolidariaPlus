@@ -16,7 +16,7 @@ function Anonymous({ children }: { readonly children: ReactNode }) {
   return status === "authenticated" ? <Navigate to="/" replace /> : children;
 }
 
-export function AppRoutes({ sessionStorage }: ProtectedRoutesOptions) {
+export function AppRoutes({ sessionStorage, modules }: ProtectedRoutesOptions) {
   return (
     <Routes>
       <Route path="/signin" element={<SignInPage />} />
@@ -44,7 +44,7 @@ export function AppRoutes({ sessionStorage }: ProtectedRoutesOptions) {
           </Anonymous>
         }
       />
-      {protectedRoutes({ sessionStorage })}
+      {protectedRoutes({ sessionStorage, modules })}
     </Routes>
   );
 }

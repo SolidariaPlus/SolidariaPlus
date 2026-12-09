@@ -2,7 +2,7 @@ import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import { memberErrorMessage, type Member, type MemberStatus } from "@solidariaplus/member-api";
 import { NoticeBanner, SurfaceCard } from "@solidariaplus/ui";
 import { useState, type ReactNode } from "react";
-import { formatDate, formatDateTime } from "../../shared/format";
+import { formatDate, formatDateTime } from "@solidariaplus/app-features";
 import { BOND_TYPE_LABELS, formatBusinessDate, RESTRICTION_LABELS, STATUS_LABELS } from "./labels";
 import { useMemberApi } from "./MemberApiContext";
 

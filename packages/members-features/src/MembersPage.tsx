@@ -15,11 +15,8 @@ import { BOND_TYPES, MEMBER_STATUSES, type MemberQuery } from "@solidariaplus/me
 import { BackLink, FormField, SurfaceCard } from "@solidariaplus/ui";
 import { useCallback, useState, type FormEvent } from "react";
 import { Link as RouterLink, useSearchParams } from "react-router";
-import { formatDate } from "../../shared/format";
-import { CAN_REGISTER_CANDIDATES, satisfies } from "../auth/access/roles";
-import { useAuth } from "../auth/hooks/useAuth";
-import { AppShell } from "../shell/AppShell";
-import { PageTitle } from "../shell/PageTitle";
+import { AppShell, PageTitle, formatDate, satisfies, useAuth } from "@solidariaplus/app-features";
+import { CAN_REGISTER_CANDIDATES } from "./access";
 import { LoadError, Loading, MemberStatusChip } from "./components";
 import { BOND_TYPE_LABELS, STATUS_LABELS } from "./labels";
 import { useMemberApi } from "./MemberApiContext";

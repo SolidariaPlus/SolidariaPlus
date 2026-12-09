@@ -14,7 +14,6 @@
   "dependencies": {
     "@solidariaplus/auth": "workspace:*",
     "@solidariaplus/identity-api": "workspace:*",
-    "@solidariaplus/member-api": "workspace:*",
     "@solidariaplus/ui": "workspace:*"
   },
   "peerDependencies": {

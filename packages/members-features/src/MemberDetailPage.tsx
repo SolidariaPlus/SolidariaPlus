@@ -3,14 +3,13 @@ import { BackLink, NoticeBanner, SurfaceCard } from "@solidariaplus/ui";
 import { useCallback, useState } from "react";
 import { Link as RouterLink, useParams } from "react-router";
 import {
-  CAN_DECIDE_MEMBERSHIP,
-  CAN_DOWNLOAD_CERTIFICATES,
+  AppShell,
   CAN_ISSUE_ACTIVATION_CODES,
+  PageTitle,
   satisfies,
-} from "../auth/access/roles";
-import { useAuth } from "../auth/hooks/useAuth";
-import { AppShell } from "../shell/AppShell";
-import { PageTitle } from "../shell/PageTitle";
+  useAuth,
+} from "@solidariaplus/app-features";
+import { CAN_DECIDE_MEMBERSHIP, CAN_DOWNLOAD_CERTIFICATES } from "./access";
 import { CertificateAction, LoadError, Loading, MembershipDetails } from "./components";
 import { BoardActions } from "./MemberActions";
 import { useMemberApi } from "./MemberApiContext";

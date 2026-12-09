@@ -23,6 +23,7 @@
     "@solidariaplus/auth": "workspace:*",
     "@solidariaplus/identity-api": "workspace:*",
     "@solidariaplus/member-api": "workspace:*",
+    "@solidariaplus/members-features": "workspace:*",
     "@solidariaplus/ui": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
