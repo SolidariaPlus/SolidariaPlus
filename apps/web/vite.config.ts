@@ -28,6 +28,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     test: {
+      coverage: { thresholds: { lines: 80 } },
       environment: "jsdom",
       testTimeout: 15_000,
     },

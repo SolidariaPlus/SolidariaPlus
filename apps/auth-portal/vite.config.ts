@@ -23,6 +23,7 @@ export default defineConfig({
     },
   },
   test: {
+    coverage: { thresholds: { lines: 80 } },
     environment: "jsdom",
     testTimeout: 15_000,
     include: ["src/**/*.test.{ts,tsx}"],

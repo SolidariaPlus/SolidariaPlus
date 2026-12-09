@@ -50,6 +50,11 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "coverageThreshold": {
+      "global": {
+        "lines": 80
+      }
+    },
     "testTimeout": 60000
   }
 }
