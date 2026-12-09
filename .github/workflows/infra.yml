@@ -1,22 +1,14 @@
 # Infrastructure pipeline (KAN-34; KAN-11 sections 6.3 and 6.8; KAN-2 ADR-059, ADR-077).
 #
-# Pull requests that touch infra/: format, validation, tflint and Trivy configuration scan, on
-#   GitHub-hosted runners. Self-hosted runners never run pull-request jobs, because the repository
-#   is public (KAN-11 section 5.4), so the plan of each account is shown on the push instead (see
-#   below).
+# Pull requests: validated by ci.yml (terraform fmt/validate, tflint, Trivy), not here. Self-hosted
+#   runners never run pull-request jobs, because the repository is public (KAN-11 section 5.4), so
+#   the plan of each account is shown on the push instead (see below).
 # Push to qa: plan and apply to every enabled QA slot, in the order of infra/accounts.yml, each on
 #   the runner of its own account, keeping the current session state of the slot.
 # Push to main: the same for Production, after the professor approved the qa to main pull request.
 name: infra
 
 on:
-  pull_request:
-    branches: [dev, qa, main]
-    paths:
-      - infra/**
-      - .github/workflows/infra.yml
-      - .github/scripts/tf.sh
-      - .github/scripts/accounts.py
   push:
     branches: [qa, main]
     paths:
@@ -73,7 +65,6 @@ jobs:
         run: trivy config --severity HIGH,CRITICAL --exit-code 1 infra
 
   matrix:
-    if: github.event_name != 'pull_request'
     needs: static
     runs-on: ubuntu-latest
     outputs:
