@@ -62,7 +62,7 @@ environments:
       A1:
         enabled: true
         runner: prod-A1
-        account_id: "499198886314"
+        account_id: "533266958452"
         vpc_cidr: 10.20.0.0/16
         contents: platform, D-01 membership, D-07 identity
         services: [member-management-service, smart-kyc-onboarding-service, identity-access-service]
