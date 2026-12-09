@@ -228,6 +228,14 @@ jobs:
           slot: ${{ matrix.service.slot }}
       - name: Smoke tests
         run: .github/scripts/smoke.sh qa "$SERVICE"
+      - name: Postman smoke folder (Newman)
+        run: .github/scripts/newman.sh qa "$SERVICE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: newman-${{ matrix.service.name }}
+          path: newman-report
+          if-no-files-found: ignore
 
   # The web client is a pod behind the HTTP API (same origin as /auth and /api), so it is built,
   # pushed and deployed by digest like a service. The entry job wires the HTTP API to the ALB first.

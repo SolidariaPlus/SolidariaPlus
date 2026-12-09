@@ -91,3 +91,10 @@ k6 run -e BASE_URL=https://<api-id>.execute-api.us-west-2.amazonaws.com -e TOKEN
 | AuditRecord of actions                                  | KAN-73; only certificate access is recorded               |
 | Complexity, duplication and README gates of KAN-11 §6.4 | Not configured in the repository                          |
 | 95 % branch coverage of financial rules                 | Not measured for the settlement                           |
+
+## Postman
+
+`postman/member-management.postman_collection.json` is the GraphQL collection. Its `Smoke` folder is read only and
+valid in every environment; the other folders need `tellerAccessToken` and `memberAccessToken` (sign in with the
+identity-access collection). Environments are in `postman/environments`; they hold no secrets, so pass
+`baseUrl` and `originVerify` with `--env-var`.

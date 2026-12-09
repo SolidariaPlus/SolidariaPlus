@@ -190,6 +190,11 @@
       "key": "lockoutAttempts",
       "value": "0",
       "type": "string"
+    },
+    {
+      "key": "originVerify",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -2716,6 +2721,94 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "Smoke",
+      "description": "Read-only checks that are safe in every environment, production included.",
+      "item": [
+        {
+          "name": "OpenID configuration",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('issuer ends with /auth', () => pm.expect(body.issuer).to.match(/\\/auth$/));",
+                  "pm.test('PKCE S256 supported', () => pm.expect(body.code_challenge_methods_supported).to.include('S256'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/.well-known/openid-configuration"
+            }
+          }
+        },
+        {
+          "name": "JWKS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const keys = pm.response.json().keys;",
+                  "pm.test('has a signing key', () => pm.expect(keys).to.be.an('array').that.is.not.empty);",
+                  "pm.test('exposes no private part', () => pm.expect(keys[0]).to.not.have.property('d'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/oauth2/jwks"
+            }
+          }
+        },
+        {
+          "name": "Protected endpoint rejects a request without a token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/current"
+            }
+          }
         }
       ]
     }
