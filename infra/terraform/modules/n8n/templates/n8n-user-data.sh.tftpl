@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+exec > >(tee -a /var/log/solidaria-n8n-setup.log) 2>&1
+
+dnf -y install docker
+systemctl enable --now docker
+
+install -d -m 0755 /etc/solidaria
+install -d -m 0700 -o 1000 -g 1000 /var/lib/n8n
+cat > /etc/solidaria/n8n.env <<'EOT'
+AWS_REGION=${region}
+SECRET_NAME=${secret_name}
+N8N_IMAGE=${n8n_image}
+EOT
+
+cat > /etc/systemd/system/solidaria-n8n.service <<'EOT'
+[Unit]
+Description=Solidaria+ n8n
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+EnvironmentFile=/etc/solidaria/n8n.env
+ExecStartPre=-/usr/bin/docker rm -f n8n
+ExecStartPre=/usr/bin/bash -c 'aws secretsmanager get-secret-value --region "$AWS_REGION" --secret-id "$SECRET_NAME" --query SecretString --output text > /run/n8n-key && chmod 0600 /run/n8n-key'
+ExecStart=/usr/bin/bash -c 'exec docker run --rm --name n8n -p 5678:5678 -v /var/lib/n8n:/home/node/.n8n -e N8N_ENCRYPTION_KEY="$(cat /run/n8n-key)" -e N8N_SECURE_COOKIE=false -e N8N_DIAGNOSTICS_ENABLED=false -e N8N_PERSONALIZATION_ENABLED=false "$N8N_IMAGE"'
+ExecStop=/usr/bin/docker stop -t 30 n8n
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOT
+
+systemctl daemon-reload
+systemctl enable --now solidaria-n8n.service
