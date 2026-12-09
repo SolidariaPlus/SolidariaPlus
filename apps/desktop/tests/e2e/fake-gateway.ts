@@ -2,6 +2,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 export const GATEWAY_PORT = 5199;
+const ALLOWED_REDIRECT_URI = "http://127.0.0.1/callback";
 
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const jwt = (payload: object) => `${encode({ alg: "none" })}.${encode(payload)}.signature`;
@@ -26,6 +27,8 @@ const member = {
 export async function startFakeGateway() {
   const requests: { path: string; authorization: string | undefined }[] = [];
   let nonce = "";
+  let state = "";
+  let redirectUri = ALLOWED_REDIRECT_URI;
 
   const reply = (response: ServerResponse, status: number, body?: object) => {
     response.writeHead(status, { "content-type": "application/json" });
@@ -38,14 +41,18 @@ export async function startFakeGateway() {
 
     if (url.pathname === "/auth/oauth2/authorize") {
       nonce = url.searchParams.get("nonce") ?? "";
-      const next = new URL("/auth/login", url);
-      next.search = url.search;
-      response.writeHead(200, { "content-type": "text/html" });
-      response.end(`<!doctype html><a href="${next.pathname}${next.search}">Entrar</a>`);
+      state = url.searchParams.get("state") ?? "";
+      redirectUri = url.searchParams.get("redirect_uri") ?? ALLOWED_REDIRECT_URI;
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end('<!doctype html><a href="/auth/login">Entrar</a>');
     } else if (url.pathname === "/auth/login") {
-      const redirect = new URL(url.searchParams.get("redirect_uri") ?? "");
+      if (redirectUri !== ALLOWED_REDIRECT_URI) {
+        reply(response, 400, { error: "invalid_redirect_uri" });
+        return;
+      }
+      const redirect = new URL(ALLOWED_REDIRECT_URI);
       redirect.searchParams.set("code", "code-1");
-      redirect.searchParams.set("state", url.searchParams.get("state") ?? "");
+      redirect.searchParams.set("state", state);
       response.writeHead(302, { location: redirect.toString() });
       response.end();
     } else if (url.pathname === "/auth/oauth2/token") {
