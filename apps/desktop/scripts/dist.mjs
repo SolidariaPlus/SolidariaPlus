@@ -1,5 +1,3 @@
-// Builds the Windows installer of one environment: node scripts/dist.mjs <dev|qa|prod>
-// Optional: SOLIDARIA_VERSION (set by CI from the git tag) and SOLIDARIA_PUBLIC_ORIGIN.
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -23,4 +21,3 @@ const hash = createHash("sha256")
   .update(readFileSync(join(appDir, "dist", installer)))
   .digest("hex");
 writeFileSync(join(appDir, "dist", `${installer}.sha256`), `${hash}  ${installer}\n`);
-console.log(`\ndist/${installer} -> ${environment.config.issuer}`);
