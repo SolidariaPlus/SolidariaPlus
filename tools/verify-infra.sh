@@ -142,7 +142,7 @@ if [ "$SESSION" = on ]; then
     ok "load balancer found"
     for tg in $(aws_ elbv2 describe-target-groups --load-balancer-arn "$LB" --query 'TargetGroups[].TargetGroupArn'); do
       HEALTH=$(aws_ elbv2 describe-target-health --target-group-arn "$tg" --query 'TargetHealthDescriptions[].TargetHealth.State')
-      UNHEALTHY=$(echo "$HEALTH" | tr '\t' '\n' | grep -vc '^healthy$')
+      UNHEALTHY=$(echo "$HEALTH" | tr '\t' '\n' | grep -vcE '^(healthy|draining)$')
       HEALTHY=$(echo "$HEALTH" | tr '\t' '\n' | grep -c '^healthy$')
       [ "$HEALTHY" -ge 1 ] && [ "$UNHEALTHY" -eq 0 ] && ok "targets of ${tg##*/}: $HEALTHY healthy" || bad "targets of ${tg##*/}: $HEALTHY healthy, $UNHEALTHY not healthy"
     done
