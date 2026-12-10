@@ -201,6 +201,14 @@ Services opt into extra modules without versions, e.g.
   `desktop-prod-v*`. See [`apps/desktop/README.md`](./apps/desktop/README.md) and
   [`apps/mobile/README.md`](./apps/mobile/README.md).
 
+## First apply in a new AWS account
+
+Learner Lab denies a call that Terraform makes to manage S3 buckets, so Terraform only configures them
+by name. `.github/scripts/releases-bucket.sh` (run by `tf.sh` before every plan and apply of A1) creates
+the missing ones: `solidaria-<env>-a1-{broker,certificates,restricted-lists,mobile-releases}-<account-id>`.
+Production runs in `us-east-1`, where `create-bucket` takes no location constraint. The state bucket
+comes from the bootstrap.
+
 ## CI
 
 Every pull request into `dev`, `qa` and `main` runs two workflows on GitHub-hosted runners. Their checks are
