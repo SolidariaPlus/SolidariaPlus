@@ -1,4 +1,4 @@
-# Infrastructure checks only; the jobs of the other areas arrive with their code.
+# Infrastructure and Gradle base checks; the jobs of the other areas arrive with their code.
 name: ci
 
 on:
@@ -58,9 +58,23 @@ jobs:
       - name: Scan Terraform
         run: trivy config --severity HIGH,CRITICAL --exit-code 1 infra
 
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Build the convention plugins
+        run: ./gradlew -p build-logic build
+      - name: Load the monorepo settings
+        run: ./gradlew projects
+
   ci-passed:
     if: always()
-    needs: [terraform, trivy-config]
+    needs: [terraform, trivy-config, backend]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results
