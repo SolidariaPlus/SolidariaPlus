@@ -1,0 +1,131 @@
+# Alert rules shared by every environment, in plain Prometheus rule-file format.
+# Localhost loads this file directly (infra/local/prometheus); QA and Production load it into
+# the kube-prometheus-stack through additionalPrometheusRulesMap (modules/observability, KAN-33).
+# Every alert carries the environment through the external label "environment" (KAN-2 ADR-121).
+groups:
+  - name: solidaria-services
+    rules:
+      - alert: ServiceDown
+        expr: up{service!=""} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} is down"
+          description: "Prometheus cannot scrape {{ $labels.service }} ({{ $labels.instance }}) for 2 minutes."
+      - alert: HighHttpErrorRate
+        expr: |
+          sum by (service) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            / sum by (service) (rate(http_server_requests_seconds_count[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} returns more than 5 % of 5xx responses"
+          description: "The 5xx ratio of {{ $labels.service }} has been above 5 % for 5 minutes."
+      - alert: HighHttpLatencyP95
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(http_server_requests_seconds_bucket[5m]))) > 0.8
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} p95 latency above 800 ms"
+          description: "The p95 HTTP latency of {{ $labels.service }} has been above 800 ms for 10 minutes."
+      - alert: MemberEligibilityGraphqlLatencySlo
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (service, le) (
+              rate(http_server_requests_seconds_bucket{
+                service="member-management-service",
+                uri="/api/membership/member-management/graphql"
+              }[5m])
+            )
+          ) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Member eligibility GraphQL p95 exceeds 100 ms"
+          description: "GraphQL p95 latency exceeded the RNF-01-01 target for 5 minutes."
+      - alert: MemberEligibilityHeartbeatStale
+        expr: member_management_eligibility_heartbeat_age_seconds{service="member-management-service"} > 120
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Member eligibility heartbeat is stale"
+          description: "No heartbeat has been successfully published for more than 2 minutes."
+      - alert: MemberEligibilityEventsDelayed
+        expr: member_management_eligibility_event_delay_seconds{service="member-management-service"} > 60
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Member eligibility events are not reaching Kafka"
+          description: "A member event has been waiting in the outbox for more than 60 seconds."
+      - alert: MemberKafkaConsumerLagHigh
+        expr: member_management_kafka_consumer_lag_records{service="member-management-service"} > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Member-management Kafka consumer lag is high"
+          description: "Committed consumer offsets are more than 100 records behind Kafka."
+      - alert: MemberKafkaLagObservationFailing
+        expr: increase(member_management_kafka_lag_observation_failures_total{service="member-management-service"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka consumer lag cannot be observed"
+          description: "Kafka AdminClient lag observations have failed in the last 5 minutes."
+      - alert: MemberKafkaConsumerFailures
+        expr: increase(member_management_kafka_consumer_records_total{service="member-management-service", result="failure"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Member-management Kafka consumer is failing"
+          description: "At least one Kafka record failed and will be retried."
+      - alert: MemberOutboxPublishFailures
+        expr: increase(member_management_outbox_publish_failures_total{service="member-management-service"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Member-management outbox publication is failing"
+          description: "An outbox event was not acknowledged by its Kafka producer."
+      - alert: MemberOutboxBacklog
+        expr: member_management_outbox_pending{service="member-management-service"} > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Member-management outbox backlog is growing"
+          description: "More than 100 unpublished events have remained pending for 5 minutes."
+      - alert: MemberDependencyFailures
+        expr: increase(member_management_dependency_failures_total{service="member-management-service"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Member-management dependency failure detected"
+          description: "Aurora, Valkey or S3 operations failed in the last 5 minutes."
+      - alert: MemberScreeningEventFailures
+        expr: increase(member_management_screening_failures_total{service="member-management-service"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Restricted-list screening event failed"
+          description: "A screening match event could not be published."
+      - alert: MemberCertificateGenerationFailures
+        expr: increase(member_management_certificate_generation_total{service="member-management-service", result="failure"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Member certificate generation failed"
+          description: "A certificate-generation request failed; inspect the technical error logs."
