@@ -1,0 +1,11 @@
+{
+  "name": "@solidariaplus/core-savings-service",
+  "private": true,
+  "scripts": {
+    "build": "node ../../../scripts/gradle-task.mjs :core-savings-service:build",
+    "lint": "node ../../../scripts/gradle-task.mjs :core-savings-service:checkstyleMain :core-savings-service:checkstyleTest :core-savings-service:spotlessCheck",
+    "typecheck": "node ../../../scripts/gradle-task.mjs :core-savings-service:compileJava :core-savings-service:compileTestJava",
+    "test": "node ../../../scripts/gradle-task.mjs :core-savings-service:test",
+    "clean": "node ../../../scripts/gradle-task.mjs :core-savings-service:clean"
+  }
+}

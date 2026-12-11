@@ -657,6 +657,8 @@ importers:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.6)(@vitest/coverage-v8@5.1.1)(jsdom@31.0.1)(vite@8.3.8(@types/node@26.6.6)(jiti@2.6.1)(terser@5.51.4))
 
+  services/d02-savings/core-savings-service: {}
+
 packages:
 
   2g@1.0.1:

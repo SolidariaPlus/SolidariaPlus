@@ -1,5 +1,6 @@
-package com.solidariaplus.savings.coresavings;
+package com.solidaria.savings;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
@@ -14,7 +15,8 @@ import com.tngtech.archunit.lang.ArchRule;
 
 @ArchTag("architecture")
 @AnalyzeClasses(
-        packages = "com.solidariaplus.savings.coresavings",
+        packages = {"com.solidaria.savings.domain", "com.solidaria.savings.application", "com.solidaria.savings.adapter"
+        },
         importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
 
@@ -31,7 +33,16 @@ class ArchitectureTest {
     static final ArchRule NO_GENERIC_EXCEPTIONS = NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS.allowEmptyShould(true);
 
     @ArchTest
-    static final ArchRule NO_PACKAGE_CYCLES = slices().matching("com.solidariaplus.savings.coresavings.(*)..")
+    static final ArchRule APPLICATION_DOES_NOT_DEPEND_ON_ADAPTERS = noClasses()
+            .that()
+            .resideInAPackage("..application..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("..adapter..")
+            .allowEmptyShould(true);
+
+    @ArchTest
+    static final ArchRule NO_PACKAGE_CYCLES = slices().matching("com.solidaria.savings.(*)..")
             .should()
             .beFreeOfCycles()
             .allowEmptyShould(true);

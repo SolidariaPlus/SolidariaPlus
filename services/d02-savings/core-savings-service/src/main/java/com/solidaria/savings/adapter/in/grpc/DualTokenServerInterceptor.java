@@ -1,0 +1,70 @@
+package com.solidaria.savings.adapter.in.grpc;
+
+import io.grpc.Metadata;
+import io.grpc.ServerCall;
+import io.grpc.ServerCallHandler;
+import io.grpc.ServerInterceptor;
+import io.grpc.Status;
+import java.util.Arrays;
+import java.util.Collection;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
+
+public final class DualTokenServerInterceptor implements ServerInterceptor {
+    static final Metadata.Key<String> AUTHORIZATION =
+            Metadata.Key.of("Authorization", Metadata.ASCII_STRING_MARSHALLER);
+    static final Metadata.Key<String> USER_TOKEN = Metadata.Key.of("X-User-Token", Metadata.ASCII_STRING_MARSHALLER);
+
+    private final JwtDecoder jwtDecoder;
+    private final String requiredScope;
+
+    public DualTokenServerInterceptor(JwtDecoder jwtDecoder, String requiredScope) {
+        this.jwtDecoder = jwtDecoder;
+        this.requiredScope = requiredScope;
+    }
+
+    @Override
+    public <RequestT, ResponseT> ServerCall.Listener<RequestT> interceptCall(
+            ServerCall<RequestT, ResponseT> call, Metadata headers, ServerCallHandler<RequestT, ResponseT> next) {
+        if (jwtDecoder == null) {
+            call.close(Status.UNAUTHENTICATED.withDescription("JWT decoder not configured"), new Metadata());
+            return new ServerCall.Listener<>() {};
+        }
+
+        String authorization = headers.get(AUTHORIZATION);
+        String userToken = headers.get(USER_TOKEN);
+        if (authorization == null || !authorization.startsWith("Bearer ") || userToken == null || userToken.isBlank()) {
+            call.close(
+                    Status.UNAUTHENTICATED.withDescription("Both service and user tokens are required"),
+                    new Metadata());
+            return new ServerCall.Listener<>() {};
+        }
+
+        Jwt serviceJwt;
+        try {
+            serviceJwt = jwtDecoder.decode(authorization.substring("Bearer ".length()));
+        } catch (JwtException exception) {
+            call.close(Status.UNAUTHENTICATED.withDescription("Token validation failed"), new Metadata());
+            return new ServerCall.Listener<>() {};
+        }
+
+        if (!hasRequiredScope(serviceJwt)) {
+            call.close(Status.PERMISSION_DENIED.withDescription("Required service scope is missing"), new Metadata());
+            return new ServerCall.Listener<>() {};
+        }
+
+        return next.startCall(call, headers);
+    }
+
+    private boolean hasRequiredScope(Jwt token) {
+        Object scopeClaim = token.getClaims().get("scope");
+        if (scopeClaim instanceof String scopes) {
+            return Arrays.asList(scopes.split("\\s+")).contains(requiredScope);
+        }
+        if (scopeClaim instanceof Collection<?> scopes) {
+            return scopes.contains(requiredScope);
+        }
+        return false;
+    }
+}

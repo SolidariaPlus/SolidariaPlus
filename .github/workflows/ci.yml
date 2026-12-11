@@ -84,10 +84,17 @@ jobs:
               - *shared
               - contracts/**
               - services/**
+              - scripts/**
               - libs/**
               - build-logic/**
               - gradle/**
               - config/checkstyle/**
+              - package.json
+              - pnpm-lock.yaml
+              - pnpm-workspace.yaml
+              - turbo.json
+              - .npmrc
+              - build.gradle.kts
               - settings.gradle.kts
               - gradle.properties
               - gradlew
@@ -165,7 +172,7 @@ jobs:
             all+=("$dir")
           done
           changed=$(git diff --name-only "$BASE" HEAD)
-          shared='^(\.github/workflows/ci\.yml|\.tool-versions|build-logic/|gradle/|libs/|config/checkstyle/|settings\.gradle\.kts|gradle\.properties|gradlew)'
+          shared='^(\.github/workflows/ci\.yml|\.tool-versions|build-logic/|gradle/|libs/|scripts/|config/checkstyle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradlew)'
           affected=()
           if grep -Eq "$shared" <<< "$changed"; then
             affected=("${all[@]}")
@@ -178,6 +185,11 @@ jobs:
           fi
           services=$(printf '%s\n' "${affected[@]}" | jq -R -s -c 'split("\n") | map(select(length > 0)) | map({path: ., name: (split("/") | last)})')
           projects=$(jq -r 'map(":" + .name) | join(" ")' <<< "$services")
+          if grep -Eq '^services/d02-savings/core-savings-service/|^contracts/(proto/core_savings\.proto|proto/buf\.yaml|graphql/core-savings\.graphql|asyncapi/core-savings\.asyncapi\.yaml)$' <<< "$changed"; then
+            if [[ " $projects " != *" :core-savings-service "* ]]; then
+              projects="${projects:+$projects }:core-savings-service"
+            fi
+          fi
           echo "services=$services" >> "$GITHUB_OUTPUT"
           echo "projects=$projects" >> "$GITHUB_OUTPUT"
           echo "Affected services: $services"
@@ -431,6 +443,40 @@ jobs:
               graphql-inspector diff "$previous" "$schema" || status=1
           done
           exit $status
+      - name: Validate Core Savings contracts
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          npx --yes --package=@bufbuild/buf@1.76.0 buf lint contracts/proto
+          if git cat-file -e "$BASE:contracts/proto/core_savings.proto" 2>/dev/null; then
+            npx --yes --package=@bufbuild/buf@1.76.0 buf breaking contracts/proto \
+              --against ".git#ref=$BASE,subdir=contracts/proto"
+          else
+            echo "Core Savings Protobuf contract is new; no prior version to compare"
+          fi
+          npx --yes --package=@graphql-inspector/cli@6.0.6 --package=graphql@16.11.0 \
+            graphql-inspector diff contracts/graphql/core-savings.graphql contracts/graphql/core-savings.graphql
+          npx --yes --package=@asyncapi/cli@6.3.1 asyncapi validate contracts/asyncapi/core-savings.asyncapi.yaml
+
+  turborepo-service:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    env:
+      TURBO_SCM_BASE: ${{ needs.changes.outputs.base }}
+      TURBO_SCM_HEAD: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build affected Core Savings Turbo package
+        run: pnpm exec turbo run build --affected --filter=@solidariaplus/core-savings-service
 
   # Run by name in every project that has them; unit-tests is skipped when only contracts/ changed.
   contract-tests:
@@ -819,6 +865,7 @@ jobs:
       - functional-tests-ms01
       - load-ms01
       - k6-scripts
+      - turborepo-service
       - codeql
       - trivy-config
       - trivy-image

@@ -1,6 +1,12 @@
 spring:
   application:
     name: core-savings-service
+  graphql:
+    graphiql:
+      enabled: false
+  grpc:
+    server:
+      port: ${GRPC_SERVER_PORT:9090}
 
 server:
   port: ${SERVER_PORT:8083}
@@ -9,8 +15,42 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+  health:
+    liveness-state:
+      enabled: true
+    readiness-state:
+      enabled: true
+    redis:
+      enabled: false
+  metrics:
+    tags:
+      application: core-savings-service
+    distribution:
+      percentiles-histogram:
+        savings.http.server.request.duration: true
+  tracing:
+    propagation:
+      type: w3c
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+
+logging:
+  structured:
+    format:
+      console: logstash
+
+solidaria:
+  security:
+    jwk-set-uri: ${SOLIDARIA_SECURITY_JWK_SET_URI:http://localhost:8080/oauth2/jwks}
+    audience: solidaria-api
+    grpc:
+      m2m-scope: ${SOLIDARIA_SECURITY_GRPC_M2M_SCOPE:savings.command}
+
+sentry:
+  dsn: ${SENTRY_DSN:}
+  send-default-pii: false
