@@ -15,6 +15,7 @@ concurrency:
 env:
   # Tried in order: the next mirror is used when one is rate limited (TOOMANYREQUESTS).
   TRIVY_DB_REPOSITORY: mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2
+  TRIVY_JAVA_DB_REPOSITORY: mirror.gcr.io/aquasec/trivy-java-db:1,ghcr.io/aquasecurity/trivy-java-db:1,public.ecr.aws/aquasecurity/trivy-java-db:1
 
 jobs:
   terraform:
@@ -58,6 +59,21 @@ jobs:
       - name: Scan Dockerfiles, Helm charts and Terraform
         run: trivy config --severity HIGH,CRITICAL --exit-code 1 --skip-dirs node_modules .
 
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint, typecheck and build
+        run: pnpm exec turbo run lint typecheck build
+      - name: Unit tests with coverage
+        run: pnpm exec turbo run test -- --coverage
+
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -88,9 +104,22 @@ jobs:
       - name: Architecture tests
         run: ./gradlew architectureTest --continue
 
+  trivy-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build image
+        run: docker build -f services/*/identity-access-service/Dockerfile -t solidariaplus/identity-access-service:ci .
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.76.2
+          cache: true
+      - name: Scan image
+        run: trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 solidariaplus/identity-access-service:ci
+
   ci-passed:
     if: always()
-    needs: [terraform, trivy-config, backend, architecture]
+    needs: [terraform, trivy-config, frontend, backend, architecture, trivy-image]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results
