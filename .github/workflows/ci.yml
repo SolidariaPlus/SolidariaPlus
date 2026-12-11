@@ -1,4 +1,7 @@
 # Checks of what main holds so far; the jobs of the other areas arrive with their code.
+#   backend / architecture   unit, integration and functional tests of MS-17, coverage gates
+#   contracts / k6-scripts   OpenAPI, AsyncAPI and k6 scripts; k6 runs in QA (deploy-qa.yml)
+#   helm / codeql / trivy    chart, static security analysis, image and IaC scans
 name: ci
 
 on:
@@ -104,9 +107,89 @@ jobs:
       - name: Scan image
         run: trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 solidariaplus/identity-access-service:ci
 
+  # Contracts of MS-17 (KAN-15): the OpenAPI and AsyncAPI documents must be valid and the
+  # Microcks artifact list must point to files that exist.
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: OpenAPI is valid
+        run: npx --yes @redocly/cli@1 lint --extends minimal contracts/openapi/identity-access.openapi.yaml
+      - name: AsyncAPI is valid
+        run: npx --yes @asyncapi/cli@3 validate contracts/asyncapi/identity-access.asyncapi.yaml
+      - name: Microcks artifacts exist
+        run: |
+          status=0
+          for path in $(awk '$1 == "-" && $2 == "path:" {print $3}' contracts/microcks/artifacts.yaml); do
+            [ -f "$path" ] || { echo "::error::$path is listed in contracts/microcks/artifacts.yaml but does not exist"; status=1; }
+          done
+          exit $status
+
+  # k6 scripts must compile; the load itself runs in QA (deploy-qa.yml, LoadTest workflow).
+  k6-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: k6 inspect
+        run: docker run --rm -v "$PWD:/w" -w /w -e BASE_URL=https://example.invalid grafana/k6:1.0.0 inspect tests/load/identity-access.js
+
+  helm:
+    runs-on: ubuntu-latest
+    env:
+      KUBECONFORM_VERSION: v0.8.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read Helm version
+        id: versions
+        run: echo "helm=v$(awk '$1 == "helm" {print $2}' .tool-versions)" >> "$GITHUB_OUTPUT"
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ steps.versions.outputs.helm }}
+      - name: Install kubeconform
+        run: |
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar -xz -C /usr/local/bin kubeconform
+      - name: Helm lint and kubeconform
+        run: |
+          chart=deploy/helm/solidaria-service
+          values_dir=services/d07-identity/identity-access-service/helm
+          helm lint --strict "$chart"
+          helm template ci "$chart" | kubeconform -strict -summary -ignore-missing-schemas
+          for env in qa prod; do
+            args=(-f "$values_dir/values.yaml")
+            [ -f "$values_dir/values-$env.yaml" ] && args+=(-f "$values_dir/values-$env.yaml")
+            echo "::group::$chart with identity-access-service ($env)"
+            helm lint --strict "$chart" "${args[@]}"
+            helm template ci "$chart" "${args[@]}" | kubeconform -strict -summary -ignore-missing-schemas
+            echo "::endgroup::"
+          done
+
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, java-kotlin]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          category: /language:${{ matrix.language }}
+
   ci-passed:
     if: always()
-    needs: [terraform, trivy-config, backend, architecture, trivy-image]
+    needs: [terraform, trivy-config, backend, architecture, trivy-image, contracts, k6-scripts, helm, codeql]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results

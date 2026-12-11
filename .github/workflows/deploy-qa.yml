@@ -2,6 +2,7 @@
 #   affected  services whose helm/values.yaml has enabled: true and that changed
 #   service   build the image, scan it, push it to ECR and deploy it to EKS by digest
 #   entry     wire the HTTP API to the ALB of the Ingress, then smoke test through it
+#   load      short k6 pass through the HTTP API (tests/load)
 #   manifest  digests deployed at this commit; promote-prod.yml copies them to Production
 name: deploy-qa
 
@@ -197,8 +198,34 @@ jobs:
       - name: Smoke tests
         run: .github/scripts/smoke.sh qa "$SERVICE"
 
+  # Short k6 pass through the HTTP API (tests/load): errors under 1 % and p95 under 200 ms. The full
+  # load (150 req/s for 667 s) is the LoadTest workflow, run by hand.
+  load:
+    needs: [affected, smoke]
+    if: needs.affected.outputs.services != '[]'
+    runs-on: [self-hosted, qa-A1]
+    environment: qa
+    timeout-minutes: 15
+    env:
+      RATE: "20"
+      DURATION: 60s
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: A1
+      - name: k6 against the HTTP API of QA
+        run: bash tests/load/run.sh qa identity-access
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-summary
+          path: k6-report
+          if-no-files-found: ignore
+
   manifest:
-    needs: smoke
+    needs: [smoke, load]
     runs-on: [self-hosted, qa-A1]
     environment: qa
     steps:
