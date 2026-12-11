@@ -11,8 +11,8 @@ import com.solidariaplus.membership.smartkyconboarding.domain.error.ErrorCode;
 import com.solidariaplus.membership.smartkyconboarding.domain.model.KycFile;
 import com.solidariaplus.membership.smartkyconboarding.domain.port.output.CurrentActorPort;
 import com.solidariaplus.membership.smartkyconboarding.domain.port.output.EncryptionService;
-import com.solidariaplus.membership.smartkyconboarding.domain.port.output.EventPublisherPort;
-import com.solidariaplus.membership.smartkyconboarding.domain.port.output.KycFileRepository;
+import com.solidariaplus.membership.smartkyconboarding.domain.port.output.KycEventOutboxPort;
+import com.solidariaplus.membership.smartkyconboarding.domain.port.output.KycFileRepositoryPort;
 import graphql.schema.Coercing;
 import graphql.schema.GraphQLScalarType;
 import java.util.Optional;
@@ -70,9 +70,9 @@ public class TestConfig {
 
     @Bean
     @Primary
-    public KycFileRepository kycFileRepository() {
-        return new KycFileRepository() {
-            public KycFile save(KycFile kycFile) {
+    public KycFileRepositoryPort kycFileRepositoryPort() {
+        return new KycFileRepositoryPort() {
+            public KycFile save(KycFile kycFile, int expectedVersion) {
                 return kycFile;
             }
 
@@ -88,7 +88,7 @@ public class TestConfig {
 
     @Bean
     @Primary
-    public EventPublisherPort eventPublisherPort() {
+    public KycEventOutboxPort kycEventOutboxPort() {
         return event -> {};
     }
 

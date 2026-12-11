@@ -46,6 +46,17 @@ class ArchitectureTest {
             .resideInAnyPackage(
                     "org.springframework..",
                     "jakarta..",
+                    "javax..",
+                    "com.fasterxml.jackson..",
+                    "com.amazonaws..",
+                    "software.amazon.awssdk..",
+                    "io.awspring.cloud..",
+                    "org.apache.kafka..",
+                    "org.springframework.amqp..",
+                    "org.apache.qpid..",
+                    "com.rabbitmq..",
+                    "com.google.protobuf..",
+                    "io.grpc..",
                     "..smartkyconboarding.application..",
                     "..smartkyconboarding.infrastructure..",
                     "..smartkyconboarding.api..");

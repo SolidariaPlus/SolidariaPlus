@@ -5,6 +5,8 @@ package com.solidariaplus.membership.smartkyconboarding.domain.error;
  */
 public class DomainException extends RuntimeException {
 
+    private static final long serialVersionUID = 1L;
+
     private final ErrorCode errorCode;
 
     public DomainException(ErrorCode errorCode, String message) {

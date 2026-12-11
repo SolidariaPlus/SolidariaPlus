@@ -1,7 +1,7 @@
 package com.solidariaplus.membership.smartkyconboarding.infrastructure.persistence;
 
 import com.solidariaplus.membership.smartkyconboarding.domain.model.KycFile;
-import com.solidariaplus.membership.smartkyconboarding.domain.port.output.KycFileRepository;
+import com.solidariaplus.membership.smartkyconboarding.domain.port.output.KycFileRepositoryPort;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
@@ -14,7 +14,7 @@ import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
  * DynamoDB adapter for KycFileRepository.
  */
 @Profile("!test")
-public class DynamoDbKycFileAdapter implements KycFileRepository {
+public class DynamoDbKycFileAdapter implements KycFileRepositoryPort {
 
     private final DynamoDbTable<KycFileEntity> table;
 
@@ -23,7 +23,7 @@ public class DynamoDbKycFileAdapter implements KycFileRepository {
     }
 
     @Override
-    public KycFile save(KycFile kycFile) {
+    public KycFile save(KycFile kycFile, int expectedVersion) {
         throw new UnsupportedOperationException("DynamoDbKycFileAdapter.save not implemented yet");
     }
 

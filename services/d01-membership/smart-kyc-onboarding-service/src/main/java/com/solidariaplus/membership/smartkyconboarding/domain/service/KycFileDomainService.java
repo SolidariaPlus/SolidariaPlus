@@ -3,7 +3,7 @@ package com.solidariaplus.membership.smartkyconboarding.domain.service;
 import com.solidariaplus.membership.smartkyconboarding.domain.error.DomainException;
 import com.solidariaplus.membership.smartkyconboarding.domain.error.ErrorCode;
 import com.solidariaplus.membership.smartkyconboarding.domain.model.KycFile;
-import com.solidariaplus.membership.smartkyconboarding.domain.port.output.KycFileRepository;
+import com.solidariaplus.membership.smartkyconboarding.domain.port.output.KycFileRepositoryPort;
 import java.util.UUID;
 
 /**
@@ -11,9 +11,9 @@ import java.util.UUID;
  */
 public class KycFileDomainService {
 
-    private final KycFileRepository kycFileRepository;
+    private final KycFileRepositoryPort kycFileRepository;
 
-    public KycFileDomainService(KycFileRepository kycFileRepository) {
+    public KycFileDomainService(KycFileRepositoryPort kycFileRepository) {
         this.kycFileRepository = kycFileRepository;
     }
 
@@ -26,7 +26,6 @@ public class KycFileDomainService {
     public KycFile requireExists(UUID kycFileId) {
         return kycFileRepository
                 .findById(kycFileId)
-                .orElseThrow(
-                        () -> new DomainException(ErrorCode.KYC_FILE_NOT_FOUND, "KYC file not found: " + kycFileId));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "KYC file not found: " + kycFileId));
     }
 }
