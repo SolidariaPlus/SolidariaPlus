@@ -26,12 +26,14 @@ spring:
     addresses: amqp://localhost:5672/solidaria
     username: admin
     password: ${RABBITMQ_ADMIN_PASSWORD:local-rabbitmq-admin}
-
 graphql:
   graphiql:
     enabled: true
 
 app:
+  messaging:
+    rabbit-enabled: true
+    kafka-enabled: true
   encryption:
     key: ${encryption.aesKey}
     blind-index-key: ${encryption.blindIndexKey}

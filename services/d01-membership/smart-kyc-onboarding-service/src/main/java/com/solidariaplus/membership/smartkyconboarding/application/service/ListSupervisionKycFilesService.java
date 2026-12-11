@@ -5,20 +5,40 @@ import com.solidariaplus.membership.smartkyconboarding.application.port.input.Li
 import com.solidariaplus.membership.smartkyconboarding.application.query.ListSupervisionKycFilesQuery;
 import com.solidariaplus.membership.smartkyconboarding.domain.error.DomainException;
 import com.solidariaplus.membership.smartkyconboarding.domain.error.ErrorCode;
+import com.solidariaplus.membership.smartkyconboarding.domain.port.output.CurrentActorPort;
 import com.solidariaplus.membership.smartkyconboarding.domain.port.output.KycFileRepositoryPort;
+import java.time.Instant;
 
 public final class ListSupervisionKycFilesService implements ListSupervisionKycFilesUseCase {
-    private static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_PAGE_SIZE = 200;
 
     private final KycFileRepositoryPort repository;
+    private final CurrentActorPort currentActor;
 
     public ListSupervisionKycFilesService(KycFileRepositoryPort repository) {
+        this(repository, new CurrentActorPort() {
+            @Override
+            public java.util.Optional<String> actorSub() {
+                return java.util.Optional.empty();
+            }
+
+            @Override
+            public java.util.Optional<String> actorRole() {
+                return java.util.Optional.empty();
+            }
+        });
+    }
+
+    public ListSupervisionKycFilesService(KycFileRepositoryPort repository, CurrentActorPort currentActor) {
         this.repository = repository;
+        this.currentActor = currentActor;
     }
 
     @Override
     public KycFileDto.ListPage list(String supervision, int page, int range) {
-        return list(new ListSupervisionKycFilesQuery(supervision, null, null, page, range));
+        String actorSub =
+                currentActor.actorSub().orElseThrow(() -> new DomainException(ErrorCode.FORBIDDEN, "Actor required"));
+        return list(new ListSupervisionKycFilesQuery(actorSub, supervision, null, null, null, null, page, range));
     }
 
     @Override
@@ -31,8 +51,29 @@ public final class ListSupervisionKycFilesService implements ListSupervisionKycF
                         && !query.fromInclusive().isBefore(query.toExclusive()))) {
             throw new DomainException(ErrorCode.VALIDATION_FAILED, "Supervision page or date range is invalid");
         }
+        String supervision = query.supervision();
+        if (query.grantId() != null) {
+            String authenticatedSub = currentActor
+                    .actorSub()
+                    .orElseThrow(() -> new DomainException(ErrorCode.FORBIDDEN, "Actor required"));
+            String authenticatedRole = currentActor
+                    .actorRole()
+                    .orElseThrow(() -> new DomainException(ErrorCode.FORBIDDEN, "Actor role required"));
+            if (!authenticatedSub.equals(query.supervision())
+                    || (!authenticatedRole.equals("BOARD") && !authenticatedRole.equals("EXTERNAL_CONSULTANT"))
+                    || !currentActor.hasValidSupervisionGrant(authenticatedSub, query.grantId(), Instant.now())) {
+                throw new DomainException(ErrorCode.SUPERVISION_GRANT_INVALID, "A valid supervision grant is required");
+            }
+            supervision = query.grantId();
+        }
         KycFileRepositoryPort.KycFilePage result = repository.findForSupervision(
-                query.supervision(), query.fromInclusive(), query.toExclusive(), query.page(), query.pageSize());
+                supervision,
+                query.fromInclusive(),
+                query.toExclusive(),
+                query.memberId(),
+                query.status(),
+                query.page(),
+                query.pageSize());
         return new KycFileDto.ListPage(
                 result.files().stream().map(KycFileDtoMapper::from).toList(),
                 result.totalCount(),

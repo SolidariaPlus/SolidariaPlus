@@ -47,13 +47,15 @@ spring-boot-starter-kafka = { module = "org.springframework.boot:spring-boot-sta
 
 # Spring AMQP / RabbitMQ (version from Spring Boot)
 spring-boot-starter-amqp = { module = "org.springframework.boot:spring-boot-starter-amqp" }
+spring-rabbit = { module = "org.springframework.amqp:spring-rabbit" }
 
 # gRPC / Protobuf (versions managed explicitly)
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version = "3.25.5" }
-grpc-spring-boot-starter = { module = "net.devh:grpc-spring-boot-starter", version = "2.16.0.RELEASE" }
-grpc-protobuf = { module = "io.grpc:grpc-protobuf", version = "1.66.0" }
-grpc-stub = { module = "io.grpc:grpc-stub", version = "1.66.0" }
-grpc-api = { module = "io.grpc:grpc-api", version = "1.66.0" }
+grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded" }
+grpc-protobuf = { module = "io.grpc:grpc-protobuf" }
+grpc-stub = { module = "io.grpc:grpc-stub" }
+grpc-api = { module = "io.grpc:grpc-api" }
+proto-google-common = { module = "com.google.api.grpc:proto-google-common-protos", version = "2.45.0" }
 protobuf-gradle-plugin = { module = "com.google.protobuf:protobuf-gradle-plugin", version = "0.10.0" }
 
 # AWS SDK v2 - DynamoDB, Textract, Rekognition (versions from Spring Cloud AWS BOM where available)

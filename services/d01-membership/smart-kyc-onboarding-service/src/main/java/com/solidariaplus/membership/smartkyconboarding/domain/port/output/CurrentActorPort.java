@@ -16,4 +16,8 @@ public interface CurrentActorPort {
     default boolean hasValidSupervisionGrant(String actorSub, String grantId, UUID memberId, Instant at) {
         return false;
     }
+
+    default boolean hasValidSupervisionGrant(String actorSub, String grantId, Instant at) {
+        return false;
+    }
 }

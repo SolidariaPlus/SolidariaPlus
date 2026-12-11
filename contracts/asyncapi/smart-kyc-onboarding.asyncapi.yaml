@@ -389,11 +389,11 @@ components:
       name: KycDocumentUploaded
       title: KycDocumentUploaded v1
       summary: Background job to read an uploaded KYC document.
-      contentType: application/json
+      contentType: application/cloudevents+json
       headers:
         $ref: "#/components/schemas/KafkaHeaders"
       payload:
-        $ref: "#/components/schemas/KycDocumentUploadedJob"
+        $ref: "#/components/schemas/KycDocumentUploadedEvent"
       bindings:
         amqp:
           key:
@@ -403,14 +403,24 @@ components:
         - name: documentUploadedJob
           summary: Read an uploaded KYC document
           headers:
-            content-type: application/json
+            content-type: application/cloudevents+json
           payload:
-            jobId: 0193a1e0-0c01-7b2c-8d3e-4f5a6b7c8d21
-            kycFileId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
-            documentId: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e72
-            documentType: IDENTITY_CARD_FRONT
-            objectKey: files/0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90/0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e72
-            uploadedAt: "2026-11-25T15:10:00Z"
+            specversion: "1.0"
+            id: 0193a1e0-0c02-7b2c-8d3e-4f5a6b7c8d21
+            source: /services/s3-upload-lambda
+            type: ec.solidariaplus.membership.KycDocumentUploaded.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            time: "2026-11-25T15:10:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:KycDocumentUploaded:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a74
+            data:
+              jobId: 0193a1e0-0c01-7b2c-8d3e-4f5a6b7c8d21
+              kycFileId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              documentId: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e72
+              documentType: IDENTITY_CARD_FRONT
+              objectKey: files/0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90/0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e72
+              uploadedAt: "2026-11-25T15:10:00Z"
 
   schemas:
     Uuid:
@@ -695,6 +705,20 @@ components:
             const: SESSION
       then:
         required: [sessionId]
+
+    KycDocumentUploadedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            type:
+              const: ec.solidariaplus.membership.KycDocumentUploaded.v1
+            subject:
+              $ref: "#/components/schemas/Uuid"
+            dataschema:
+              const: urn:solidariaplus:schema:membership:KycDocumentUploaded:v1
+            data:
+              $ref: "#/components/schemas/KycDocumentUploadedJob"
 
     KycDocumentUploadedJob:
       type: object

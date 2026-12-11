@@ -43,7 +43,13 @@ public interface KycFileRepositoryPort {
     KycFile saveDecisionWithEvents(KycFile file, DomainEvent event, AuditRecord auditRecord, int expectedVersion);
 
     KycFilePage findForSupervision(
-            String supervision, Instant fromInclusive, Instant toExclusive, int page, int pageSize);
+            String supervision,
+            Instant fromInclusive,
+            Instant toExclusive,
+            UUID memberId,
+            String status,
+            int page,
+            int pageSize);
 
     record KycFilePage(List<KycFile> files, int totalCount, String nextPageToken) {
         public KycFilePage {

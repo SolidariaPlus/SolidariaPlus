@@ -1,72 +1,32 @@
 package com.solidariaplus.membership.smartkyconboarding;
 
+import com.solidariaplus.membership.smartkyconboarding.application.dto.KycFileDto;
 import com.solidariaplus.membership.smartkyconboarding.application.port.input.ConfirmExtractedFieldsUseCase;
 import com.solidariaplus.membership.smartkyconboarding.application.port.input.DecideBondUseCase;
 import com.solidariaplus.membership.smartkyconboarding.application.port.input.GetDocumentDownloadUseCase;
 import com.solidariaplus.membership.smartkyconboarding.application.port.input.GetKycFileUseCase;
-import com.solidariaplus.membership.smartkyconboarding.application.port.input.ListKycFilesUseCase;
+import com.solidariaplus.membership.smartkyconboarding.application.port.input.ListSupervisionKycFilesUseCase;
 import com.solidariaplus.membership.smartkyconboarding.application.port.input.OpenKycFileUseCase;
+import com.solidariaplus.membership.smartkyconboarding.application.port.input.ProcessUploadedDocumentUseCase;
+import com.solidariaplus.membership.smartkyconboarding.application.port.input.RequestDocumentDownloadUseCase;
+import com.solidariaplus.membership.smartkyconboarding.application.query.ListSupervisionKycFilesQuery;
 import com.solidariaplus.membership.smartkyconboarding.domain.error.DomainException;
 import com.solidariaplus.membership.smartkyconboarding.domain.error.ErrorCode;
 import com.solidariaplus.membership.smartkyconboarding.domain.model.KycFile;
-import com.solidariaplus.membership.smartkyconboarding.domain.port.output.CurrentActorPort;
 import com.solidariaplus.membership.smartkyconboarding.domain.port.output.EncryptionService;
 import com.solidariaplus.membership.smartkyconboarding.domain.port.output.KycEventOutboxPort;
 import com.solidariaplus.membership.smartkyconboarding.domain.port.output.KycFileRepositoryPort;
-import graphql.schema.Coercing;
-import graphql.schema.GraphQLScalarType;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
-import org.springframework.graphql.execution.RuntimeWiringConfigurer;
 
 /**
  * Test configuration providing stub beans so the Spring context loads for {@code contextLoads()}.
  */
 @Configuration
 public class TestConfig {
-
-    @Bean
-    GraphQLScalarType uuidScalar() {
-        return GraphQLScalarType.newScalar()
-                .name("UUID")
-                .coercing(new Coercing<Object, Object>() {
-                    public Object serialize(Object dataFetcherResult) {
-                        return dataFetcherResult;
-                    }
-
-                    public Object parseValue(Object input) {
-                        return input;
-                    }
-
-                    public Object parseLiteral(Object input) {
-                        return input;
-                    }
-                })
-                .build();
-    }
-
-    @Bean
-    GraphQLScalarType dateTimeScalar() {
-        return GraphQLScalarType.newScalar()
-                .name("DateTime")
-                .coercing(new Coercing<Object, Object>() {
-                    public Object serialize(Object dataFetcherResult) {
-                        return dataFetcherResult;
-                    }
-
-                    public Object parseValue(Object input) {
-                        return input;
-                    }
-
-                    public Object parseLiteral(Object input) {
-                        return input;
-                    }
-                })
-                .build();
-    }
 
     @Bean
     @Primary
@@ -115,6 +75,8 @@ public class TestConfig {
                     String supervision,
                     java.time.Instant fromInclusive,
                     java.time.Instant toExclusive,
+                    UUID memberId,
+                    String status,
                     int page,
                     int pageSize) {
                 return new KycFilePage(java.util.List.of(), 0, null);
@@ -138,20 +100,6 @@ public class TestConfig {
 
             public byte[] decrypt(KycFile kycFile, byte[] ciphertext) {
                 return ciphertext;
-            }
-        };
-    }
-
-    @Bean
-    @Primary
-    public CurrentActorPort currentActorPort() {
-        return new CurrentActorPort() {
-            public Optional<String> actorSub() {
-                return Optional.empty();
-            }
-
-            public Optional<String> actorRole() {
-                return Optional.empty();
             }
         };
     }
@@ -197,19 +145,46 @@ public class TestConfig {
     }
 
     @Bean
+    public RequestDocumentDownloadUseCase requestDocumentDownloadUseCase() {
+        return new RequestDocumentDownloadUseCase() {
+            public com.solidariaplus.membership.smartkyconboarding.application.dto.DocumentDownloadDto getDownloadUrl(
+                    UUID documentId, String actorSub, String actorRole) {
+                throw stub();
+            }
+
+            public com.solidariaplus.membership.smartkyconboarding.application.dto.DocumentDownloadDto request(
+                    com.solidariaplus.membership.smartkyconboarding.application.query.RequestDocumentDownloadQuery
+                            query) {
+                throw stub();
+            }
+        };
+    }
+
+    @Bean
     @Primary
-    public ListKycFilesUseCase listKycFilesUseCase() {
-        return (supervision, page, range) -> {
+    public ProcessUploadedDocumentUseCase processUploadedDocumentUseCase() {
+        return command -> {
             throw stub();
+        };
+    }
+
+    @Bean
+    @Primary
+    public ListSupervisionKycFilesUseCase listKycFilesUseCase() {
+        return new ListSupervisionKycFilesUseCase() {
+            @Override
+            public KycFileDto.ListPage list(String supervision, int page, int range) {
+                throw stub();
+            }
+
+            @Override
+            public KycFileDto.ListPage list(ListSupervisionKycFilesQuery query) {
+                throw stub();
+            }
         };
     }
 
     private DomainException stub() {
         return new DomainException(ErrorCode.NOT_FOUND, "stub");
-    }
-
-    @Bean
-    RuntimeWiringConfigurer graphQlRuntimeWiring() {
-        return wiring -> wiring.scalar(uuidScalar()).scalar(dateTimeScalar());
     }
 }

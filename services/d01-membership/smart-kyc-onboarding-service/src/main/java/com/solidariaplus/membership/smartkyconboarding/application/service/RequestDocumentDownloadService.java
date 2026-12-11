@@ -70,6 +70,15 @@ public final class RequestDocumentDownloadService implements RequestDocumentDown
                 .findByDocumentId(query.documentId())
                 .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Document not found"));
         Instant accessedAt = clock.now();
+        if (channel == AccessChannel.GRPC) {
+            if (!currentActor.actorSub().filter(subject::equals).isPresent()
+                    || !currentActor.actorRole().filter(roleName::equals).isPresent()
+                    || query.grantId() == null
+                    || query.grantId().isBlank()
+                    || !currentActor.hasValidSupervisionGrant(subject, query.grantId(), file.memberId(), accessedAt)) {
+                throw new DomainException(ErrorCode.SUPERVISION_GRANT_INVALID, "A valid supervision grant is required");
+            }
+        }
         DocumentAccessAuthorization authorization = DocumentAccessAuthorization.authorize(
                 file,
                 query.documentId(),

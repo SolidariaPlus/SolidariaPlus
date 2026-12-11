@@ -4,6 +4,8 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":security"))
+
     // GraphQL API
     implementation(libs.spring.boot.starter.graphql)
     implementation(libs.graphql.java.extended.scalars)
@@ -13,14 +15,19 @@ dependencies {
     implementation(libs.grpc.protobuf)
     implementation(libs.grpc.stub)
     implementation(libs.grpc.api)
+    implementation(libs.grpc.netty.shaded)
+    implementation(libs.proto.google.common)
+    protobuf(libs.proto.google.common)
 
     // Messaging: Spring AMQP (RabbitMQ jobs) + Spring Kafka (events)
     implementation(libs.spring.boot.starter.amqp)
+    implementation(libs.spring.rabbit)
     implementation(libs.spring.boot.starter.kafka)
 
     // AWS: DynamoDB Enhanced, S3, KMS, Textract, Rekognition, Encryption SDK
     implementation(libs.aws.sdk.dynamodb)
     implementation(libs.aws.enhanced.dynamodb)
+    implementation(libs.spring.cloud.aws.starter.dynamodb)
     implementation(libs.aws.sdk.textract)
     implementation(libs.aws.sdk.rekognition)
     implementation(libs.aws.sdk.kms)
@@ -59,6 +66,11 @@ tasks.named<ProcessResources>("processResources") {
 protobuf {
     protoc {
         artifact = "com.google.protobuf:protoc:3.25.5"
+    }
+    plugins {
+        create("grpc") {
+            artifact = "io.grpc:protoc-gen-grpc-java:1.66.0"
+        }
     }
 }
 

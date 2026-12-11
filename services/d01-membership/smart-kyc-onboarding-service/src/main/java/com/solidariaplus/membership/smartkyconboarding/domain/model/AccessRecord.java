@@ -22,7 +22,8 @@ public record AccessRecord(
         if (actorSub == null || actorSub.isBlank() || actorRole == null || channel == null || accessedAt == null) {
             throw new DomainException(ErrorCode.VALIDATION_FAILED, "Access record fields are required");
         }
-        if (actorRole == ActorRole.SUPERVISOR && (grantId == null || grantId.isBlank())) {
+        if ((actorRole == ActorRole.SUPERVISOR || actorRole == ActorRole.EXTERNAL_CONSULTANT)
+                && (grantId == null || grantId.isBlank())) {
             throw new DomainException(
                     ErrorCode.SUPERVISION_GRANT_INVALID, "Supervised document access requires a grant");
         }

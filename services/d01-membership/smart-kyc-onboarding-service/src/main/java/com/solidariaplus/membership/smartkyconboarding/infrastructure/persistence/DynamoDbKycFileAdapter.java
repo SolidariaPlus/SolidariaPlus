@@ -70,7 +70,13 @@ public class DynamoDbKycFileAdapter implements KycFileRepositoryPort {
 
     @Override
     public KycFilePage findForSupervision(
-            String supervision, Instant fromInclusive, Instant toExclusive, int page, int pageSize) {
+            String supervision,
+            Instant fromInclusive,
+            Instant toExclusive,
+            UUID memberId,
+            String status,
+            int page,
+            int pageSize) {
         throw new UnsupportedOperationException("DynamoDbKycFileAdapter.findForSupervision not implemented yet");
     }
 }

@@ -1,13 +1,30 @@
 # QA profile: AWS QA account (slot A1). Secrets via Secrets Manager / Parameter Store with node role.
 spring:
+  rabbitmq:
+    addresses: ${RABBITMQ_ADDRESSES:amqps://rabbitmq.a1.solidaria.internal:5671/solidaria}
+    username: ${RABBITMQ_USERNAME:smart-kyc-onboarding-service}
+    password: ${RABBITMQ_PASSWORD:}
+    ssl:
+      enabled: true
   cloud:
     aws:
       region:
         static: us-west-2
       credentials:
         instance-profile: true
+grpc:
+  server:
+    security:
+      enabled: true
+      certificate-chain: ${GRPC_SERVER_CERTIFICATE_CHAIN:}
+      private-key: ${GRPC_SERVER_PRIVATE_KEY:}
+      trust-cert-collection: ${GRPC_CLIENT_CA_CERTIFICATE:}
+      client-auth: REQUIRE
 
 app:
+  messaging:
+    rabbit-enabled: true
+    kafka-enabled: true
   encryption:
     key: ${ENCRYPTION_KEY:}
     blind-index-key: ${BLIND_INDEX_KEY:}

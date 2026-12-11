@@ -49,7 +49,10 @@ public final class GetKycFileService implements GetKycFileUseCase {
         } catch (IllegalArgumentException exception) {
             throw new DomainException(ErrorCode.FORBIDDEN, "Actor role is not permitted");
         }
-        if (role == ActorRole.SUPERVISOR) {
+        boolean grantRequired = role == ActorRole.SUPERVISOR
+                || role == ActorRole.EXTERNAL_CONSULTANT
+                || query.supervisionGrantId() != null;
+        if (grantRequired) {
             String grantId = query.supervisionGrantId();
             if (grantId == null
                     || grantId.isBlank()

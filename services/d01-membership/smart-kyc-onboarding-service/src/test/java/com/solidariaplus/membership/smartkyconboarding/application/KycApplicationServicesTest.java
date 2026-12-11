@@ -379,6 +379,26 @@ class KycApplicationServicesTest {
     }
 
     @Test
+    void externalConsultantMustUseAValidGrantForKycFileRead() {
+        KycFile file = fileWithAllProcessed(ExtractionMode.TEXT_ONLY);
+        repository.put(file);
+        when(currentActor.actorRole()).thenReturn(Optional.of("EXTERNAL_CONSULTANT"));
+        GetKycFileService service = new GetKycFileService(domain, currentActor, clock);
+
+        assertThatThrownBy(() -> service.get(
+                        new GetKycFileQuery(file.fileId(), "staff-sub", "EXTERNAL_CONSULTANT", "grant-opaque")))
+                .isInstanceOf(DomainException.class)
+                .extracting(exception -> ((DomainException) exception).errorCode())
+                .isEqualTo(ErrorCode.SUPERVISION_GRANT_INVALID);
+
+        when(currentActor.hasValidSupervisionGrant("staff-sub", "grant-opaque", file.memberId(), NOW))
+                .thenReturn(true);
+        assertThat(service.get(new GetKycFileQuery(file.fileId(), "staff-sub", "EXTERNAL_CONSULTANT", "grant-opaque"))
+                        .kycFileId())
+                .isEqualTo(file.fileId());
+    }
+
+    @Test
     void getKycFileRejectsActorRoleOutsideTheReviewBoundary() {
         KycFile file = fileWithAllProcessed(ExtractionMode.TEXT_ONLY);
         repository.put(file);
@@ -423,6 +443,37 @@ class KycApplicationServicesTest {
     }
 
     @Test
+    void supervisionListValidatesGrantAndFiltersBeforePagination() {
+        KycFile matching = openFile(ExtractionMode.TEXT_ONLY, NOW.minusSeconds(600));
+        KycFile anotherMember = openFile(ExtractionMode.TEXT_ONLY, NOW.minusSeconds(300));
+        repository.put(matching);
+        repository.put(anotherMember);
+        when(currentActor.hasValidSupervisionGrant(eq("staff-sub"), eq("grant-opaque"), any(Instant.class)))
+                .thenReturn(true);
+        ListSupervisionKycFilesService service = new ListSupervisionKycFilesService(repository, currentActor);
+
+        KycFileDto.ListPage page = service.list(new ListSupervisionKycFilesQuery(
+                "staff-sub", "grant-opaque", matching.memberId(), "OPEN", null, null, 0, 1));
+
+        assertThat(page.totalCount()).isEqualTo(1);
+        assertThat(page.content()).extracting(KycFileDto::kycFileId).containsExactly(matching.fileId());
+        assertThat(repository.lastSupervision).isEqualTo("grant-opaque");
+        verify(currentActor).hasValidSupervisionGrant(eq("staff-sub"), eq("grant-opaque"), any(Instant.class));
+    }
+
+    @Test
+    void supervisionListRejectsInvalidGrantBeforeQueryingRepository() {
+        ListSupervisionKycFilesService service = new ListSupervisionKycFilesService(repository, currentActor);
+
+        assertThatThrownBy(() -> service.list(
+                        new ListSupervisionKycFilesQuery("staff-sub", "invalid-grant", null, null, null, null, 0, 20)))
+                .isInstanceOf(DomainException.class)
+                .extracting(exception -> ((DomainException) exception).errorCode())
+                .isEqualTo(ErrorCode.SUPERVISION_GRANT_INVALID);
+        assertThat(repository.lastSupervision).isNull();
+    }
+
+    @Test
     void failedAuditPersistenceNeverRequestsDownloadPresign() {
         KycFile file = fileWithAllProcessed(ExtractionMode.TEXT_ONLY);
         repository.put(file);
@@ -433,14 +484,37 @@ class KycApplicationServicesTest {
                 new RequestDocumentDownloadService(repository, auditOutbox, storage, ids, currentActor, clock, metrics);
         UUID documentId = file.documents().getFirst().documentId();
 
-        assertThatThrownBy(() -> service.request(
-                        new RequestDocumentDownloadQuery(documentId, "board-sub", "BOARD", AccessChannel.GRPC, null)))
+        assertThatThrownBy(() -> service.request(new RequestDocumentDownloadQuery(
+                        documentId, "board-sub", "BOARD", AccessChannel.GRAPHQL, null)))
                 .isInstanceOf(DomainException.class)
                 .extracting(exception -> ((DomainException) exception).errorCode())
                 .isEqualTo(ErrorCode.ACCESS_RECORD_FAILED);
         verify(auditOutbox).append(any());
         verify(storage, never()).presignDownload(any(), any());
         verify(metrics).accessRecordFailed();
+    }
+
+    @Test
+    void grpcDownloadRequiresAValidatedGrantBoundToTheAuthenticatedActorAndMember() {
+        KycFile file = fileWithAllProcessed(ExtractionMode.TEXT_ONLY);
+        repository.put(file);
+        UUID documentId = file.documents().getFirst().documentId();
+        RequestDocumentDownloadService service =
+                new RequestDocumentDownloadService(repository, auditOutbox, storage, ids, currentActor, clock, metrics);
+
+        assertThatThrownBy(() -> service.request(new RequestDocumentDownloadQuery(
+                        documentId, "staff-sub", "BOARD", AccessChannel.GRPC, "invalid-grant")))
+                .isInstanceOf(DomainException.class)
+                .extracting(exception -> ((DomainException) exception).errorCode())
+                .isEqualTo(ErrorCode.SUPERVISION_GRANT_INVALID);
+        verifyNoInteractions(auditOutbox);
+        verify(storage, never()).presignDownload(any(), any());
+
+        when(currentActor.hasValidSupervisionGrant("staff-sub", "valid-grant", file.memberId(), NOW))
+                .thenReturn(true);
+        assertThatCode(() -> service.request(new RequestDocumentDownloadQuery(
+                        documentId, "staff-sub", "BOARD", AccessChannel.GRPC, "valid-grant")))
+                .doesNotThrowAnyException();
     }
 
     @Test
@@ -595,6 +669,7 @@ class KycApplicationServicesTest {
         private final Map<UUID, KycFile> files = new HashMap<>();
         private final Set<UUID> claimedJobs = new HashSet<>();
         private final List<String> operations = new ArrayList<>();
+        private String lastSupervision;
         private KycFileReady readyEvent;
         private com.solidariaplus.membership.smartkyconboarding.domain.event.DomainEvent decisionEvent;
         private com.solidariaplus.membership.smartkyconboarding.domain.model.AuditRecord decisionAudit;
@@ -672,10 +747,20 @@ class KycApplicationServicesTest {
 
         @Override
         public KycFilePage findForSupervision(
-                String supervision, Instant fromInclusive, Instant toExclusive, int page, int pageSize) {
+                String supervision,
+                Instant fromInclusive,
+                Instant toExclusive,
+                UUID memberId,
+                String status,
+                int page,
+                int pageSize) {
+            lastSupervision = supervision;
             List<KycFile> matches = files.values().stream()
                     .filter(file -> fromInclusive == null || !file.openedAt().isBefore(fromInclusive))
                     .filter(file -> toExclusive == null || file.openedAt().isBefore(toExclusive))
+                    .filter(file -> memberId == null || memberId.equals(file.memberId()))
+                    .filter(file ->
+                            status == null || status.equals(file.status().name()))
                     .sorted(Comparator.comparing(KycFile::openedAt))
                     .toList();
             int start = Math.min(page * pageSize, matches.size());
