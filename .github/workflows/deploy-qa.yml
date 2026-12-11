@@ -1,0 +1,232 @@
+# Build once and deploy to QA. On a push to qa or to a release branch:
+#   affected  services whose helm/values.yaml has enabled: true and that changed
+#   service   build the image, scan it, push it to ECR and deploy it to EKS by digest
+#   entry     wire the HTTP API to the ALB of the Ingress, then smoke test through it
+#   manifest  digests deployed at this commit; promote-prod.yml copies them to Production
+name: deploy-qa
+
+on:
+  push:
+    branches: [qa, "feature/kan-*-release-r[0-9]*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: write
+
+concurrency:
+  group: deploy-qa
+  cancel-in-progress: false
+
+jobs:
+  affected:
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.affected.outputs.services }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: affected
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          all=false
+          # A release branch always deploys everything it carries.
+          if [ "$GITHUB_REF" != "refs/heads/qa" ] || [ "$EVENT" != "push" ] || [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            all=true
+            changed=""
+          else
+            changed=$(git diff --name-only "$BEFORE" HEAD)
+          fi
+          shared='^(libs/|contracts/graphql/|build-logic/|gradle/|settings.gradle.kts|deploy/helm/|\.github/workflows/deploy-qa.yml|\.github/scripts/helm-deploy.sh)'
+          echo "$changed" | grep -Eq "$shared" && all=true
+          services='[]'
+          for values in services/*/*/helm/values.yaml; do
+            grep -Eq '^enabled:[[:space:]]*true' "$values" || continue
+            dir=$(dirname "$(dirname "$values")")
+            name=$(basename "$dir")
+            if [ "$all" = true ] || echo "$changed" | grep -q "^$dir/"; then
+              slot=$(python3 .github/scripts/accounts.py slot-of qa "$name")
+              services=$(echo "$services" | jq -c --arg n "$name" --arg p "$dir" --arg s "$slot" \
+                '. + [{name: $n, path: $p, slot: $s, slot_lower: ($s | ascii_downcase), runner: ("qa-" + $s)}]')
+            fi
+          done
+          echo "Affected services: $services"
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+
+  service:
+    needs: affected
+    if: needs.affected.outputs.services != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.affected.outputs.services) }}
+    runs-on: [self-hosted, "${{ matrix.service.runner }}"]
+    environment: qa
+    permissions:
+      contents: write # version tag
+      deployments: write
+    env:
+      SERVICE: ${{ matrix.service.name }}
+      SERVICE_PATH: ${{ matrix.service.path }}
+      SLOT: ${{ matrix.service.slot }}
+      SLOT_LOWER: ${{ matrix.service.slot_lower }}
+      TRIVY_IMAGE: aquasec/trivy:0.76.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/assert-account
+        id: account
+        with:
+          environment: qa
+          slot: ${{ matrix.service.slot }}
+      - name: The session is on
+        run: |
+          state=$(aws ssm get-parameter --name "/solidaria/qa/$SLOT_LOWER/session/state" --query Parameter.Value --output text 2>/dev/null || echo off)
+          [ "$state" = "on" ] || { echo "::error::The QA session of $SLOT is off. Run session.yml (qa, start) and re-run this job."; exit 1; }
+      - name: Version
+        id: version
+        run: |
+          version=$(.github/scripts/version.sh "$SERVICE" "$SERVICE_PATH")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build the image once
+        run: |
+          docker build -f "$SERVICE_PATH/Dockerfile" \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            --label "org.opencontainers.image.version=${{ steps.version.outputs.version }}" \
+            -t "$SERVICE:v${{ steps.version.outputs.version }}" .
+      - name: Scan the image
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$SERVICE:v${{ steps.version.outputs.version }}"
+      - name: Push to the ECR repository of the account
+        id: push
+        env:
+          ACCOUNT: ${{ steps.account.outputs.account-id }}
+        run: |
+          registry="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          version=$(.github/scripts/version.sh --push "$SERVICE" "$SERVICE_PATH")
+          image="$registry/$SERVICE:v$version"
+          # The repository is immutable: a re-run keeps the image already published as this version.
+          if ! aws ecr describe-images --repository-name "$SERVICE" --image-ids "imageTag=v$version" >/dev/null 2>&1; then
+            docker tag "$SERVICE:v$version" "$image"
+            docker push "$image"
+          fi
+          digest=$(aws ecr describe-images --repository-name "$SERVICE" --image-ids "imageTag=v$version" \
+            --query 'imageDetails[0].imageDigest' --output text)
+          echo "Published $image ($digest)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          docker image prune -f --filter "until=72h" >/dev/null
+      - uses: ./.github/actions/kube-auth
+        with:
+          environment: qa
+          slot: ${{ matrix.service.slot }}
+      - name: Deploy by digest
+        run: .github/scripts/helm-deploy.sh qa "$SLOT" "$SERVICE" "${{ steps.push.outputs.digest }}"
+
+  # The routes of the HTTP API exist only when Terraform finds the ALB that the Ingress created
+  # (modules/http-api: second pass of session-start). The first deployment of a session creates
+  # that ALB, so the entry is wired here, once, before any smoke test goes through it.
+  entry:
+    needs: [affected, service]
+    if: needs.affected.outputs.services != '[]'
+    runs-on: [self-hosted, qa-A1]
+    environment: qa
+    env:
+      TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: A1
+      - name: Wire the HTTP API to the ALB of the Ingress
+        run: |
+          set -euo pipefail
+          cluster=solidaria-qa-a1
+          endpoint=$(aws ssm get-parameter --name /solidaria/qa/a1/platform/http-api-endpoint --query Parameter.Value --output text)
+          api_id=${endpoint#https://}; api_id=${api_id%%.*}
+
+          alb=""
+          for _ in $(seq 1 40); do
+            alb=$(aws resourcegroupstaggingapi get-resources --resource-type-filters elasticloadbalancing:loadbalancer \
+              --tag-filters "Key=elbv2.k8s.aws/cluster,Values=$cluster" \
+              --query 'ResourceTagMappingList[0].ResourceARN' --output text)
+            [ -n "$alb" ] && [ "$alb" != "None" ] && break
+            echo "Waiting for the ALB of the Ingress"; sleep 15
+          done
+          { [ -n "$alb" ] && [ "$alb" != "None" ]; } || { echo "::error::The ALB of the Ingress was not created"; exit 1; }
+          listener=$(aws elbv2 describe-listeners --load-balancer-arn "$alb" --output json \
+            | jq -r '.Listeners[] | select(.Port == 80) | .ListenerArn')
+          wired=$(aws apigatewayv2 get-integrations --api-id "$api_id" --output json | jq -r '.Items[0].IntegrationUri // ""')
+          routes=$(aws apigatewayv2 get-routes --api-id "$api_id" --query 'length(Items)' --output text)
+          echo "ALB listener: $listener"; echo "Wired to: ${wired:-nothing} ($routes routes)"
+          if [ "$wired" = "$listener" ] && [ "$routes" -ge 1 ]; then
+            echo "The HTTP API already points to this ALB"
+          else
+            .github/scripts/tf.sh qa A1 infra apply -var session=on
+          fi
+
+  smoke:
+    needs: [affected, entry]
+    if: needs.affected.outputs.services != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.affected.outputs.services) }}
+    runs-on: [self-hosted, "${{ matrix.service.runner }}"]
+    environment: qa
+    env:
+      SERVICE: ${{ matrix.service.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: ${{ matrix.service.slot }}
+      - uses: ./.github/actions/kube-auth
+        with:
+          environment: qa
+          slot: ${{ matrix.service.slot }}
+      - name: Smoke tests
+        run: .github/scripts/smoke.sh qa "$SERVICE"
+
+  manifest:
+    needs: smoke
+    runs-on: [self-hosted, qa-A1]
+    environment: qa
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        id: account
+        with:
+          environment: qa
+          slot: A1
+      - name: Release manifest of the digests tested in QA
+        env:
+          ACCOUNT: ${{ steps.account.outputs.account-id }}
+        run: |
+          manifest='{"commit":"${{ github.sha }}","services":[]}'
+          for values in services/*/*/helm/values.yaml; do
+            grep -Eq '^enabled:[[:space:]]*true' "$values" || continue
+            name=$(basename "$(dirname "$(dirname "$values")")")
+            slot=$(python3 .github/scripts/accounts.py slot-of qa "$name")
+            digest=$(aws ssm get-parameter --name "/solidaria/qa/$(echo "$slot" | tr '[:upper:]' '[:lower:]')/deploy/$name/digest" \
+              --query Parameter.Value --output text 2>/dev/null || true)
+            [ -n "$digest" ] || continue
+            manifest=$(echo "$manifest" | jq -c --arg n "$name" --arg s "$slot" --arg d "$digest" \
+              '.services += [{name: $n, slot: $s, digest: $d}]')
+          done
+          echo "$manifest" | jq . | tee release-manifest.json
+          aws ssm put-parameter --overwrite --type String --name /solidaria/qa/release/tested-commit --value "${{ github.sha }}" >/dev/null
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-manifest
+          path: release-manifest.json
+          retention-days: 90

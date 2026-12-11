@@ -1,0 +1,30 @@
+spring:
+  cloud:
+    aws:
+      # No AWS account or region in the tests.
+      secretsmanager:
+        enabled: false
+      parameterstore:
+        enabled: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration,classpath:db/seed,classpath:db/testdata
+  kafka:
+    bootstrap-servers: localhost:9092
+    listener:
+      auto-startup: false
+    producer:
+      properties:
+        # No broker in the tests: the outbox relay fails fast instead of holding the shutdown.
+        max.block.ms: 2000
+
+kafka:
+  identity-access-service: test-only
+
+cache:
+  keyPrefix: "ia:"
+
+solidaria:
+  clients:
+    web-origin: http://localhost
+    services-secret: "{noop}test-services-secret"
