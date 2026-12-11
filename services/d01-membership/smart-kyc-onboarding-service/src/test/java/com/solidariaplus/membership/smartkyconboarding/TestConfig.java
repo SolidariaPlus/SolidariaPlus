@@ -72,6 +72,10 @@ public class TestConfig {
     @Primary
     public KycFileRepositoryPort kycFileRepositoryPort() {
         return new KycFileRepositoryPort() {
+            public KycFile saveNewFileWithSlots(KycFile kycFile) {
+                return kycFile;
+            }
+
             public KycFile save(KycFile kycFile, int expectedVersion) {
                 return kycFile;
             }
@@ -80,8 +84,40 @@ public class TestConfig {
                 return Optional.empty();
             }
 
+            public Optional<KycFile> findByDocumentId(UUID documentId) {
+                return Optional.empty();
+            }
+
             public boolean existsById(UUID kycFileId) {
                 return false;
+            }
+
+            public boolean claimUploadedDocument(UUID jobId, KycFile processingFile, int expectedVersion) {
+                return true;
+            }
+
+            public KycFile saveReadyForReviewWithEvent(
+                    KycFile file,
+                    com.solidariaplus.membership.smartkyconboarding.domain.event.KycFileReady event,
+                    int expectedVersion) {
+                return file;
+            }
+
+            public KycFile saveDecisionWithEvents(
+                    KycFile file,
+                    com.solidariaplus.membership.smartkyconboarding.domain.event.DomainEvent event,
+                    com.solidariaplus.membership.smartkyconboarding.domain.model.AuditRecord auditRecord,
+                    int expectedVersion) {
+                return file;
+            }
+
+            public KycFilePage findForSupervision(
+                    String supervision,
+                    java.time.Instant fromInclusive,
+                    java.time.Instant toExclusive,
+                    int page,
+                    int pageSize) {
+                return new KycFilePage(java.util.List.of(), 0, null);
             }
         };
     }

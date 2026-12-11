@@ -70,6 +70,22 @@ class ArchitectureTest {
             .resideInAnyPackage("..smartkyconboarding.infrastructure..", "..smartkyconboarding.api..");
 
     @ArchTest
+    static final ArchRule APPLICATION_LAYER_IS_FRAMEWORK_FREE = noClasses()
+            .that()
+            .resideInAPackage("..smartkyconboarding.application..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage(
+                    "org.springframework..",
+                    "jakarta..",
+                    "javax..",
+                    "io.micrometer..",
+                    "software.amazon.awssdk..",
+                    "com.amazonaws..",
+                    "io.grpc..",
+                    "com.google.protobuf..");
+
+    @ArchTest
     static final ArchRule API_DOES_NOT_REACH_INFRASTRUCTURE = noClasses()
             .that()
             .resideInAPackage("..smartkyconboarding.api..")

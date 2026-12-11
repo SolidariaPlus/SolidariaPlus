@@ -116,6 +116,13 @@ public record KycFile(
         return copy(status, at, updatedSlots, confirmedIdentity, bondOpinion);
     }
 
+    public KycFile setUploadUrlExpiresAt(Instant expiresAt, Instant at) {
+        List<DocumentSlot> updatedSlots = documentSlots.stream()
+                .map(slot -> new DocumentSlot(slot.type(), slot.document().withUploadUrlExpiresAt(expiresAt)))
+                .toList();
+        return copy(status, at, updatedSlots, confirmedIdentity, bondOpinion);
+    }
+
     public KycFile markReadyForReview(ExtractionMode mode, Instant at) {
         requireStatus(KycFileStatus.PROCESSING);
         if (documentSlots.stream().anyMatch(slot -> slot.document().status() != DocumentStatus.PROCESSED)) {
@@ -125,6 +132,27 @@ public record KycFile(
             throw new DomainException(ErrorCode.VALIDATION_FAILED, "Extraction mode is required");
         }
         return copy(KycFileStatus.READY_FOR_REVIEW, at, documentSlots, confirmedIdentity, bondOpinion, mode);
+    }
+
+    public KycFile markReadyForManualReview(Instant at) {
+        if (status != KycFileStatus.OPEN || extractionMode != ExtractionMode.MANUAL) {
+            throw new DomainException(ErrorCode.KYC_FILE_NOT_READY, "Manual review is not available in this state");
+        }
+        if (documentSlots.stream().anyMatch(slot -> slot.document().status() != DocumentStatus.PROCESSED)) {
+            throw new DomainException(ErrorCode.KYC_FILE_NOT_READY, "All document slots must be processed");
+        }
+        if (confirmedIdentity == null) {
+            throw new DomainException(ErrorCode.IDENTITY_CONFIRMATION_REQUIRED, "Identity must be confirmed first");
+        }
+        return copy(KycFileStatus.READY_FOR_REVIEW, at, documentSlots, confirmedIdentity, bondOpinion);
+    }
+
+    public KycFile useTextOnlyExtraction(Instant at) {
+        requireStatus(KycFileStatus.PROCESSING);
+        if (extractionMode == ExtractionMode.AI_ASSISTED) {
+            return copy(status, at, documentSlots, confirmedIdentity, bondOpinion, ExtractionMode.TEXT_ONLY);
+        }
+        return this;
     }
 
     public KycFile confirmExtractedFields(ExtractedFields fields, String actorSub, Instant at) {
@@ -142,14 +170,35 @@ public record KycFile(
     }
 
     public KycFile proposeBond(BondOpinion proposal, Instant at) {
-        requireStatus(KycFileStatus.READY_FOR_REVIEW);
-        if (bondOpinion != null) {
-            throw new DomainException(ErrorCode.BOND_ALREADY_DECIDED, "Bond opinion already exists");
+        boolean readyForReview = status == KycFileStatus.READY_FOR_REVIEW;
+        boolean manualCapture = status == KycFileStatus.OPEN && extractionMode == ExtractionMode.MANUAL;
+        if (!readyForReview && !manualCapture) {
+            throw new DomainException(ErrorCode.KYC_FILE_NOT_READY, "Bond proposal is not available in this state");
+        }
+        if (manualCapture && confirmedIdentity == null) {
+            throw new DomainException(ErrorCode.IDENTITY_CONFIRMATION_REQUIRED, "Identity must be confirmed first");
+        }
+        if (bondOpinion != null && bondOpinion.decision() != null) {
+            throw new DomainException(ErrorCode.BOND_ALREADY_DECIDED, "Bond opinion is final");
         }
         if (proposal == null || proposal.decision() != null) {
             throw new DomainException(ErrorCode.VALIDATION_FAILED, "Only an undecided proposal can be attached");
         }
         return copy(status, at, documentSlots, confirmedIdentity, proposal);
+    }
+
+    public KycFile returnToManualCapture(Document failedDocument, Instant at) {
+        if (failedDocument == null || failedDocument.status() != DocumentStatus.FAILED) {
+            throw new DomainException(ErrorCode.VALIDATION_FAILED, "A failed document is required");
+        }
+        KycFile updated = replaceDocument(failedDocument, at);
+        return updated.copy(
+                KycFileStatus.OPEN,
+                at,
+                updated.documentSlots,
+                updated.confirmedIdentity,
+                updated.bondOpinion,
+                ExtractionMode.MANUAL);
     }
 
     public KycFile decideBond(BondDecision decision, String actorSub, Instant at) {

@@ -14,4 +14,6 @@ public record DocumentDto(
         Double faceSimilarity,
         List<String> readers,
         int attempts,
-        Instant processedAt) {}
+        Instant processedAt,
+        String uploadUrl,
+        Instant uploadUrlExpiresAt) {}

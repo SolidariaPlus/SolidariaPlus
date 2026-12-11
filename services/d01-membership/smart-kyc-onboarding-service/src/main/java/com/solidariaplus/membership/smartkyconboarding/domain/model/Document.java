@@ -102,6 +102,26 @@ public record Document(
                 processedAt);
     }
 
+    public Document withUploadUrlExpiresAt(Instant expiresAt) {
+        if (status != DocumentStatus.AWAITING_UPLOAD || expiresAt == null) {
+            throw new DomainException(ErrorCode.VALIDATION_FAILED, "Only awaiting documents have upload URL expiry");
+        }
+        return new Document(
+                documentId,
+                docType,
+                status,
+                s3Key,
+                s3VersionId,
+                sha256,
+                expiresAt,
+                extractedFields,
+                mismatches,
+                faceSimilarity,
+                readers,
+                attempts,
+                processedAt);
+    }
+
     public Document beginProcessing() {
         if (status != DocumentStatus.AWAITING_UPLOAD && status != DocumentStatus.FAILED) {
             throw new DomainException(ErrorCode.VALIDATION_FAILED, "Document cannot be processed from " + status);
@@ -167,6 +187,26 @@ public record Document(
                 readers,
                 attempts,
                 null);
+    }
+
+    public Document manuallyProcess(ExtractedFields fields, Instant at) {
+        if (status != DocumentStatus.FAILED || fields == null || at == null) {
+            throw new DomainException(ErrorCode.VALIDATION_FAILED, "Only a failed document can be manually processed");
+        }
+        return new Document(
+                documentId,
+                docType,
+                DocumentStatus.PROCESSED,
+                s3Key,
+                s3VersionId,
+                sha256,
+                uploadUrlExpiresAt,
+                fields,
+                Set.of(),
+                faceSimilarity,
+                readers,
+                attempts,
+                at);
     }
 
     public boolean deadLettered() {
