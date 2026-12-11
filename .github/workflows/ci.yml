@@ -140,9 +140,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The binary comes from GitHub Releases, not from Docker Hub, which times out now and then.
+      - name: Install k6
+        env:
+          K6_VERSION: v1.0.0
+        run: |
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+            "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz" \
+            | tar -xz --strip-components=1 -C /usr/local/bin "k6-${K6_VERSION}-linux-amd64/k6"
+          k6 version
+      # inspect does not read the system environment: the value goes in as a k6 flag.
       - name: k6 inspect
-        # inspect does not read the system environment: the value goes in as a k6 flag.
-        run: docker run --rm -v "$PWD:/w" -w /w grafana/k6:1.0.0 inspect -e BASE_URL=https://example.invalid tests/load/identity-access.js
+        run: k6 inspect -e BASE_URL=https://example.invalid tests/load/identity-access.js
 
   helm:
     runs-on: ubuntu-latest
