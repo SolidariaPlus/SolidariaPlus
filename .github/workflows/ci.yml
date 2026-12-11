@@ -402,9 +402,10 @@ jobs:
       - name: Scan Dockerfiles, Helm charts and Terraform
         run: trivy config --severity HIGH,CRITICAL --exit-code 1 --skip-dirs node_modules .
 
+  # Images are built from qa onwards (pull requests to qa and main, pushes to qa and main), not for dev.
   trivy-image:
     needs: changes
-    if: needs.changes.outputs.services != '[]'
+    if: needs.changes.outputs.services != '[]' && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
