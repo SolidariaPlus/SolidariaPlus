@@ -1,4 +1,4 @@
-package com.solidariaplus.savings.coresavings;
+package com.solidaria.savings;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;

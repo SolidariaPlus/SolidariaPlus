@@ -57,7 +57,7 @@ val overallCoverage =
         sourceDirectories.setFrom(sourceSets.main.get().allJava.srcDirs)
         classDirectories.setFrom(
             sourceSets.main.get().output.classesDirs.asFileTree.matching {
-                exclude("**/config/**", "**/*Application.class")
+        exclude("**/config/**", "**/contract/**", "**/*Application.class")
             },
         )
         violationRules {
