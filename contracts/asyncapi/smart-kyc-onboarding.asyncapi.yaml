@@ -1,0 +1,717 @@
+# MS-02 smart-kyc-onboarding-service: event and command contract (KAN-15 D-01 §2).
+# Source: KAN-15 D-01 §2.1 (events), §2.2 (commands/jobs), §2.3 (consumes), §2.4 (gRPC), §2.5 (GraphQL).
+# Events never carry personal data (KAN-2 P-05): people are opaque subjects, members are memberId.
+asyncapi: 3.0.0
+
+info:
+  title: Solidaria+ smart-kyc-onboarding-service (MS-02) events and commands
+  version: 1.0.0
+  description: |
+    Events published and consumed by MS-02 smart-kyc-onboarding-service (bounded context D-01).
+
+    - Publishes **KycFileReady**, **BondCertified** and **BondRejected** on `smart-kyc-onboarding.events`,
+      consumed by MS-01 (member-management-service) and push/teller dispatchers.
+    - Publishes **AuditRecord** on the restricted topic `audit.records`, read only by MS-15 (KAN-15 §5.1).
+    - Consumes **SessionRevoked** from `identity-access.events` to reject access of revoked sessions.
+    - Consumes its own RabbitMQ job **KycDocumentUploaded** on `smart-kyc-onboarding.processing`
+      (queue `smart-kyc-onboarding.processing`, vhost `solidaria`) to read an uploaded KYC document.
+
+    Every message is a CloudEvent 1.0 in structured mode (`application/cloudevents+json`);
+    the Kafka/RabbitMQ key equals the CloudEvents `subject`. Within a version only additive changes
+    are allowed and consumers ignore unknown fields; an incompatible change is a new type `…v2`.
+
+    RabbitMQ job `KycDocumentUploaded` is published by the S3 upload Lambda (MS-02 infrastructure)
+    and consumed by the MS-02 worker. The aligned queue name is `smart-kyc-onboarding.processing`
+    (see `infra/messaging/rabbitmq/definitions.json`; previously `smart-kyc-onboarding.kyc-processing`).
+  contact:
+    name: Solidaria+ team
+    url: https://solidariaplus.atlassian.net/wiki/spaces/SO/pages/21430274
+  license:
+    name: Proprietary
+  tags:
+    - name: kyc
+    - name: bond
+    - name: audit
+    - name: identity
+
+defaultContentType: application/cloudevents+json
+
+servers:
+  local:
+    host: localhost:5672
+    protocol: amqp
+    description: RabbitMQ of compose.yaml (vhost solidaria).
+    security:
+      - $ref: "#/components/securitySchemes/plain"
+  a1:
+    host: "{brokerHost}:5672"
+    protocol: amqps
+    description: RabbitMQ of account A1, TLS with PLAIN.
+    variables:
+      brokerHost:
+        description: Private address of the RabbitMQ instance of the environment (QA or PROD).
+        default: rabbitmq.a1.solidaria.internal
+    security:
+      - $ref: "#/components/securitySchemes/plain"
+
+channels:
+  smartKycOnboardingEvents:
+    address: smart-kyc-onboarding.events
+    title: smart-kyc-onboarding.events
+    description: Domain events of MS-02; key = CloudEvents subject (kycFileId or memberId).
+    messages:
+      KycFileReady:
+        $ref: "#/components/messages/KycFileReady"
+      BondCertified:
+        $ref: "#/components/messages/BondCertified"
+      BondRejected:
+        $ref: "#/components/messages/BondRejected"
+    bindings:
+      $ref: "#/components/channelBindings/sevenDayTopic"
+
+  auditRecords:
+    address: audit.records
+    title: audit.records (restricted)
+    description: Cross-cutting audit trail written by every service and read only by MS-15 (KAN-15 §5.1).
+    messages:
+      AuditRecord:
+        $ref: "#/components/messages/AuditRecord"
+    bindings:
+      $ref: "#/components/channelBindings/sevenDayTopic"
+
+  identityAccessEvents:
+    address: identity-access.events
+    title: identity-access.events
+    description: Domain events of MS-17; MS-02 consumes SessionRevoked.
+    messages:
+      SessionRevoked:
+        $ref: "#/components/messages/SessionRevoked"
+    bindings:
+      $ref: "#/components/channelBindings/sevenDayTopic"
+
+  kycDocumentUploaded:
+    address: smart-kyc-onboarding.processing
+    title: smart-kyc-onboarding.processing (RabbitMQ job queue, vhost solidaria)
+    description: Background job to read an uploaded KYC document. Published by the S3 upload Lambda,
+      consumed by the MS-02 worker.
+    messages:
+      KycDocumentUploaded:
+        $ref: "#/components/messages/KycDocumentUploaded"
+    bindings:
+      $ref: "#/components/channelBindings/processingQueue"
+
+operations:
+  publishKycFileReady:
+    action: send
+    channel:
+      $ref: "#/channels/smartKycOnboardingEvents"
+    title: Publish KycFileReady
+    summary: The documents of a KYC file were read and the file awaits review.
+    messages:
+      - $ref: "#/channels/smartKycOnboardingEvents/messages/KycFileReady"
+    bindings:
+      $ref: "#/components/operationBindings/producer"
+
+  publishBondCertified:
+    action: send
+    channel:
+      $ref: "#/channels/smartKycOnboardingEvents"
+    title: Publish BondCertified
+    summary: The Board certified the common bond.
+    messages:
+      - $ref: "#/channels/smartKycOnboardingEvents/messages/BondCertified"
+    bindings:
+      $ref: "#/components/operationBindings/producer"
+
+  publishBondRejected:
+    action: send
+    channel:
+      $ref: "#/channels/smartKycOnboardingEvents"
+    title: Publish BondRejected
+    summary: The Board rejected the common bond.
+    messages:
+      - $ref: "#/channels/smartKycOnboardingEvents/messages/BondRejected"
+    bindings:
+      $ref: "#/components/operationBindings/producer"
+
+  publishAuditRecord:
+    action: send
+    channel:
+      $ref: "#/channels/auditRecords"
+    title: Publish AuditRecord
+    summary: Records a KYC document access or bond decision in the immutable audit ledger.
+    messages:
+      - $ref: "#/channels/auditRecords/messages/AuditRecord"
+    bindings:
+      $ref: "#/components/operationBindings/producer"
+
+  receiveSessionRevoked:
+    action: receive
+    channel:
+      $ref: "#/channels/identityAccessEvents"
+    title: Consume SessionRevoked
+    summary: Rejects access of revoked sessions until they expire.
+    messages:
+      - $ref: "#/channels/identityAccessEvents/messages/SessionRevoked"
+    bindings:
+      $ref: "#/components/operationBindings/consumer"
+
+  receiveKycDocumentUploaded:
+    action: receive
+    channel:
+      $ref: "#/channels/kycDocumentUploaded"
+    title: Consume KycDocumentUploaded
+    summary: Reads an uploaded KYC document (Textract/Rekognition) in the worker.
+    messages:
+      - $ref: "#/channels/kycDocumentUploaded/messages/KycDocumentUploaded"
+    bindings:
+      $ref: "#/components/operationBindings/consumer"
+
+components:
+  securitySchemes:
+    plain:
+      type: plain
+      description: RabbitMQ PLAIN credentials per service (vhost solidaria).
+
+  channelBindings:
+    sevenDayTopic:
+      amqp:
+        exchange:
+          name: solidaria.events
+          type: topic
+          durable: true
+        bindingVersion: 0.6.0
+    processingQueue:
+      amqp:
+        queue:
+          name: smart-kyc-onboarding.processing
+          durable: true
+          vhost: solidaria
+          arguments:
+            x-dead-letter-exchange: solidaria.dlx
+            x-dead-letter-routing-key: smart-kyc-onboarding.processing
+        bindingVersion: 0.6.0
+
+  operationBindings:
+    producer:
+      amqp:
+        bindingVersion: 0.6.0
+    consumer:
+      amqp:
+        bindingVersion: 0.6.0
+
+  messages:
+    KycFileReady:
+      name: KycFileReady
+      title: KycFileReady v1
+      summary: The documents of a KYC file were read and the file awaits review.
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/KycFileReadyEvent"
+      bindings:
+        amqp:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.6.0
+      examples:
+        - name: kycFileReady
+          summary: KYC file ready for review
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0a01-7b2c-8d3e-4f5a6b7c8d01
+            source: /services/smart-kyc-onboarding-service
+            type: ec.solidariaplus.membership.KycFileReady.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            time: "2026-11-25T15:20:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:KycFileReady:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a70
+            data:
+              kycFileId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              memberId: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e71
+              extractionMode: AI_ASSISTED
+              readyAt: "2026-11-25T15:20:00Z"
+              audience: TELLER
+
+    BondCertified:
+      name: BondCertified
+      title: BondCertified v1
+      summary: The Board certified the common bond.
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/BondCertifiedEvent"
+      bindings:
+        amqp:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.6.0
+      examples:
+        - name: bondCertified
+          summary: Board certified the common bond
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0a01-7b2c-8d3e-4f5a6b7c8d02
+            source: /services/smart-kyc-onboarding-service
+            type: ec.solidariaplus.membership.BondCertified.v1
+            subject: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e71
+            time: "2026-11-25T16:00:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:BondCertified:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a71
+            data:
+              memberId: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e71
+              kycFileId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              bondType: SAME_GUILD_OR_INSTITUTION
+              decidedAt: "2026-11-25T16:00:00Z"
+
+    BondRejected:
+      name: BondRejected
+      title: BondRejected v1
+      summary: The Board rejected the common bond.
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/BondRejectedEvent"
+      bindings:
+        amqp:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.6.0
+      examples:
+        - name: bondRejected
+          summary: Board rejected the common bond
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0a01-7b2c-8d3e-4f5a6b7c8d03
+            source: /services/smart-kyc-onboarding-service
+            type: ec.solidariaplus.membership.BondRejected.v1
+            subject: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e71
+            time: "2026-11-25T16:05:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:membership:BondRejected:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a72
+            data:
+              memberId: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e71
+              kycFileId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              reasonCode: EVIDENCE_MISSING
+              decidedAt: "2026-11-25T16:05:00Z"
+
+    AuditRecord:
+      name: AuditRecord
+      title: AuditRecord v1
+      summary: A KYC document access or bond decision recorded for the immutable audit ledger.
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/AuditRecordEvent"
+      bindings:
+        amqp:
+          key:
+            type: string
+            description: entityId of the record.
+          bindingVersion: 0.6.0
+      examples:
+        - name: documentAccessed
+          summary: A teller accessed a KYC document
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0b01-7b2c-8d3e-4f5a6b7c8d11
+            source: /services/smart-kyc-onboarding-service
+            type: ec.solidariaplus.compliance.AuditRecord.v1
+            subject: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            time: "2026-11-25T15:04:05Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:compliance:AuditRecord:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a73
+            data:
+              recordId: 0193a1e0-0b02-7b2c-8d3e-4f5a6b7c8d12
+              recordType: ACCESS
+              action: KYC_DOCUMENT_ACCESSED
+              actorSub: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e73
+              actorRole: TELLER
+              entityType: KycFile
+              entityId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+              outcome: SUCCESS
+              occurredAt: "2026-11-25T15:04:05Z"
+
+    SessionRevoked:
+      name: SessionRevoked
+      title: SessionRevoked v1
+      summary: A session or every session of a subject was revoked (KAN-2 ADR-083).
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/SessionRevokedEvent"
+      bindings:
+        amqp:
+          key:
+            $ref: "#/components/schemas/Subject"
+          bindingVersion: 0.6.0
+      examples:
+        - name: signOut
+          summary: A member signs out
+          headers:
+            content-type: application/cloudevents+json
+          payload:
+            specversion: "1.0"
+            id: 0193a1e0-0a01-7b2c-8d3e-4f5a6b7c8d01
+            source: /services/identity-access-service
+            type: ec.solidariaplus.identity.SessionRevoked.v1
+            subject: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e71
+            time: "2026-11-25T15:20:00Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:identity:SessionRevoked:v1
+            correlationid: 0193a1b2-4c5d-7e6f-8a9b-0c1d2e3f4a74
+            data:
+              subject: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e71
+              sessionId: 0193a1d0-2222-7aaa-8bbb-ccccdddd0002
+              scope: SESSION
+              reason: SIGN_OUT
+              revokedAt: "2026-11-25T15:20:00Z"
+              tokensExpireBy: "2026-11-25T15:30:00Z"
+
+    KycDocumentUploaded:
+      name: KycDocumentUploaded
+      title: KycDocumentUploaded v1
+      summary: Background job to read an uploaded KYC document.
+      contentType: application/json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      payload:
+        $ref: "#/components/schemas/KycDocumentUploadedJob"
+      bindings:
+        amqp:
+          key:
+            $ref: "#/components/schemas/Uuid"
+          bindingVersion: 0.6.0
+      examples:
+        - name: documentUploadedJob
+          summary: Read an uploaded KYC document
+          headers:
+            content-type: application/json
+          payload:
+            jobId: 0193a1e0-0c01-7b2c-8d3e-4f5a6b7c8d21
+            kycFileId: 0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90
+            documentId: 0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e72
+            documentType: IDENTITY_CARD_FRONT
+            objectKey: files/0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2a90/0192e7d1-5a6b-7c8d-9e0f-1a2b3c4d5e72
+            uploadedAt: "2026-11-25T15:10:00Z"
+
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+      description: UUIDv7 in canonical text form (KAN-15 §3.2).
+      pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+
+    Subject:
+      type: string
+      description: Opaque subject issued by MS-17; never derived from personal data.
+      minLength: 1
+      maxLength: 64
+
+    KafkaHeaders:
+      type: object
+      description: Headers of a structured-mode CloudEvent.
+      required: [content-type]
+      properties:
+        content-type:
+          type: string
+          const: application/cloudevents+json
+
+    CloudEventEnvelope:
+      type: object
+      description: CloudEvents 1.0 structured envelope (KAN-15 §3.3).
+      required:
+        [
+          specversion,
+          id,
+          source,
+          type,
+          subject,
+          time,
+          datacontenttype,
+          dataschema,
+          correlationid,
+          data,
+        ]
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+        id:
+          $ref: "#/components/schemas/Uuid"
+        source:
+          type: string
+          format: uri-reference
+        type:
+          type: string
+          pattern: "^ec\\.solidariaplus\\.[a-z]+\\.[A-Za-z]+\\.v[0-9]+$"
+        subject:
+          type: string
+          minLength: 1
+        time:
+          type: string
+          format: date-time
+        datacontenttype:
+          type: string
+          const: application/json
+        dataschema:
+          type: string
+          format: uri
+        correlationid:
+          $ref: "#/components/schemas/Uuid"
+        causationid:
+          $ref: "#/components/schemas/Uuid"
+        traceparent:
+          type: string
+          description: W3C trace context (optional), for AWS X-Ray.
+          pattern: "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+        data:
+          type: object
+
+    KycFileReadyEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/smart-kyc-onboarding-service
+            type:
+              const: ec.solidariaplus.membership.KycFileReady.v1
+            dataschema:
+              const: urn:solidariaplus:schema:membership:KycFileReady:v1
+            data:
+              $ref: "#/components/schemas/KycFileReadyData"
+
+    KycFileReadyData:
+      type: object
+      description: Data of KycFileReady v1.
+      required: [kycFileId, memberId, extractionMode, readyAt, audience]
+      properties:
+        kycFileId:
+          $ref: "#/components/schemas/Uuid"
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        extractionMode:
+          type: string
+          enum: [AI_ASSISTED, TEXT_ONLY, MANUAL]
+        readyAt:
+          type: string
+          format: date-time
+        audience:
+          type: string
+          description: Intended audience role (TELLER).
+
+    BondCertifiedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/smart-kyc-onboarding-service
+            type:
+              const: ec.solidariaplus.membership.BondCertified.v1
+            dataschema:
+              const: urn:solidariaplus:schema:membership:BondCertified:v1
+            data:
+              $ref: "#/components/schemas/BondCertifiedData"
+
+    BondCertifiedData:
+      type: object
+      description: Data of BondCertified v1.
+      required: [memberId, kycFileId, bondType, decidedAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        kycFileId:
+          $ref: "#/components/schemas/Uuid"
+        bondType:
+          type: string
+          enum:
+            [
+              SAME_GUILD_OR_INSTITUTION,
+              COMMON_EMPLOYER,
+              FAMILY_GROUP,
+              NEIGHBOURHOOD,
+              OTHER_COOPERATIVE_MEMBERSHIP,
+            ]
+        decidedAt:
+          type: string
+          format: date-time
+
+    BondRejectedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/smart-kyc-onboarding-service
+            type:
+              const: ec.solidariaplus.membership.BondRejected.v1
+            dataschema:
+              const: urn:solidariaplus:schema:membership:BondRejected:v1
+            data:
+              $ref: "#/components/schemas/BondRejectedData"
+
+    BondRejectedData:
+      type: object
+      description: Data of BondRejected v1.
+      required: [memberId, kycFileId, reasonCode, decidedAt]
+      properties:
+        memberId:
+          $ref: "#/components/schemas/Uuid"
+        kycFileId:
+          $ref: "#/components/schemas/Uuid"
+        reasonCode:
+          type: string
+          enum:
+            [EVIDENCE_MISSING, EVIDENCE_INCONSISTENT, BOND_TYPE_NOT_MET, DOCUMENT_INVALID, OTHER]
+        decidedAt:
+          type: string
+          format: date-time
+
+    AuditRecordEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/smart-kyc-onboarding-service
+            type:
+              const: ec.solidariaplus.compliance.AuditRecord.v1
+            dataschema:
+              const: urn:solidariaplus:schema:compliance:AuditRecord:v1
+            data:
+              $ref: "#/components/schemas/AuditRecordData"
+
+    AuditRecordData:
+      type: object
+      description: Data of AuditRecord v1 (KAN-15 §5.1); the CloudEvents subject equals entityId.
+      required:
+        [
+          recordId,
+          recordType,
+          action,
+          actorSub,
+          actorRole,
+          entityType,
+          entityId,
+          outcome,
+          occurredAt,
+        ]
+      properties:
+        recordId:
+          $ref: "#/components/schemas/Uuid"
+        recordType:
+          type: string
+          enum: [ACTION, ACCESS]
+        action:
+          type: string
+          pattern: "^[A-Z][A-Z0-9_]*$"
+        actorSub:
+          $ref: "#/components/schemas/Subject"
+        actorRole:
+          type: string
+        workstationId:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          type: string
+          minLength: 1
+        amountCents:
+          type: integer
+          format: int64
+        outcome:
+          type: string
+          enum: [SUCCESS, FAILURE, DENIED]
+        occurredAt:
+          type: string
+          format: date-time
+        retroactive:
+          type: boolean
+
+    SessionRevokedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            source:
+              const: /services/identity-access-service
+            type:
+              const: ec.solidariaplus.identity.SessionRevoked.v1
+            dataschema:
+              const: urn:solidariaplus:schema:identity:SessionRevoked:v1
+            data:
+              $ref: "#/components/schemas/SessionRevokedData"
+
+    SessionRevokedData:
+      type: object
+      description: Data of SessionRevoked v1.
+      required: [subject, scope, reason, revokedAt, tokensExpireBy]
+      properties:
+        subject:
+          $ref: "#/components/schemas/Subject"
+        sessionId:
+          $ref: "#/components/schemas/Uuid"
+        scope:
+          type: string
+          enum: [SESSION, ALL_SESSIONS]
+        reason:
+          type: string
+          enum:
+            [
+              SIGN_OUT,
+              REFRESH_TOKEN_REUSE,
+              MEMBERSHIP_ENDED,
+              DIRECTORY_ACCOUNT_DISABLED,
+              ADMINISTRATIVE,
+            ]
+        revokedAt:
+          type: string
+          format: date-time
+        tokensExpireBy:
+          type: string
+          format: date-time
+      if:
+        properties:
+          scope:
+            const: SESSION
+      then:
+        required: [sessionId]
+
+    KycDocumentUploadedJob:
+      type: object
+      description: Data of KycDocumentUploaded v1 (RabbitMQ job).
+      required: [jobId, kycFileId, documentId, documentType, objectKey, uploadedAt]
+      properties:
+        jobId:
+          $ref: "#/components/schemas/Uuid"
+        kycFileId:
+          $ref: "#/components/schemas/Uuid"
+        documentId:
+          $ref: "#/components/schemas/Uuid"
+        documentType:
+          type: string
+          enum: [IDENTITY_CARD_FRONT, IDENTITY_CARD_BACK, PORTRAIT, BOND_EVIDENCE]
+        objectKey:
+          type: string
+        uploadedAt:
+          type: string
+          format: date-time

@@ -1,0 +1,28 @@
+# Production profile: AWS Production account. Secrets via Secrets Manager / Parameter Store with node role.
+spring:
+  cloud:
+    aws:
+      region:
+        static: us-east-1
+      credentials:
+        instance-profile: true
+
+app:
+  encryption:
+    key: ${ENCRYPTION_KEY:}
+    blind-index-key: ${BLIND_INDEX_KEY:}
+  kms:
+    key-id: ${KMS_KEY_ID:}
+  storage:
+    bucket: ${KYC_DOCUMENTS_BUCKET:kyc-documents-prod}
+    region: us-east-1
+  mode:
+    runtime: ${APP_RUNTIME:api}
+
+sentry:
+  environment: production
+  traces-sample-rate: 0.05
+
+logging:
+  level:
+    com.solidariaplus.membership.smartkyconboarding: INFO

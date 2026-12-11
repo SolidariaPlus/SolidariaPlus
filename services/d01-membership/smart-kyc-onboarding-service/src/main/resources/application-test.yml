@@ -1,0 +1,3 @@
+# Test profile: disable Sentry initialization during unit tests.
+sentry:
+  enabled: false

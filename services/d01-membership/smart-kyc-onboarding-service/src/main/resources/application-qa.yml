@@ -1,0 +1,28 @@
+# QA profile: AWS QA account (slot A1). Secrets via Secrets Manager / Parameter Store with node role.
+spring:
+  cloud:
+    aws:
+      region:
+        static: us-west-2
+      credentials:
+        instance-profile: true
+
+app:
+  encryption:
+    key: ${ENCRYPTION_KEY:}
+    blind-index-key: ${BLIND_INDEX_KEY:}
+  kms:
+    key-id: ${KMS_KEY_ID:}
+  storage:
+    bucket: ${KYC_DOCUMENTS_BUCKET:kyc-documents-qa}
+    region: us-west-2
+  mode:
+    runtime: ${APP_RUNTIME:api}
+
+sentry:
+  environment: qa
+  traces-sample-rate: 0.1
+
+logging:
+  level:
+    com.solidariaplus.membership.smartkyconboarding: INFO

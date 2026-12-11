@@ -1,2 +1,15 @@
 # smart-kyc-onboarding-service in QA: environment-specific values only (principle E-03).
 environment: qa
+awsRegion: us-west-2
+
+env:
+  APP_RUNTIME: "api"
+  AWS_REGION: "us-west-2"
+
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 3
+
+keda:
+  enabled: false

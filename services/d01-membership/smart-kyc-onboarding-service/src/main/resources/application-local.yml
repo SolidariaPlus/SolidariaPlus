@@ -1,0 +1,51 @@
+# Local profile: LocalStack / Docker Compose dependencies.
+# Secrets read from LocalStack Secrets Manager / SSM (infra/local/localstack/init.sh).
+spring:
+  config:
+    import:
+      - aws-secretsmanager:/solidaria/local/smart-kyc-onboarding-service/field-encryption-key?prefix=encryption.
+      - aws-ssm:/solidaria/local/smart-kyc-onboarding-service/kms/key-id?prefix=kms.
+  cloud:
+    aws:
+      endpoint: http://localhost:4566
+      region:
+        static: us-west-2
+      credentials:
+        access-key: localstack
+        secret-key: localstack
+      s3:
+        path-style-access-enabled: true
+  kafka:
+    bootstrap-servers: localhost:9094
+    security:
+      protocol: SASL_PLAINTEXT
+    properties:
+      "[sasl.mechanism]": SCRAM-SHA-512
+      "[sasl.jaas.config]": org.apache.kafka.common.security.scram.ScramLoginModule required username="smart-kyc-onboarding-service" password="${kafka.smart-kyc-onboarding-service}";
+  rabbitmq:
+    addresses: amqp://localhost:5672/solidaria
+    username: admin
+    password: ${RABBITMQ_ADMIN_PASSWORD:local-rabbitmq-admin}
+
+graphql:
+  graphiql:
+    enabled: true
+
+app:
+  encryption:
+    key: ${encryption.aesKey}
+    blind-index-key: ${encryption.blindIndexKey}
+  kms:
+    key-id: ${kms.key-id}
+  storage:
+    bucket: kyc-documents
+    region: us-west-2
+    path-style-access-enabled: true
+
+sentry:
+  environment: local
+  traces-sample-rate: 0.0
+
+logging:
+  level:
+    com.solidariaplus.membership.smartkyconboarding: DEBUG

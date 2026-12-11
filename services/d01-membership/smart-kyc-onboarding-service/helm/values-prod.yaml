@@ -1,2 +1,15 @@
 # smart-kyc-onboarding-service in PROD: environment-specific values only (principle E-03).
 environment: production
+awsRegion: us-east-1
+
+env:
+  APP_RUNTIME: "api"
+  AWS_REGION: "us-east-1"
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+
+keda:
+  enabled: false

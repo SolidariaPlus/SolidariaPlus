@@ -49,29 +49,29 @@
   ],
   "queues": [
     {
-      "name": "smart-kyc-onboarding.kyc-processing",
+      "name": "smart-kyc-onboarding.processing",
       "vhost": "solidaria",
       "durable": true,
       "auto_delete": false,
       "arguments": {
         "x-queue-type": "classic",
         "x-dead-letter-exchange": "solidaria.dlx",
-        "x-dead-letter-routing-key": "smart-kyc-onboarding.kyc-processing"
+        "x-dead-letter-routing-key": "smart-kyc-onboarding.processing"
       }
     },
     {
-      "name": "smart-kyc-onboarding.kyc-processing.wait",
+      "name": "smart-kyc-onboarding.processing.wait",
       "vhost": "solidaria",
       "durable": true,
       "auto_delete": false,
       "arguments": {
         "x-queue-type": "classic",
         "x-dead-letter-exchange": "solidaria.jobs",
-        "x-dead-letter-routing-key": "smart-kyc-onboarding.kyc-processing"
+        "x-dead-letter-routing-key": "smart-kyc-onboarding.processing"
       }
     },
     {
-      "name": "smart-kyc-onboarding.kyc-processing.dlq",
+      "name": "smart-kyc-onboarding.processing.dlq",
       "vhost": "solidaria",
       "durable": true,
       "auto_delete": false,
@@ -82,25 +82,25 @@
     {
       "source": "solidaria.jobs",
       "vhost": "solidaria",
-      "destination": "smart-kyc-onboarding.kyc-processing",
+      "destination": "smart-kyc-onboarding.processing",
       "destination_type": "queue",
-      "routing_key": "smart-kyc-onboarding.kyc-processing",
+      "routing_key": "smart-kyc-onboarding.processing",
       "arguments": {}
     },
     {
       "source": "solidaria.wait",
       "vhost": "solidaria",
-      "destination": "smart-kyc-onboarding.kyc-processing.wait",
+      "destination": "smart-kyc-onboarding.processing.wait",
       "destination_type": "queue",
-      "routing_key": "smart-kyc-onboarding.kyc-processing",
+      "routing_key": "smart-kyc-onboarding.processing",
       "arguments": {}
     },
     {
       "source": "solidaria.dlx",
       "vhost": "solidaria",
-      "destination": "smart-kyc-onboarding.kyc-processing.dlq",
+      "destination": "smart-kyc-onboarding.processing.dlq",
       "destination_type": "queue",
-      "routing_key": "smart-kyc-onboarding.kyc-processing",
+      "routing_key": "smart-kyc-onboarding.processing",
       "arguments": {}
     }
   ]

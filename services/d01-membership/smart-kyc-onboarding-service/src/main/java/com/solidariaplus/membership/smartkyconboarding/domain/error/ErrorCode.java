@@ -1,0 +1,33 @@
+package com.solidariaplus.membership.smartkyconboarding.domain.error;
+
+/**
+ * Error codes exposed through GraphQL extensions.code and gRPC status (KAN-15 §2.5).
+ */
+public enum ErrorCode {
+    KYC_FILE_NOT_FOUND("KYC_FILE_NOT_FOUND"),
+    KYC_FILE_ALREADY_OPEN("KYC_FILE_ALREADY_OPEN"),
+    DOCUMENT_NOT_READY("DOCUMENT_NOT_READY"),
+    EXTRACTION_INVALID("EXTRACTION_INVALID"),
+    SUPERVISION_GRANT_INVALID("SUPERVISION_GRANT_INVALID"),
+    BOND_NOT_CERTIFIABLE("BOND_NOT_CERTIFIABLE"),
+    BOND_ALREADY_DECIDED("BOND_ALREADY_DECIDED"),
+    IDENTITY_CONFIRMATION_REQUIRED("IDENTITY_CONFIRMATION_REQUIRED"),
+    ACCESS_RECORD_FAILED("ACCESS_RECORD_FAILED"),
+    NOT_FOUND("NOT_FOUND"),
+    FORBIDDEN("FORBIDDEN"),
+    VALIDATION_FAILED("VALIDATION_FAILED"),
+    CONCURRENT_MODIFICATION("CONCURRENT_MODIFICATION"),
+    DEPENDENCY_UNAVAILABLE("DEPENDENCY_UNAVAILABLE"),
+    DEADLINE_EXCEEDED("DEADLINE_EXCEEDED"),
+    RATE_LIMITED("RATE_LIMITED");
+
+    private final String code;
+
+    ErrorCode(String code) {
+        this.code = code;
+    }
+
+    public String code() {
+        return code;
+    }
+}
