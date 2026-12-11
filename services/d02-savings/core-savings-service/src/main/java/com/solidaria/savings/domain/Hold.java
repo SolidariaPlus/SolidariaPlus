@@ -1,41 +1,43 @@
 package com.solidaria.savings.domain;
 
-import java.math.BigInteger;
 import java.time.Instant;
 
-public final class Hold {
+/**
+ * A hold placed on account funds, either for disbursement or collateral purposes.
+ * Holds reduce the available balance until released.
+ */
+public record Hold(
+        String holdId, String accountId, HoldType type, MoneyCents amount, Instant expiresAt, boolean released) {
 
-    private final String holdId;
-    private final String accountId;
-    private final BigInteger amountMinorUnits;
-    private final Instant expiresAt;
-    private final String reasonCode;
-
-    public Hold(String holdId, String accountId, BigInteger amountMinorUnits, Instant expiresAt, String reasonCode) {
-        this.holdId = holdId;
-        this.accountId = accountId;
-        this.amountMinorUnits = amountMinorUnits;
-        this.expiresAt = expiresAt;
-        this.reasonCode = reasonCode;
+    /**
+     * Creates a new unreleased hold.
+     *
+     * @param holdId the unique hold identifier
+     * @param accountId the account the hold applies to
+     * @param type the hold type
+     * @param amount the held amount in minor units
+     * @param expiresAt the hold expiration instant
+     */
+    public Hold(String holdId, String accountId, HoldType type, MoneyCents amount, Instant expiresAt) {
+        this(holdId, accountId, type, amount, expiresAt, false);
     }
 
-    public String getHoldId() {
-        return holdId;
+    /**
+     * Returns a copy of this hold marked as released.
+     *
+     * @return a new Hold with released set to true
+     */
+    public Hold markAsReleased() {
+        return new Hold(holdId, accountId, type, amount, expiresAt, true);
     }
 
-    public String getAccountId() {
-        return accountId;
-    }
-
-    public BigInteger getAmountMinorUnits() {
-        return amountMinorUnits;
-    }
-
-    public Instant getExpiresAt() {
-        return expiresAt;
-    }
-
-    public String getReasonCode() {
-        return reasonCode;
+    /**
+     * Checks if this hold is active (not released and not expired).
+     *
+     * @param now the current instant
+     * @return true if the hold is active
+     */
+    public boolean isActive(Instant now) {
+        return !released && expiresAt.isAfter(now);
     }
 }
