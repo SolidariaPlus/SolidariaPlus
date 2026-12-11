@@ -1,6 +1,5 @@
 plugins {
     id("solidaria.spring-boot-service")
-    id("com.google.protobuf")
 }
 
 val grpcVersion = "1.76.0"
@@ -13,30 +12,12 @@ val windows = System.getProperty("os.name").startsWith("Windows")
 val npx = if (windows) listOf("cmd", "/c", "npx") else listOf("npx")
 val bufBreakingRef = providers.gradleProperty("bufBreakingRef").orElse("HEAD^")
 
-sourceSets {
-    main {
-        proto {
-            srcDir(protoDirectory)
-        }
-    }
-}
-
-protobuf {
-    protoc {
-        artifact = "com.google.protobuf:protoc:$protobufVersion"
-    }
-    plugins {
-        create("grpc") {
-            artifact = "io.grpc:protoc-gen-grpc-java:$grpcVersion"
-        }
-    }
-}
-
 dependencies {
     implementation(project(":security"))
     implementation(libs.spring.boot.starter.graphql)
     implementation(libs.sentry.spring.boot.starter)
     implementation("org.springframework.grpc:spring-grpc-spring-boot-starter:1.0.3")
+    implementation(libs.spring.boot.starter.kafka)
 
     implementation("com.google.protobuf:protobuf-java:$protobufVersion")
     implementation("io.grpc:grpc-protobuf:$grpcVersion")
@@ -51,10 +32,6 @@ tasks.named<Checkstyle>("checkstyleMain") {
 
 tasks.named<Checkstyle>("checkstyleTest") {
     setSource(fileTree("src/test/java"))
-}
-
-tasks.withType<com.google.protobuf.gradle.GenerateProtoTask>().configureEach {
-    notCompatibleWithConfigurationCache("The Protobuf Gradle plugin does not support Gradle configuration cache.")
 }
 
 val bufLint =
