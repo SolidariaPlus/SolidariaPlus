@@ -18,4 +18,4 @@ export BASE_URL ORIGIN_VERIFY
 mkdir -p k6-report
 # Values are passed by name so that they never appear in the command line.
 docker run --rm -v "$PWD:/w" -w /w -e BASE_URL -e ORIGIN_VERIFY -e RATE -e DURATION \
-  grafana/k6:1.0.0 run --summary-export "k6-report/${SCRIPT}.json" "tests/load/${SCRIPT}.js"
+  grafana/k6:1.0.0 run --include-system-env-vars --summary-export "k6-report/${SCRIPT}.json" "tests/load/${SCRIPT}.js"

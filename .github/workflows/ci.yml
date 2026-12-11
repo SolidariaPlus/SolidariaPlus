@@ -98,8 +98,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Maven Central answers 429 to the shared runner addresses now and then: retry the build.
       - name: Build image
-        run: docker build -f services/d07-identity/identity-access-service/Dockerfile -t solidariaplus/identity-access-service:ci .
+        run: |
+          for attempt in 1 2 3; do
+            docker build -f services/d07-identity/identity-access-service/Dockerfile -t solidariaplus/identity-access-service:ci . && exit 0
+            echo "Build attempt $attempt failed"
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 60))
+          done
+          exit 1
       - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
           version: v0.76.2
@@ -134,7 +141,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: k6 inspect
-        run: docker run --rm -v "$PWD:/w" -w /w -e BASE_URL=https://example.invalid grafana/k6:1.0.0 inspect tests/load/identity-access.js
+        # inspect does not read the system environment: the value goes in as a k6 flag.
+        run: docker run --rm -v "$PWD:/w" -w /w grafana/k6:1.0.0 inspect -e BASE_URL=https://example.invalid tests/load/identity-access.js
 
   helm:
     runs-on: ubuntu-latest
