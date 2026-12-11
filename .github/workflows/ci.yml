@@ -71,6 +71,28 @@ jobs:
         run: ./gradlew -p build-logic build
       - name: Load the monorepo settings
         run: ./gradlew projects
+      - name: Test the convention plugins with a sample service
+        run: ./gradlew -p tests/gradle-smoke check
+      - name: Test summary
+        if: always()
+        run: |
+          shopt -s nullglob
+          {
+            echo "### Gradle base tests"
+            echo "| Suite | Tests | Failures | Errors | Skipped |"
+            echo "| --- | --- | --- | --- | --- |"
+            for report in tests/gradle-smoke/build/test-results/*/*.xml; do
+              sed -n 's/.*<testsuite name="\([^"]*\)" tests="\([0-9]*\)" skipped="\([0-9]*\)" failures="\([0-9]*\)" errors="\([0-9]*\)".*/| \1 | \2 | \4 | \5 | \3 |/p' "$report"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: gradle-test-report
+          path: |
+            tests/gradle-smoke/build/reports/
+            tests/gradle-smoke/build/test-results/
+          if-no-files-found: ignore
 
   ci-passed:
     if: always()
