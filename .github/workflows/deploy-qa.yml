@@ -7,7 +7,8 @@
 #             with helm upgrade --atomic
 #   entry     wire the HTTP API to the ALB of the Ingress when it is not wired yet (second pass of
 #             infra apply), then smoke: rollout and a request through the HTTP API per service
-#   web       build the web client image, push it to ECR and deploy it by digest: it is served at "/"
+#   load      short k6 pass of identity-access through the HTTP API (tests/load)
+#   web      build the web client image, push it to ECR and deploy it by digest: it is served at "/"
 #             of the HTTP API invoke URL, the only public origin of QA (no domain of our own)
 #   mobile    build the signed Android APK of apps/mobile on a GitHub-hosted runner and store it in
 #             the private mobile releases bucket of QA-A1 (KAN-77); no session needed
@@ -228,6 +229,32 @@ jobs:
           slot: ${{ matrix.service.slot }}
       - name: Smoke tests
         run: .github/scripts/smoke.sh qa "$SERVICE"
+
+  # Short k6 pass through the HTTP API (tests/load/identity-access.js): errors under 1 % and p95
+  # under 200 ms. The full load (150 req/s for 667 s) is the LoadTest workflow, run by hand.
+  load:
+    needs: [affected, smoke]
+    if: needs.affected.outputs.services != '[]'
+    runs-on: [self-hosted, qa-A1]
+    environment: qa
+    timeout-minutes: 15
+    env:
+      RATE: "20"
+      DURATION: 60s
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: A1
+      - name: k6 against the HTTP API of QA
+        run: bash tests/load/run.sh qa identity-access
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-summary-deploy
+          path: k6-report
+          if-no-files-found: ignore
 
   # The web client is a pod behind the HTTP API (same origin as /auth and /api), so it is built,
   # pushed and deployed by digest like a service. The entry job wires the HTTP API to the ALB first.
@@ -489,6 +516,7 @@ jobs:
     needs:
       [
         smoke,
+        load,
         web,
         mobile-target,
         mobile-build,

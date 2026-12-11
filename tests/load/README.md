@@ -11,6 +11,9 @@ expiry, so password hashing is not part of the load.
 
 Optional: `RATE`, `DURATION`, `VUS`, `MAX_VUS`, `P95_MS`, `CLIENT_ID`, `REDIRECT_URI`. A quick check: `RATE=5 DURATION=1m`.
 
-The `LoadTest` workflow runs them in QA only, from the runner of the account. It needs the secrets
+`ci.yml` compiles both scripts (`k6 inspect`), and `deploy-qa.yml` runs a short pass of `identity-access.js`
+(20 req/s for 60 s) after each smoke test.
+
+The `LoadTest` workflow runs the full load in QA only, from the runner of the account. It needs the secrets
 `LOAD_MEMBER_NUMBER` and `LOAD_MEMBER_PASSWORD` and the variable `LOAD_MEMBER_ID` in the `qa` environment: an
 activated member of QA.

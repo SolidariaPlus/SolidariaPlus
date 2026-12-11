@@ -24,6 +24,7 @@ jobs:
       frontend: ${{ steps.filter.outputs.frontend }}
       backend: ${{ steps.filter.outputs.backend }}
       contracts: ${{ steps.filter.outputs.contracts }}
+      load: ${{ steps.filter.outputs.load }}
       iac: ${{ steps.filter.outputs.iac }}
       compose: ${{ steps.filter.outputs.compose }}
       helm: ${{ steps.filter.outputs.helm }}
@@ -76,6 +77,9 @@ jobs:
             contracts:
               - *shared
               - contracts/**
+            load:
+              - *shared
+              - tests/load/**
             backend:
               - *shared
               - contracts/**
@@ -301,7 +305,29 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      # AsyncAPI definitions are checked by the JUnit contract tests of each service (ADR-050).
+      # AsyncAPI messages are also checked by the JUnit contract tests of each service (ADR-050);
+      # here the documents themselves must be valid.
+      - name: OpenAPI documents are valid
+        run: |
+          status=0
+          for spec in contracts/openapi/*.yaml; do
+            npx --yes @redocly/cli@1 lint --extends minimal "$spec" || status=1
+          done
+          exit $status
+      - name: AsyncAPI documents are valid
+        run: |
+          status=0
+          for spec in contracts/asyncapi/*.yaml; do
+            npx --yes @asyncapi/cli@3 validate "$spec" || status=1
+          done
+          exit $status
+      - name: Microcks artifacts exist
+        run: |
+          status=0
+          for path in $(awk '$1 == "-" && $2 == "path:" {print $3}' contracts/microcks/artifacts.yaml); do
+            [ -f "$path" ] || { echo "::error::$path is listed in contracts/microcks/artifacts.yaml but does not exist"; status=1; }
+          done
+          exit $status
       - name: No breaking change in the GraphQL schemas
         env:
           BASE: ${{ needs.changes.outputs.base }}
@@ -317,6 +343,29 @@ jobs:
               graphql-inspector diff "$previous" "$schema" || status=1
           done
           exit $status
+
+  # The k6 scripts must compile; the load itself runs in QA (deploy-qa.yml, LoadTest workflow).
+  k6-scripts:
+    needs: changes
+    if: needs.changes.outputs.load == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The binary comes from GitHub Releases, not from Docker Hub, which times out now and then.
+      - name: Install k6
+        env:
+          K6_VERSION: v1.0.0
+        run: |
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+            "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz" \
+            | tar -xz --strip-components=1 -C /usr/local/bin "k6-${K6_VERSION}-linux-amd64/k6"
+          k6 version
+      # inspect does not read the system environment: the values go in as k6 flags.
+      - name: k6 inspect
+        run: |
+          for script in tests/load/*.js; do
+            k6 inspect -e BASE_URL=https://example.invalid -e MEMBER_ID=00000000-0000-0000-0000-000000000000 "$script"
+          done
 
   codeql:
     needs: changes
@@ -353,9 +402,10 @@ jobs:
       - name: Scan Dockerfiles, Helm charts and Terraform
         run: trivy config --severity HIGH,CRITICAL --exit-code 1 --skip-dirs node_modules .
 
+  # Images are built from qa onwards (pull requests to qa and main, pushes to qa and main), not for dev.
   trivy-image:
     needs: changes
-    if: needs.changes.outputs.services != '[]'
+    if: needs.changes.outputs.services != '[]' && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -363,11 +413,18 @@ jobs:
         service: ${{ fromJSON(needs.changes.outputs.services) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Maven Central answers 429 to the shared runner addresses now and then: retry the build.
       - name: Build image
         env:
           SERVICE_PATH: ${{ matrix.service.path }}
           SERVICE_NAME: ${{ matrix.service.name }}
-        run: docker build -f "$SERVICE_PATH/Dockerfile" -t "solidariaplus/$SERVICE_NAME:ci" .
+        run: |
+          for attempt in 1 2 3; do
+            docker build -f "$SERVICE_PATH/Dockerfile" -t "solidariaplus/$SERVICE_NAME:ci" . && exit 0
+            echo "Build attempt $attempt failed"
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 60))
+          done
+          exit 1
       - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
           version: v0.76.2
@@ -497,6 +554,7 @@ jobs:
       - backend
       - architecture
       - contracts
+      - k6-scripts
       - codeql
       - trivy-config
       - trivy-image

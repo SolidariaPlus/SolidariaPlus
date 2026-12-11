@@ -22,6 +22,6 @@ for script in "${scripts[@]}"; do
   # Values are passed by name so that they never appear in the command line.
   docker run --rm -v "$PWD:/w" -w /w \
     -e BASE_URL -e ORIGIN_VERIFY -e RATE -e DURATION -e MEMBER_NUMBER -e MEMBER_PASSWORD -e MEMBER_ID \
-    grafana/k6:1.0.0 run --summary-export "k6-report/${script}.json" "tests/load/${script}.js" || status=1
+    grafana/k6:1.0.0 run --include-system-env-vars --summary-export "k6-report/${script}.json" "tests/load/${script}.js" || status=1
 done
 exit "$status"
