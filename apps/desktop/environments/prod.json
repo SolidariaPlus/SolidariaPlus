@@ -1,1 +1,4 @@
-{}
+{
+  "issuer": "https://34j1tj2pz8.execute-api.us-east-1.amazonaws.com/auth",
+  "apiEndpoint": "https://34j1tj2pz8.execute-api.us-east-1.amazonaws.com/api"
+}
