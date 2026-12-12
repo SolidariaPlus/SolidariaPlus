@@ -1,7 +1,11 @@
 package com.solidaria.savings.application.command;
 
-import com.solidaria.savings.application.IdempotencyRecord;
+import com.solidaria.savings.application.AuditRecordDto;
+import com.solidaria.savings.application.CommandSupport;
 import com.solidaria.savings.application.OutboxEvent;
+import com.solidaria.savings.application.StoredResponse;
+import com.solidaria.savings.application.exception.SavingsApplicationException;
+import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
 import com.solidaria.savings.application.port.out.AccountEventStorePort;
 import com.solidaria.savings.application.port.out.AccountProjectionPort;
 import com.solidaria.savings.application.port.out.HoldRepository;
@@ -9,22 +13,17 @@ import com.solidaria.savings.application.port.out.IdempotencyStorePort;
 import com.solidaria.savings.application.port.out.OutboxPort;
 import com.solidaria.savings.domain.Hold;
 import com.solidaria.savings.domain.SavingsAccount;
-import com.solidaria.savings.domain.event.DomainEvent;
 import com.solidaria.savings.domain.event.HoldReleasedEvent;
-import com.solidaria.savings.domain.exception.HoldAlreadyReleasedException;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Use case to release a hold from an account.
- * Supports automatic collateral release on LoanClosed (RN-03-19).
- *
- * <p>RF-03-01: Release hold with idempotency and double-release prevention.
+ * Releases a hold, either on request (gRPC) or automatically when the loan it guarantees is closed (Kafka
+ * {@code LoanClosed}, RN-03-19). Both paths are idempotent: releasing a hold that is already released changes nothing.
  */
 @Service
 public class ReleaseHoldUseCase {
@@ -56,79 +55,79 @@ public class ReleaseHoldUseCase {
 
     public record ReleaseHoldResult(String holdId, String accountId, String status, String message) {}
 
+    /** The loan was closed: its collateral hold, if any, goes back to the available balance. */
+    public record LoanClosedCommand(String loanRef, String memberRef, Instant closedAt) {}
+
     @Transactional
     public ReleaseHoldResult execute(ReleaseHoldCommand command) {
-        // Idempotency check
-        if (idempotencyStore.exists(command.idempotencyKey())) {
-            Optional<IdempotencyRecord> record = idempotencyStore.get(command.idempotencyKey());
-            if (record.isPresent() && !record.get().isExpired(Instant.now())) {
-                return new ReleaseHoldResult(
-                        command.holdId(), command.accountId(), "DUPLICATE", "Request already processed");
-            }
+        Instant now = Instant.now();
+        projection.lockForUpdate(command.accountId());
+
+        Optional<StoredResponse> stored =
+                CommandSupport.replay(idempotencyStore, command.idempotencyKey(), command.accountId(), 0, now);
+        if (stored.isPresent()) {
+            return new ReleaseHoldResult(
+                    stored.get().movementId(),
+                    stored.get().accountId(),
+                    stored.get().status(),
+                    stored.get().message());
         }
 
-        // Replay event history
-        SavingsAccount account = new SavingsAccount();
-        List<DomainEvent> priorEvents = eventStore.loadEvents(command.accountId());
-        if (!priorEvents.isEmpty()) {
-            account = replay.rebuild(priorEvents);
+        Hold hold = holdRepository
+                .findById(command.holdId())
+                .filter(found -> found.accountId().equals(command.accountId()))
+                .orElseThrow(() ->
+                        new SavingsApplicationException(Kind.HOLD_NOT_FOUND, "Hold not found: " + command.holdId()));
+        if (hold.released()) {
+            // Released by an earlier request: nothing to do, and the answer is the one of the first release
+            return new ReleaseHoldResult(
+                    command.holdId(), command.accountId(), "RELEASED", "Hold was already released");
         }
 
-        // Check hold exists and not already released
-        Optional<Hold> existingHold = holdRepository.findById(command.holdId());
-        if (existingHold.isEmpty()) {
-            throw new IllegalArgumentException("Hold not found: " + command.holdId());
-        }
-        if (existingHold.get().released()) {
-            throw new HoldAlreadyReleasedException(command.holdId());
-        }
-
-        // Domain operation
-        HoldReleasedEvent event = account.releaseHold(new com.solidaria.savings.domain.command.ReleaseHoldCommand(
-                command.accountId(),
-                command.memberId(),
-                command.holdId(),
-                command.idempotencyKey(),
-                command.releasedAt()));
-
+        SavingsAccount account = CommandSupport.load(eventStore, replay, command.accountId());
+        HoldReleasedEvent event = CommandSupport.domain(
+                () -> account.releaseHold(new com.solidaria.savings.domain.command.ReleaseHoldCommand(
+                        command.accountId(),
+                        command.memberId(),
+                        command.holdId(),
+                        command.idempotencyKey(),
+                        command.releasedAt())));
         account.apply(event);
 
-        // Mark hold as released in repository
-        Hold releasedHold = existingHold.get().markAsReleased();
-        holdRepository.save(releasedHold);
-
-        // Atomic commit
-        List<DomainEvent> events = new ArrayList<>();
-        events.add(event);
-        eventStore.append(events);
+        holdRepository.save(hold.markAsReleased());
+        eventStore.append(List.of(event));
         projection.saveProjection(account);
 
-        IdempotencyRecord record = new IdempotencyRecord(
-                command.idempotencyKey(),
-                command.memberId(),
-                "HoldReleased",
-                "{\"holdId\":\"" + command.holdId() + "\",\"accountId\":\"" + command.accountId() + "\"}",
-                Instant.now());
-        idempotencyStore.save(command.idempotencyKey(), record);
+        StoredResponse response =
+                new StoredResponse(command.holdId(), command.accountId(), "RELEASED", "Hold released successfully", 0);
+        CommandSupport.remember(
+                idempotencyStore, command.idempotencyKey(), command.memberId(), "HoldReleased", response, now);
 
-        List<OutboxEvent> outboxEvents = new ArrayList<>();
-        outboxEvents.add(new com.solidaria.savings.application.MovementRecordedDto(
-                command.holdId(),
-                command.accountId(),
-                command.memberId(),
-                existingHold.get().amount(),
-                "USD",
-                "HOLD_RELEASE",
-                command.idempotencyKey(),
-                command.releasedAt()));
-        outboxEvents.add(new com.solidaria.savings.application.AuditRecordDto(
+        outbox.publish(List.<OutboxEvent>of(new AuditRecordDto(
                 command.memberId(),
                 "HOLD_RELEASED",
                 command.accountId(),
                 command.releasedAt(),
-                command.idempotencyKey()));
-        outbox.publish(outboxEvents);
+                command.idempotencyKey())));
 
         return new ReleaseHoldResult(command.holdId(), command.accountId(), "RELEASED", "Hold released successfully");
+    }
+
+    /**
+     * Handles {@code LoanClosed}. A redelivery, or a loan without collateral, finds nothing to release and returns
+     * {@code NOTHING_TO_RELEASE}.
+     */
+    @Transactional
+    public ReleaseHoldResult releaseCollateralOfClosedLoan(LoanClosedCommand command) {
+        Optional<Hold> hold = holdRepository.findActiveCollateralByLoan(command.loanRef());
+        if (hold.isEmpty()) {
+            return new ReleaseHoldResult(command.loanRef(), null, "NOTHING_TO_RELEASE", "No active collateral hold");
+        }
+        return execute(new ReleaseHoldCommand(
+                "loan-closed:" + command.loanRef(),
+                hold.get().accountId(),
+                command.memberRef(),
+                hold.get().holdId(),
+                command.closedAt()));
     }
 }

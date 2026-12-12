@@ -1,48 +1,51 @@
 package com.solidaria.savings.adapter.in.kafka;
 
 import com.solidaria.savings.application.command.RevokeSessionUseCase;
-import java.time.Duration;
-import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.support.Acknowledgment;
-import org.springframework.kafka.support.KafkaHeaders;
-import org.springframework.messaging.handler.annotation.Header;
-import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Kafka consumer for identity-access events.
- * Consumes SessionRevoked events with a broadcast consumer group per pod replica,
- * so every pod invalidates session IDs within <= 5 seconds (ADR-083).
+ * Consumes {@code SessionRevoked} from {@code identity-access.events}. Every pod has a consumer group of its own, so
+ * every pod receives every revocation and rejects the session within seconds (ADR-083). A pod that starts reads only
+ * new events: older revocations expire after 10 minutes anyway.
  */
 @Component
 public class SessionRevokedKafkaConsumer {
 
-    private final RevokeSessionUseCase revokeSessionUseCase;
+    static final String SESSION_REVOKED = "ec.solidariaplus.identity.SessionRevoked.v1";
 
-    public SessionRevokedKafkaConsumer(RevokeSessionUseCase revokeSessionUseCase) {
-        this.revokeSessionUseCase = revokeSessionUseCase;
+    private static final Logger LOG = LoggerFactory.getLogger(SessionRevokedKafkaConsumer.class);
+
+    private final RevokeSessionUseCase revokeSession;
+    private final JsonMapper mapper;
+
+    public SessionRevokedKafkaConsumer(RevokeSessionUseCase revokeSession, JsonMapper mapper) {
+        this.revokeSession = revokeSession;
+        this.mapper = mapper;
     }
 
     @KafkaListener(
-            topics = "${kafka.topic.identity-events:identity-access.events}",
-            // Broadcast consumer group: each pod has its own group, so every pod
-            // receives and processes the session revocation independently.
-            groupId = "${kafka.group.session-revoked:core-savings-session-revoked-${spring.application.instance-id:}}")
-    public void consumeSessionRevoked(
-            @Payload Map<String, Object> payload,
-            @Header(KafkaHeaders.RECEIVED_TOPIC) String topic,
-            @Header(KafkaHeaders.OFFSET) long offset,
-            Acknowledgment ack) {
-        try {
-            String sessionRef = (String) payload.get("sessionRef");
-            String revokedAt = (String) payload.get("revokedAt");
-
-            revokeSessionUseCase.execute(new RevokeSessionUseCase.RevokeSessionCommand(sessionRef));
-
-            ack.acknowledge();
-        } catch (Exception e) {
-            ack.nack(Duration.ZERO);
+            topics = "${savings.kafka.topics.identity-events:identity-access.events}",
+            groupId = "${savings.kafka.groups.session-revoked-prefix:core-savings-session-revoked}"
+                    + "-${HOSTNAME:${random.uuid}}",
+            properties = "auto.offset.reset=latest")
+    public void consume(String message) {
+        CloudEventEnvelope event = CloudEventEnvelope.parse(mapper, message);
+        if (!"sessionrevoked".equals(event.name())) {
+            LOG.debug("Ignoring event of type {}", event.type());
+            return;
         }
+        var revokedAt = event.requiredInstant("revokedAt");
+        // ALL_SESSIONS revokes every token of the subject; any other scope names one session
+        if ("ALL_SESSIONS".equals(event.optionalText("scope"))) {
+            revokeSession.execute(
+                    RevokeSessionUseCase.RevokeSessionCommand.allSessionsOf(event.requiredText("subject"), revokedAt));
+            return;
+        }
+        revokeSession.execute(new RevokeSessionUseCase.RevokeSessionCommand(
+                event.requiredTextAny("sessionId", "sessionRef"), revokedAt));
     }
 }

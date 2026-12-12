@@ -1,37 +1,83 @@
 package com.solidaria.savings.application.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.solidaria.savings.application.AccountProjectionView;
+import com.solidaria.savings.application.ClosingSnapshotView;
+import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.ClosingSnapshotPort;
+import com.solidaria.savings.application.port.out.StatementQueryPort;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.junit.jupiter.MockitoExtension;
 
-@ExtendWith(MockitoExtension.class)
 class GetSettlementPositionUseCaseTest {
 
     private AccountProjectionPort projection;
+    private ClosingSnapshotPort snapshots;
+    private StatementQueryPort statementQuery;
     private GetSettlementPositionUseCase useCase;
 
     @BeforeEach
     void setUp() {
         projection = mock(AccountProjectionPort.class);
-        useCase = new GetSettlementPositionUseCase(projection);
+        snapshots = mock(ClosingSnapshotPort.class);
+        statementQuery = mock(StatementQueryPort.class);
+        useCase = new GetSettlementPositionUseCase(projection, snapshots, statementQuery);
+        Instant now = Instant.now();
+        when(projection.findByAccountId("acc-1"))
+                .thenReturn(Optional.of(
+                        new AccountProjectionView("acc-1", "m-1", 10_000, 2_500, 7_500, "ACTIVE", 3, now, now)));
     }
 
     @Test
-    void returnsSettlementPositionWithZeroBalances() {
-        GetSettlementPositionUseCase.GetSettlementPositionQuery query =
-                new GetSettlementPositionUseCase.GetSettlementPositionQuery("acc-1", Instant.now());
+    void withoutADateItIsTheLivePosition() {
+        var result = useCase.execute(new GetSettlementPositionUseCase.GetSettlementPositionQuery("acc-1", null));
 
-        GetSettlementPositionUseCase.SettlementPositionDto result = useCase.execute(query);
+        assertThat(result.totalBalance().minorUnits()).isEqualTo(10_000);
+        assertThat(result.heldBalance().minorUnits()).isEqualTo(2_500);
+        assertThat(result.availableBalance().minorUnits()).isEqualTo(7_500);
+    }
 
-        assertThat(result.accountId()).isEqualTo("acc-1");
-        assertThat(result.availableBalance().minorUnits()).isEqualTo(0);
-        assertThat(result.heldBalance().minorUnits()).isEqualTo(0);
-        assertThat(result.totalBalance().minorUnits()).isEqualTo(0);
+    @Test
+    void aPastDateUsesTheClosingSnapshot() {
+        Instant past = Instant.now().minusSeconds(3 * 86_400);
+        when(snapshots.findLatestOnOrBefore(any(), any()))
+                .thenReturn(Optional.of(
+                        new ClosingSnapshotView("acc-1", LocalDate.now().minusDays(3), 4_000, 1_000, "USD", past)));
+
+        var result = useCase.execute(new GetSettlementPositionUseCase.GetSettlementPositionQuery("acc-1", past));
+
+        assertThat(result.totalBalance().minorUnits()).isEqualTo(4_000);
+        assertThat(result.availableBalance().minorUnits()).isEqualTo(3_000);
+        assertThat(result.asOf()).isEqualTo(past);
+    }
+
+    @Test
+    void aPastDateWithoutSnapshotIsRebuiltFromTheLedger() {
+        Instant past = Instant.now().minusSeconds(3 * 86_400);
+        when(snapshots.findLatestOnOrBefore(any(), any())).thenReturn(Optional.empty());
+        when(statementQuery.balanceBefore("acc-1", past)).thenReturn(1_200L);
+
+        var result = useCase.execute(new GetSettlementPositionUseCase.GetSettlementPositionQuery("acc-1", past));
+
+        assertThat(result.totalBalance().minorUnits()).isEqualTo(1_200);
+        assertThat(result.heldBalance().minorUnits()).isZero();
+    }
+
+    @Test
+    void anUnknownAccountIsNotFound() {
+        when(projection.findByAccountId("missing")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() ->
+                        useCase.execute(new GetSettlementPositionUseCase.GetSettlementPositionQuery("missing", null)))
+                .isInstanceOf(SavingsApplicationException.class);
     }
 }

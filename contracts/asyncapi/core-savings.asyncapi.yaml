@@ -61,7 +61,9 @@ channels:
       AuditRecord:
         $ref: "#/components/messages/AuditRecord"
   interestCreditCommands:
-    address: interest-credit.commands
+    # Work queue of the platform topology: commands are published to the exchange solidaria.jobs with this routing
+    # key; failures go through solidaria.wait (wait queues of 1, 2, 5 and 15 minutes) and finally solidaria.dlx.
+    address: core-savings-service.interest-credit
     servers:
       - $ref: "#/servers/amqp"
     messages:
@@ -210,91 +212,114 @@ components:
         - type: object
           properties:
             type:
-              const: com.solidaria.membership.member-admitted.v1
+              # As MS-01 publishes it; the consumer also reads the kebab-case spelling of the first draft
+              const: ec.solidariaplus.membership.MemberAdmitted.v1
             data:
               type: object
-              required: [memberRef, admittedAt]
+              required: [memberId, admittedAt]
               properties:
-                memberRef:
+                memberId:
                   type: string
                 admittedAt:
                   type: string
                   format: date-time
-              additionalProperties: false
+              additionalProperties: true
     EligibilityChangedEvent:
       allOf:
         - $ref: "#/components/schemas/CloudEvent"
         - type: object
           properties:
             type:
-              const: com.solidaria.membership.eligibility-changed.v1
+              const: ec.solidariaplus.membership.EligibilityChanged.v1
             data:
               type: object
-              required: [memberRef, version, changedAt]
+              description: |
+                MS-01 decides, member by member, what the member may do. The savings ledger applies canTransact
+                (deposits and withdrawals); canApplyForCredit and canVote concern other contexts. A version older than
+                the stored one is ignored.
+              required: [memberId, version, canTransact, effectiveAt]
               properties:
-                memberRef:
+                memberId:
                   type: string
                 version:
                   type: integer
                   minimum: 1
-                changedAt:
+                canTransact:
+                  type: boolean
+                canApplyForCredit:
+                  type: boolean
+                effectiveAt:
                   type: string
                   format: date-time
-              additionalProperties: false
+              additionalProperties: true
     EligibilityHeartbeatEvent:
       allOf:
         - $ref: "#/components/schemas/CloudEvent"
         - type: object
           properties:
             type:
-              const: com.solidaria.membership.eligibility-heartbeat.v1
+              const: ec.solidariaplus.membership.EligibilityHeartbeat.v1
             data:
               type: object
-              required: [version, emittedAt]
+              description: A heartbeat with an older watermark than the stored one is ignored.
+              required: [emittedAt]
               properties:
-                version:
-                  type: integer
-                  minimum: 0
+                watermark:
+                  type: string
+                  format: date-time
                 emittedAt:
                   type: string
                   format: date-time
-              additionalProperties: false
+              additionalProperties: true
     LoanClosedEvent:
       allOf:
         - $ref: "#/components/schemas/CloudEvent"
         - type: object
           properties:
             type:
-              const: com.solidaria.credit.loan-closed.v1
+              const: ec.solidariaplus.loans.LoanClosed.v1
             data:
               type: object
-              required: [loanRef, memberRef, closedAt]
+              required: [loanId, memberId, closedAt]
               properties:
-                loanRef:
+                loanId:
                   type: string
-                memberRef:
+                memberId:
                   type: string
                 closedAt:
                   type: string
                   format: date-time
-              additionalProperties: false
+              additionalProperties: true
     SessionRevokedEvent:
       allOf:
         - $ref: "#/components/schemas/CloudEvent"
         - type: object
           properties:
             type:
-              const: com.solidaria.identity.session-revoked.v1
+              const: ec.solidariaplus.identity.SessionRevoked.v1
             data:
               type: object
-              required: [sessionRef, revokedAt]
+              description: |
+                scope SESSION revokes the session sessionId; scope ALL_SESSIONS revokes every token of the subject
+                issued up to revokedAt (the contract of MS-17).
+              required: [subject, scope, revokedAt]
               properties:
-                sessionRef:
+                subject:
+                  type: string
+                sessionId:
+                  type: string
+                scope:
+                  type: string
+                  enum: [SESSION, ALL_SESSIONS]
+                reason:
                   type: string
                 revokedAt:
                   type: string
                   format: date-time
-              additionalProperties: false
+                tokensExpireBy:
+                  type: string
+                  format: date-time
+              additionalProperties: true
     AccountOpenedEvent:
       allOf:
         - $ref: "#/components/schemas/CloudEvent"

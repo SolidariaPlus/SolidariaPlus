@@ -35,8 +35,10 @@ public class RebuildAccountUseCase {
 
     public record RebuildAccountResult(String accountId, int version, String status, boolean rebuilt) {}
 
-    @Transactional(readOnly = true)
+    // Writes the rebuilt projection, so it cannot be read-only; the lock keeps writers out while it replays.
+    @Transactional
     public RebuildAccountResult execute(RebuildAccountCommand command) {
+        projection.lockForUpdate(command.accountId());
         List<DomainEvent> events = eventStore.loadEvents(command.accountId());
 
         if (events.isEmpty()) {

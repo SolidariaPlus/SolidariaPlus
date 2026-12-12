@@ -36,7 +36,9 @@ public class PrudentialLimitEvaluator {
         }
 
         // N-03: Deposit cap (5% of total deposits)
-        if (params.isDepositCapActive(totalDeposits) && params.depositCapPct().compareTo(BigDecimal.ZERO) > 0) {
+        if (totalDeposits.cents() > 0
+                && params.isDepositCapActive(totalDeposits)
+                && params.depositCapPct().compareTo(BigDecimal.ZERO) > 0) {
             // capAmount = totalDeposits * depositCapPct / 100
             long capCents = Math.multiplyExact(
                             totalDeposits.cents(), params.depositCapPct().longValue())
@@ -59,6 +61,27 @@ public class PrudentialLimitEvaluator {
                             + params.depositCapFloor().toMajorUnitsString());
         }
 
+        return new PrudentialEvaluationResult.Ok();
+    }
+
+    /**
+     * Checks a withdrawal against the N-03 cap only: it cannot raise the total, so N-04 never applies.
+     */
+    public PrudentialEvaluationResult evaluateWithdrawal(
+            RegulatoryParameterSet params, MoneyCents totalDeposits, MoneyCents amount) {
+        if (totalDeposits.cents() > 0
+                && params.isDepositCapActive(totalDeposits)
+                && params.depositCapPct().compareTo(BigDecimal.ZERO) > 0) {
+            long capCents = Math.multiplyExact(
+                            totalDeposits.cents(), params.depositCapPct().longValue())
+                    / 100;
+            if (amount.cents() > capCents) {
+                return new PrudentialEvaluationResult.LimitBreachDetected(
+                        "N-03",
+                        "Withdrawal " + amount.toMajorUnitsString() + " exceeds deposit cap of "
+                                + params.depositCapPct() + "% of total deposits");
+            }
+        }
         return new PrudentialEvaluationResult.Ok();
     }
 }

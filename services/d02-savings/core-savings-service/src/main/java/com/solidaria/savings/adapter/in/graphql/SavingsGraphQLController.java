@@ -1,136 +1,180 @@
 package com.solidaria.savings.adapter.in.graphql;
 
 import com.solidaria.savings.application.command.RebuildAccountUseCase;
+import com.solidaria.savings.application.exception.SavingsApplicationException;
+import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
 import com.solidaria.savings.application.query.GetAccountStatementUseCase;
-import com.solidaria.savings.application.query.GetClosingBalanceSnapshotsUseCase;
-import com.solidaria.savings.application.query.GetMovementStatusUseCase;
-import com.solidaria.savings.application.query.GetSettlementPositionUseCase;
-import graphql.schema.DataFetchingEnvironment;
+import com.solidaria.savings.application.query.GetSavingsAccountUseCase;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
-import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.annotation.Secured;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Controller;
-import reactor.core.publisher.Mono;
 
+/**
+ * GraphQL API of {@code contracts/graphql/core-savings.graphql}. Members see only their own account (claim
+ * {@code mid}); tellers and the board see any account; rebuilding a projection is restricted to the board (ACT-04).
+ */
 @Controller
 public class SavingsGraphQLController {
 
+    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Guayaquil");
+    /** The contract has no paging for statements; a month holds far fewer movements than this. */
+    static final int STATEMENT_MOVEMENT_LIMIT = 500;
+
+    private final GetSavingsAccountUseCase accountUseCase;
     private final GetAccountStatementUseCase statementUseCase;
-    private final GetClosingBalanceSnapshotsUseCase snapshotUseCase;
-    private final GetSettlementPositionUseCase settlementUseCase;
-    private final GetMovementStatusUseCase movementStatusUseCase;
     private final RebuildAccountUseCase rebuildUseCase;
 
     public SavingsGraphQLController(
+            GetSavingsAccountUseCase accountUseCase,
             GetAccountStatementUseCase statementUseCase,
-            GetClosingBalanceSnapshotsUseCase snapshotUseCase,
-            GetSettlementPositionUseCase settlementUseCase,
-            GetMovementStatusUseCase movementStatusUseCase,
             RebuildAccountUseCase rebuildUseCase) {
+        this.accountUseCase = accountUseCase;
         this.statementUseCase = statementUseCase;
-        this.snapshotUseCase = snapshotUseCase;
-        this.settlementUseCase = settlementUseCase;
-        this.movementStatusUseCase = movementStatusUseCase;
         this.rebuildUseCase = rebuildUseCase;
     }
 
+    public record DisclosureView(String code, String version, OffsetDateTime presentedAt, boolean required) {}
+
+    public record SavingsAccountView(
+            UUID accountId,
+            String accountReference,
+            String status,
+            String currencyCode,
+            OffsetDateTime openedAt,
+            DisclosureView rn0215Disclosure,
+            DisclosureView n09Disclosure,
+            DisclosureView n11Disclosure) {}
+
+    public record MovementView(
+            UUID movementId, OffsetDateTime recordedAt, long amount, String currencyCode, String descriptionCode) {}
+
+    public record AccountStatementView(
+            SavingsAccountView account,
+            LocalDate periodStart,
+            LocalDate periodEnd,
+            long openingBalance,
+            long closingBalance,
+            List<MovementView> movements,
+            DisclosureView rn0215Disclosure,
+            DisclosureView n09Disclosure,
+            DisclosureView n11Disclosure) {}
+
+    public record AccountStatementInput(UUID accountId, LocalDate periodStart, LocalDate periodEnd) {}
+
+    public record RebuildAccountProjectionInput(UUID accountId, String idempotencyKey, OffsetDateTime requestedAt) {}
+
+    public record SavingsErrorView(String code, String correlationId) {}
+
+    public record RebuildPayload(boolean accepted, String correlationId, SavingsErrorView error) {}
+
     @QueryMapping
-    @Secured({"ACT-01", "ACT-02", "ACT-03", "ACT-04"})
-    public Mono<Object> savingsAccount(@Argument String accountIdParam, DataFetchingEnvironment env) {
-        authenticateAndCheckOwnership(accountIdParam, env);
-        return Mono.fromCallable(() -> {
-            return new Object() {
-                public final String accountId = accountIdParam;
-                public final String status = "ACTIVE";
-            };
-        });
+    @PreAuthorize("hasAnyRole('MEMBER', 'TELLER', 'BOARD')")
+    public SavingsAccountView savingsAccount(@Argument UUID accountId, Authentication caller) {
+        GetSavingsAccountUseCase.SavingsAccountDto account =
+                accountUseCase.execute(new GetSavingsAccountUseCase.GetSavingsAccountQuery(accountId.toString()));
+        requireAccess(caller, account.memberId());
+        return toView(account);
     }
 
     @QueryMapping
-    @Secured({"ACT-01", "ACT-02", "ACT-03", "ACT-04"})
-    public Mono<Object> accountStatement(
-            @Argument String accountId,
-            @Argument String periodStart,
-            @Argument String periodEnd,
-            DataFetchingEnvironment env) {
-        authenticateAndCheckOwnership(accountId, env);
-        return Mono.fromCallable(() -> {
-            var query = new GetAccountStatementUseCase.GetAccountStatementQuery(
-                    accountId, Instant.parse(periodStart), Instant.parse(periodEnd), 0, 10);
-            return statementUseCase.execute(query);
-        });
+    @PreAuthorize("hasAnyRole('MEMBER', 'TELLER', 'BOARD')")
+    public AccountStatementView accountStatement(@Argument AccountStatementInput input, Authentication caller) {
+        if (input.periodEnd().isBefore(input.periodStart())) {
+            throw new SavingsApplicationException(Kind.VALIDATION_FAILED, "periodEnd is before periodStart");
+        }
+        GetSavingsAccountUseCase.SavingsAccountDto account =
+                accountUseCase.execute(new GetSavingsAccountUseCase.GetSavingsAccountQuery(
+                        input.accountId().toString()));
+        requireAccess(caller, account.memberId());
+
+        // The period covers whole business days of America/Guayaquil; the end is exclusive (start of the next day)
+        Instant from = input.periodStart().atStartOfDay(BUSINESS_ZONE).toInstant();
+        Instant to = input.periodEnd().plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant();
+        GetAccountStatementUseCase.AccountStatementDto statement =
+                statementUseCase.execute(new GetAccountStatementUseCase.GetAccountStatementQuery(
+                        input.accountId().toString(), from, to, 0, STATEMENT_MOVEMENT_LIMIT));
+
+        return new AccountStatementView(
+                toView(account),
+                input.periodStart(),
+                input.periodEnd(),
+                statement.openingBalance().minorUnits(),
+                statement.closingBalance().minorUnits(),
+                statement.movements().stream()
+                        .map(movement -> new MovementView(
+                                UUID.fromString(movement.movementId()),
+                                utc(movement.recordedAt()),
+                                movement.amount().minorUnits(),
+                                movement.amount().currencyCode(),
+                                movement.descriptionCode()))
+                        .toList(),
+                disclosure(statement.rn0215Disclosure()),
+                disclosure(statement.n09Disclosure()),
+                disclosure(statement.n11Disclosure()));
     }
 
     @MutationMapping
-    @Secured("ACT-04")
-    public Mono<Object> rebuildAccountProjection(
-            @Argument String accountId,
-            @Argument String idempotencyKey,
-            @Argument String requestedAt,
-            DataFetchingEnvironment env) {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null
-                || !auth.getAuthorities().stream()
-                        .anyMatch(a -> a.getAuthority().equals("ACT-04"))) {
-            throw new AccessDeniedException("ACT-04 required for rebuildAccountProjection");
+    @PreAuthorize("hasRole('BOARD')")
+    public RebuildPayload rebuildAccountProjection(@Argument RebuildAccountProjectionInput input) {
+        String correlationId = UUID.randomUUID().toString();
+        RebuildAccountUseCase.RebuildAccountResult result =
+                rebuildUseCase.execute(new RebuildAccountUseCase.RebuildAccountCommand(
+                        input.accountId().toString()));
+        if (!result.rebuilt()) {
+            return new RebuildPayload(false, correlationId, new SavingsErrorView("ACCOUNT_NOT_FOUND", correlationId));
         }
-        return Mono.fromCallable(() -> {
-            var command = new RebuildAccountUseCase.RebuildAccountCommand(accountId);
-            return rebuildUseCase.execute(command);
-        });
+        return new RebuildPayload(true, correlationId, null);
     }
 
-    @SchemaMapping(typeName = "Query", field = "movementStatus")
-    public Mono<Object> movementStatus(@Argument String idempotencyKey) {
-        return Mono.fromCallable(() -> {
-            var query = new GetMovementStatusUseCase.GetMovementStatusQuery(idempotencyKey);
-            return movementStatusUseCase.execute(query);
-        });
-    }
-
-    @SchemaMapping(typeName = "Query", field = "settlementPosition")
-    public Mono<Object> settlementPosition(
-            @Argument String accountId, @Argument String asOf, DataFetchingEnvironment env) {
-        authenticateAndCheckOwnership(accountId, env);
-        return Mono.fromCallable(() -> {
-            var query = new GetSettlementPositionUseCase.GetSettlementPositionQuery(accountId, Instant.parse(asOf));
-            return settlementUseCase.execute(query);
-        });
-    }
-
-    @SchemaMapping(typeName = "Query", field = "closingBalanceSnapshots")
-    public Mono<Object> closingBalanceSnapshots(
-            @Argument String accountId, @Argument String from, @Argument String to, DataFetchingEnvironment env) {
-        authenticateAndCheckOwnership(accountId, env);
-        return Mono.fromCallable(() -> {
-            var query = new GetClosingBalanceSnapshotsUseCase.GetClosingBalanceSnapshotsQuery(
-                    accountId, Instant.parse(from), Instant.parse(to));
-            return snapshotUseCase.execute(query);
-        });
-    }
-
-    private void authenticateAndCheckOwnership(String accountId, DataFetchingEnvironment env) {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !(auth.getPrincipal() instanceof Jwt jwt)) {
-            throw new AccessDeniedException("Authentication required");
+    /** A member may only read their own account; staff may read any. */
+    private static void requireAccess(Authentication caller, String ownerMemberId) {
+        boolean staff = caller.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(authority -> authority.equals("ROLE_TELLER") || authority.equals("ROLE_BOARD"));
+        if (staff) {
+            return;
         }
-
-        String subject = jwt.getSubject();
-        String midClaim = jwt.getClaimAsString("mid");
-
-        boolean isAct01 =
-                auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ACT-01"));
-        if (isAct01) {
-            if (subject == null || !subject.equals(accountId) && (midClaim == null || !midClaim.equals(accountId))) {
-                throw new AccessDeniedException("ACT-01: Member " + subject + " cannot access account " + accountId);
-            }
+        String memberId = caller.getPrincipal() instanceof Jwt jwt ? jwt.getClaimAsString("mid") : null;
+        if (memberId == null || !memberId.equals(ownerMemberId)) {
+            throw new AccessDeniedException("The account belongs to another member");
         }
+    }
+
+    private static SavingsAccountView toView(GetSavingsAccountUseCase.SavingsAccountDto account) {
+        return new SavingsAccountView(
+                UUID.fromString(account.accountId()),
+                account.accountId(),
+                account.status(),
+                account.currencyCode(),
+                utc(account.openedAt()),
+                disclosure(account.rn0215Disclosure()),
+                disclosure(account.n09Disclosure()),
+                disclosure(account.n11Disclosure()));
+    }
+
+    private static DisclosureView disclosure(GetAccountStatementUseCase.StatutoryDisclosure disclosure) {
+        // The contract names the codes with underscores (RN_02_15)
+        return new DisclosureView(
+                disclosure.code().replace('-', '_'),
+                disclosure.version(),
+                utc(disclosure.presentedAt()),
+                disclosure.required());
+    }
+
+    private static OffsetDateTime utc(Instant instant) {
+        return OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 }

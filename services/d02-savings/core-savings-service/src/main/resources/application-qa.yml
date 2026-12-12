@@ -1,0 +1,10 @@
+# QA, account A2 (profile group: qa -> aws).
+spring:
+  config:
+    import:
+      - aws-secretsmanager:/solidaria/qa/core-savings-service/db?prefix=db.
+      - aws-secretsmanager:/solidaria/qa/kafka/users/core-savings-service?prefix=kafka.
+      - aws-secretsmanager:/solidaria/qa/core-savings-service/m2m-client?prefix=m2m.
+      - aws-parameterstore:/solidaria/qa/core-savings-service/kafka/?prefix=kafka.
+      - aws-parameterstore:/solidaria/qa/core-savings-service/rabbitmq/?prefix=rabbitmq.
+      - aws-parameterstore:/solidaria/qa/core-savings-service/identity/?prefix=identity.

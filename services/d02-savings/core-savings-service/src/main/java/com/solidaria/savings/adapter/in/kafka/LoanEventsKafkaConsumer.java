@@ -1,59 +1,43 @@
 package com.solidaria.savings.adapter.in.kafka;
 
-import com.solidaria.savings.application.command.RevokeSessionUseCase;
-import com.solidaria.savings.application.command.SyncEligibilityReplicaUseCase;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Map;
+import com.solidaria.savings.application.command.ReleaseHoldUseCase;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.support.Acknowledgment;
-import org.springframework.kafka.support.KafkaHeaders;
-import org.springframework.messaging.handler.annotation.Header;
-import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Kafka consumer for loan-origination events.
- * Consumes LoanClosed events to trigger automatic collateral release (RN-03-19).
+ * Consumes {@code loan-origination.events}. {@code LoanClosed} releases the collateral hold of the loan (RN-03-19);
+ * a redelivery finds the hold released and does nothing.
  */
 @Component
 public class LoanEventsKafkaConsumer {
 
-    private final SyncEligibilityReplicaUseCase syncEligibilityUseCase;
-    private final RevokeSessionUseCase revokeSessionUseCase;
+    static final String LOAN_CLOSED = "ec.solidariaplus.loans.LoanClosed.v1";
 
-    public LoanEventsKafkaConsumer(
-            SyncEligibilityReplicaUseCase syncEligibilityUseCase, RevokeSessionUseCase revokeSessionUseCase) {
-        this.syncEligibilityUseCase = syncEligibilityUseCase;
-        this.revokeSessionUseCase = revokeSessionUseCase;
+    private static final Logger LOG = LoggerFactory.getLogger(LoanEventsKafkaConsumer.class);
+
+    private final ReleaseHoldUseCase releaseHold;
+    private final JsonMapper mapper;
+
+    public LoanEventsKafkaConsumer(ReleaseHoldUseCase releaseHold, JsonMapper mapper) {
+        this.releaseHold = releaseHold;
+        this.mapper = mapper;
     }
 
     @KafkaListener(
-            topics = "${kafka.topic.loan-events:loan-origination.events}",
-            groupId = "${kafka.group.loan-events:core-savings-loan-events}")
-    public void consumeLoanClosed(
-            @Payload Map<String, Object> payload,
-            @Header(KafkaHeaders.RECEIVED_TOPIC) String topic,
-            @Header(KafkaHeaders.OFFSET) long offset,
-            Acknowledgment ack) {
-        try {
-            String loanRef = (String) payload.get("loanRef");
-            String memberRef = (String) payload.get("memberRef");
-            String closedAt = (String) payload.get("closedAt");
-
-            // Automatic collateral release on loan closure (RN-03-19)
-            var command = new SyncEligibilityReplicaUseCase.SyncCommand(
-                    memberRef, false, 1, closedAt != null ? Instant.parse(closedAt) : Instant.now());
-
-            syncEligibilityUseCase.sync(command);
-
-            // Revoke any active sessions for the member
-            // Note: sessionId would come from a separate mapping; using memberRef as placeholder
-            revokeSessionUseCase.execute(new RevokeSessionUseCase.RevokeSessionCommand(memberRef));
-
-            ack.acknowledge();
-        } catch (Exception e) {
-            ack.nack(Duration.ZERO);
+            topics = "${savings.kafka.topics.loan-events:loan-origination.events}",
+            groupId = "${savings.kafka.groups.loan-events:core-savings-loan-events}")
+    public void consume(String message) {
+        CloudEventEnvelope event = CloudEventEnvelope.parse(mapper, message);
+        if (!"loanclosed".equals(event.name())) {
+            LOG.debug("Ignoring event of type {}", event.type());
+            return;
         }
+        releaseHold.releaseCollateralOfClosedLoan(new ReleaseHoldUseCase.LoanClosedCommand(
+                event.requiredTextAny("loanId", "loanRef"),
+                event.requiredTextAny("memberId", "memberRef"),
+                event.requiredInstant("closedAt")));
     }
 }

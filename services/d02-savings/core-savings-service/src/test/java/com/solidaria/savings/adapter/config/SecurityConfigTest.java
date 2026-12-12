@@ -13,6 +13,8 @@ import org.springframework.core.env.Environment;
             "solidaria.security.audience=solidaria-api",
             "solidaria.security.grpc.m2m-scope=savings.command"
         })
+@org.springframework.test.context.ContextConfiguration(
+        initializers = com.solidaria.savings.support.TestInfrastructureInitializer.class)
 class SecurityConfigTest {
 
     @Autowired

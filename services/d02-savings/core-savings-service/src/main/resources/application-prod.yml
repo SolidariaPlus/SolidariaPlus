@@ -1,12 +1,10 @@
+# Production, account A2 (profile group: prod -> aws).
 spring:
-  graphql:
-    graphiql:
-      enabled: false
-    schema:
-      introspection:
-        enabled: false
-
-server:
-  error:
-    include-message: never
-    include-stacktrace: never
+  config:
+    import:
+      - aws-secretsmanager:/solidaria/prod/core-savings-service/db?prefix=db.
+      - aws-secretsmanager:/solidaria/prod/kafka/users/core-savings-service?prefix=kafka.
+      - aws-secretsmanager:/solidaria/prod/core-savings-service/m2m-client?prefix=m2m.
+      - aws-parameterstore:/solidaria/prod/core-savings-service/kafka/?prefix=kafka.
+      - aws-parameterstore:/solidaria/prod/core-savings-service/rabbitmq/?prefix=rabbitmq.
+      - aws-parameterstore:/solidaria/prod/core-savings-service/identity/?prefix=identity.

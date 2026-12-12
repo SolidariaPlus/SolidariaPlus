@@ -1,8 +1,9 @@
 package com.solidaria.savings.application.query;
 
+import com.solidaria.savings.application.AccountProjectionView;
 import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.StatementQueryPort;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,10 +16,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class GetAccountStatementUseCase {
 
-    private final AccountProjectionPort projection;
+    private static final String CURRENCY = "USD";
 
-    public GetAccountStatementUseCase(AccountProjectionPort projection) {
+    private final AccountProjectionPort projection;
+    private final StatementQueryPort statementQuery;
+
+    public GetAccountStatementUseCase(AccountProjectionPort projection, StatementQueryPort statementQuery) {
         this.projection = projection;
+        this.statementQuery = statementQuery;
     }
 
     public record GetAccountStatementQuery(
@@ -46,27 +51,43 @@ public class GetAccountStatementUseCase {
 
     @Transactional(readOnly = true)
     public AccountStatementDto execute(GetAccountStatementQuery query) {
-        // Load projection
-        // Note: AccountProjectionPort only has saveProjection. We need a read method.
-        // For now, return a statement based on available data.
-        // This would typically read from a read model table.
+        AccountProjectionView account = projection
+                .findByAccountId(query.accountId())
+                .orElseThrow(() -> new com.solidaria.savings.application.exception.SavingsApplicationException(
+                        com.solidaria.savings.application.exception.SavingsApplicationException.Kind.ACCOUNT_NOT_FOUND,
+                        "Account not found: " + query.accountId()));
+
+        long opening = statementQuery.balanceBefore(query.accountId(), query.periodStart());
+        long closing = statementQuery.balanceBefore(query.accountId(), query.periodEnd());
+        List<MovementDto> movements = statementQuery
+                .findMovements(
+                        query.accountId(),
+                        query.periodStart(),
+                        query.periodEnd(),
+                        query.page() * query.size(),
+                        query.size())
+                .stream()
+                .map(entry -> new MovementDto(
+                        entry.movementId(),
+                        entry.recordedAt(),
+                        new MoneyAmount(entry.signedAmountCents(), CURRENCY),
+                        entry.type(),
+                        entry.descriptionCode()))
+                .toList();
 
         // Statutory disclosures - version from approved regulatory source
-        StatutoryDisclosure rn0215 = new StatutoryDisclosure("RN-02-15", "1.0", Instant.now(), true);
-        StatutoryDisclosure n09 = new StatutoryDisclosure("N-09", "1.0", Instant.now(), true);
-        StatutoryDisclosure n11 = new StatutoryDisclosure("N-11", "1.0", Instant.now(), true);
-
+        Instant now = Instant.now();
         return new AccountStatementDto(
-                query.accountId(),
-                null,
-                "ACTIVE",
-                new MoneyAmount(0, "USD"),
-                new MoneyAmount(0, "USD"),
-                new MoneyAmount(0, "USD"),
-                new MoneyAmount(0, "USD"),
-                new ArrayList<>(),
-                rn0215,
-                n09,
-                n11);
+                account.accountId(),
+                account.memberId(),
+                account.status(),
+                new MoneyAmount(opening, CURRENCY),
+                new MoneyAmount(closing, CURRENCY),
+                new MoneyAmount(account.availableCents(), CURRENCY),
+                new MoneyAmount(account.heldCents(), CURRENCY),
+                movements,
+                new StatutoryDisclosure("RN-02-15", "1.0", now, true),
+                new StatutoryDisclosure("N-09", "1.0", now, true),
+                new StatutoryDisclosure("N-11", "1.0", now, true));
     }
 }

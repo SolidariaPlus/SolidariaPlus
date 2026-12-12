@@ -1,5 +1,29 @@
 # Helm values of core-savings-service for the shared chart deploy/helm/solidaria-service (KAN-33).
-# The service is not deployed yet: enabled stays false until its first release.
+# It runs in slot A2 of each environment. Flip enabled to true once the A2 account of the environment exists
+# (infra/accounts.yml: enabled: true and its account_id) and its Terraform roots are applied.
 enabled: false
 nameOverride: core-savings-service
 containerPort: 8083
+env:
+  # qa and prod both load application-aws.yml through the profile group
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-opentelemetry-collector.observability.svc.cluster.local:4318/v1/traces
+  TRACE_SAMPLING_PROBABILITY: "0.1"
+
+ingress:
+  enabled: true
+  paths:
+    - path: /api/savings/core-savings
+      pathType: Prefix
+
+# The chart's startup probe allows 30 x 5 s; Flyway and the Kafka and RabbitMQ connections fit in that
+resources:
+  requests:
+    cpu: 200m
+    memory: 512Mi
+  limits:
+    memory: 1Gi
+
+# gRPC (port 9090) is private to the VPC of the account: MS-04 and MS-06 call it through the Service, not the ALB
+service:
+  type: ClusterIP
+  port: 80

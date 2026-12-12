@@ -13,6 +13,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
+@org.springframework.test.context.ContextConfiguration(
+        initializers = com.solidaria.savings.support.TestInfrastructureInitializer.class)
 @AutoConfigureMockMvc
 class ActuatorEndpointsTests {
 

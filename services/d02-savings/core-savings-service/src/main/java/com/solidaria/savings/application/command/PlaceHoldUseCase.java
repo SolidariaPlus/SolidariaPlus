@@ -1,7 +1,11 @@
 package com.solidaria.savings.application.command;
 
-import com.solidaria.savings.application.IdempotencyRecord;
+import com.solidaria.savings.application.AuditRecordDto;
+import com.solidaria.savings.application.CommandSupport;
 import com.solidaria.savings.application.OutboxEvent;
+import com.solidaria.savings.application.StoredResponse;
+import com.solidaria.savings.application.exception.SavingsApplicationException;
+import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
 import com.solidaria.savings.application.port.out.AccountEventStorePort;
 import com.solidaria.savings.application.port.out.AccountProjectionPort;
 import com.solidaria.savings.application.port.out.HoldRepository;
@@ -11,21 +15,18 @@ import com.solidaria.savings.domain.Hold;
 import com.solidaria.savings.domain.HoldType;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.SavingsAccount;
-import com.solidaria.savings.domain.event.DomainEvent;
 import com.solidaria.savings.domain.event.HoldPlacedEvent;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Use case to place a hold on an account.
- * Supports gRPC disbursement/collateral holds (ADR-016).
- *
- * <p>RF-03-01: Place hold with idempotency.
+ * Places a disbursement or collateral hold (ADR-016). A hold moves money from available to held; it is not a
+ * movement of the ledger, so only an audit record is staged. The id of a collateral hold is the loan reference, which
+ * is how {@code LoanClosed} finds it (RN-03-19).
  */
 @Service
 public class PlaceHoldUseCase {
@@ -67,68 +68,57 @@ public class PlaceHoldUseCase {
 
     @Transactional
     public PlaceHoldResult execute(PlaceHoldCommand command) {
-        // Idempotency check
-        if (idempotencyStore.exists(command.idempotencyKey())) {
-            Optional<IdempotencyRecord> record = idempotencyStore.get(command.idempotencyKey());
-            if (record.isPresent() && !record.get().isExpired(Instant.now())) {
-                return new PlaceHoldResult(
-                        command.holdId(), command.accountId(), "DUPLICATE", "Request already processed");
-            }
-        }
+        Instant now = Instant.now();
+        projection.lockForUpdate(command.accountId());
 
-        // Replay event history
-        SavingsAccount account = new SavingsAccount();
-        List<DomainEvent> priorEvents = eventStore.loadEvents(command.accountId());
-        if (!priorEvents.isEmpty()) {
-            account = replay.rebuild(priorEvents);
-        }
-
-        // Domain operation
-        HoldPlacedEvent event = account.placeHold(new com.solidaria.savings.domain.command.PlaceHoldCommand(
-                command.accountId(),
-                command.memberId(),
-                command.holdId(),
-                command.type(),
-                command.amount(),
-                command.expiresAt(),
-                command.reasonCode(),
+        Optional<StoredResponse> stored = CommandSupport.replay(
+                idempotencyStore,
                 command.idempotencyKey(),
-                command.placedAt()));
+                command.accountId(),
+                command.amount().cents(),
+                now);
+        if (stored.isPresent()) {
+            return new PlaceHoldResult(
+                    stored.get().movementId(),
+                    stored.get().accountId(),
+                    stored.get().status(),
+                    stored.get().message());
+        }
 
+        SavingsAccount account = CommandSupport.load(eventStore, replay, command.accountId());
+        if (account.getMemberId() != null && !account.getMemberId().equals(command.memberId())) {
+            throw new SavingsApplicationException(Kind.VALIDATION_FAILED, "Account does not belong to the member");
+        }
+
+        HoldPlacedEvent event =
+                CommandSupport.domain(() -> account.placeHold(new com.solidaria.savings.domain.command.PlaceHoldCommand(
+                        command.accountId(),
+                        command.memberId(),
+                        command.holdId(),
+                        command.type(),
+                        command.amount(),
+                        command.expiresAt(),
+                        command.reasonCode(),
+                        command.idempotencyKey(),
+                        command.placedAt())));
         account.apply(event);
 
-        // Persist hold
-        Hold hold =
-                new Hold(command.holdId(), command.accountId(), command.type(), command.amount(), command.expiresAt());
-        holdRepository.save(hold);
-
-        // Atomic commit
-        List<DomainEvent> events = new ArrayList<>();
-        events.add(event);
-        eventStore.append(events);
+        holdRepository.save(
+                new Hold(command.holdId(), command.accountId(), command.type(), command.amount(), command.expiresAt()));
+        eventStore.append(List.of(event));
         projection.saveProjection(account);
 
-        IdempotencyRecord record = new IdempotencyRecord(
-                command.idempotencyKey(),
-                command.memberId(),
-                "HoldPlaced",
-                "{\"holdId\":\"" + command.holdId() + "\",\"accountId\":\"" + command.accountId() + "\"}",
-                Instant.now());
-        idempotencyStore.save(command.idempotencyKey(), record);
-
-        List<OutboxEvent> outboxEvents = new ArrayList<>();
-        outboxEvents.add(new com.solidaria.savings.application.MovementRecordedDto(
+        StoredResponse response = new StoredResponse(
                 command.holdId(),
                 command.accountId(),
-                command.memberId(),
-                command.amount(),
-                "USD",
-                command.reasonCode(),
-                command.idempotencyKey(),
-                command.placedAt()));
-        outboxEvents.add(new com.solidaria.savings.application.AuditRecordDto(
-                command.memberId(), "HOLD_PLACED", command.accountId(), command.placedAt(), command.idempotencyKey()));
-        outbox.publish(outboxEvents);
+                "HELD",
+                "Hold placed successfully",
+                command.amount().cents());
+        CommandSupport.remember(
+                idempotencyStore, command.idempotencyKey(), command.memberId(), "HoldPlaced", response, now);
+
+        outbox.publish(List.<OutboxEvent>of(new AuditRecordDto(
+                command.memberId(), "HOLD_PLACED", command.accountId(), command.placedAt(), command.idempotencyKey())));
 
         return new PlaceHoldResult(command.holdId(), command.accountId(), "HELD", "Hold placed successfully");
     }

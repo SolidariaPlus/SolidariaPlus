@@ -15,10 +15,11 @@ import com.solidaria.savings.domain.event.HoldReleasedEvent;
 import com.solidaria.savings.domain.event.InterestCreditedEvent;
 import com.solidaria.savings.domain.exception.AccountAlreadyOpenedException;
 import com.solidaria.savings.domain.exception.HoldAlreadyReleasedException;
+import com.solidaria.savings.domain.exception.HoldNotFoundException;
 import com.solidaria.savings.domain.exception.InsufficientAvailableBalanceException;
 import com.solidaria.savings.domain.exception.InvalidAccountStateException;
 import com.solidaria.savings.domain.exception.NegativeBalanceException;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -42,7 +43,7 @@ public class SavingsAccount {
     private MoneyCents availableCents;
     private int version;
     private AccountStatus status;
-    private final Map<HoldType, Hold> activeHolds;
+    private final Map<String, Hold> holds;
 
     public SavingsAccount() {
         this.balanceCents = MoneyCents.of(0);
@@ -50,7 +51,7 @@ public class SavingsAccount {
         this.availableCents = MoneyCents.of(0);
         this.version = 0;
         this.status = AccountStatus.PENDING;
-        this.activeHolds = new HashMap<>();
+        this.holds = new LinkedHashMap<>();
     }
 
     // --- Getters ---
@@ -83,8 +84,15 @@ public class SavingsAccount {
         return status;
     }
 
-    public Map<HoldType, Hold> getActiveHolds() {
-        return Map.copyOf(activeHolds);
+    /** Holds that are not released yet, by hold id, in placement order. */
+    public Map<String, Hold> getActiveHolds() {
+        Map<String, Hold> active = new LinkedHashMap<>();
+        holds.forEach((id, hold) -> {
+            if (!hold.released()) {
+                active.put(id, hold);
+            }
+        });
+        return Map.copyOf(active);
     }
 
     // --- Command methods ---
@@ -176,6 +184,15 @@ public class SavingsAccount {
      */
     public HoldPlacedEvent placeHold(PlaceHoldCommand command) {
         requireActive(command.accountId());
+        if (command.amount().isNegative() || command.amount().isZero()) {
+            throw new IllegalArgumentException("Hold amount must be positive");
+        }
+        if (holds.containsKey(command.holdId())) {
+            throw new IllegalArgumentException("Hold already exists: " + command.holdId());
+        }
+        if (command.amount().compareTo(availableCents) > 0) {
+            throw new InsufficientAvailableBalanceException(availableCents, command.amount());
+        }
 
         return new HoldPlacedEvent(
                 command.accountId(),
@@ -198,11 +215,11 @@ public class SavingsAccount {
      * @throws IllegalArgumentException     if the hold does not exist
      */
     public HoldReleasedEvent releaseHold(ReleaseHoldCommand command) {
-        Hold hold = activeHolds.get(HoldType.COLLATERAL);
+        Hold hold = holds.get(command.holdId());
         if (hold == null) {
-            hold = activeHolds.get(HoldType.DISBURSEMENT);
+            throw new HoldNotFoundException(command.holdId());
         }
-        if (hold == null || hold.released()) {
+        if (hold.released()) {
             throw new HoldAlreadyReleasedException(command.holdId());
         }
 
@@ -274,18 +291,15 @@ public class SavingsAccount {
         this.heldCents = heldCents.add(event.amount());
         this.availableCents = availableCents.subtract(event.amount());
         Hold hold = new Hold(event.holdId(), event.accountId(), event.type(), event.amount(), event.expiresAt());
-        activeHolds.put(event.type(), hold);
+        holds.put(event.holdId(), hold);
     }
 
     private void applyHoldReleased(HoldReleasedEvent event) {
-        Hold hold = activeHolds.get(HoldType.COLLATERAL);
-        if (hold == null) {
-            hold = activeHolds.get(HoldType.DISBURSEMENT);
-        }
-        if (hold != null) {
+        Hold hold = holds.get(event.holdId());
+        if (hold != null && !hold.released()) {
             this.heldCents = heldCents.subtract(hold.amount());
             this.availableCents = availableCents.add(hold.amount());
-            activeHolds.put(hold.type(), hold.markAsReleased());
+            holds.put(event.holdId(), hold.markAsReleased());
         }
     }
 

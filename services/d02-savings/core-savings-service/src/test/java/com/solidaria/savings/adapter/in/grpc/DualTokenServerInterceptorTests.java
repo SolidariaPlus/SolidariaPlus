@@ -2,15 +2,18 @@ package com.solidaria.savings.adapter.in.grpc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.solidaria.savings.application.port.out.RevokedSessionPort;
 import io.grpc.Metadata;
 import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
 import io.grpc.Status;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -23,11 +26,14 @@ class DualTokenServerInterceptorTests {
     private final JwtDecoder decoder = mock(JwtDecoder.class);
     private final ServerCall<String, String> call = mock(ServerCall.class);
     private final ServerCallHandler<String, String> next = mock(ServerCallHandler.class);
-    private final DualTokenServerInterceptor interceptor = new DualTokenServerInterceptor(decoder, "savings.command");
+    private final RevokedSessionPort revoked = mock(RevokedSessionPort.class);
+    private final DualTokenServerInterceptor interceptor =
+            new DualTokenServerInterceptor(decoder, "savings.command", revoked);
 
     @BeforeEach
     void setUp() {
         when(decoder.decode("service-token")).thenReturn(jwt("service-token", "savings.command reports.read"));
+        when(decoder.decode("user-token")).thenReturn(userJwt("sid-1"));
         when(next.startCall(any(), any())).thenReturn(new ServerCall.Listener<>() {});
     }
 
@@ -68,6 +74,60 @@ class DualTokenServerInterceptorTests {
         interceptor.interceptCall(call, headers, next);
 
         verify(next).startCall(call, headers);
+    }
+
+    @Test
+    void rejectsAnInvalidUserToken() {
+        when(decoder.decode("bad-user")).thenThrow(new JwtException("invalid"));
+
+        interceptor.interceptCall(call, headers("service-token", "bad-user"), next);
+
+        assertClosedWith(Status.Code.UNAUTHENTICATED);
+        verify(next, never()).startCall(any(), any());
+    }
+
+    @Test
+    void rejectsAUserTokenOfARevokedSession() {
+        when(revoked.isRevoked(eq("sid-1"), any(), any())).thenReturn(true);
+
+        interceptor.interceptCall(call, headers("service-token", "user-token"), next);
+
+        assertClosedWith(Status.Code.UNAUTHENTICATED);
+        verify(next, never()).startCall(any(), any());
+    }
+
+    @Test
+    void rejectsAUserTokenWhoseSubjectLostAllItsSessions() {
+        when(decoder.decode("no-sid")).thenReturn(userJwt(null));
+        when(revoked.isRevoked(any(), eq("member"), eq(ISSUED_AT))).thenReturn(true);
+
+        interceptor.interceptCall(call, headers("service-token", "no-sid"), next);
+
+        assertClosedWith(Status.Code.UNAUTHENTICATED);
+        verify(next, never()).startCall(any(), any());
+    }
+
+    @Test
+    void aUserTokenThatIsNotRevokedIsForwarded() {
+        when(decoder.decode("no-sid")).thenReturn(userJwt(null));
+
+        interceptor.interceptCall(call, headers("service-token", "no-sid"), next);
+
+        verify(next).startCall(any(), any());
+    }
+
+    private static final Instant ISSUED_AT = Instant.parse("2026-12-11T10:00:00Z");
+
+    private static Jwt userJwt(String sid) {
+        Jwt.Builder builder = Jwt.withTokenValue("user-token")
+                .header("alg", "ES256")
+                .subject("member")
+                .issuedAt(ISSUED_AT)
+                .expiresAt(ISSUED_AT.plusSeconds(600));
+        if (sid != null) {
+            builder.claim("sid", sid);
+        }
+        return builder.build();
     }
 
     private static Metadata headers(String serviceToken, String userToken) {

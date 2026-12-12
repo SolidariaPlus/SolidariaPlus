@@ -1,110 +1,113 @@
 package com.solidaria.savings.application.command;
 
+import static com.solidaria.savings.support.ApplicationFixtures.ACCOUNT;
+import static com.solidaria.savings.support.ApplicationFixtures.MEMBER;
+import static com.solidaria.savings.support.ApplicationFixtures.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.solidaria.savings.application.IdempotencyRecord;
+import com.solidaria.savings.application.exception.SavingsApplicationException;
+import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
 import com.solidaria.savings.application.port.out.AccountEventStorePort;
 import com.solidaria.savings.application.port.out.AccountProjectionPort;
 import com.solidaria.savings.application.port.out.HoldRepository;
-import com.solidaria.savings.application.port.out.IdempotencyStorePort;
 import com.solidaria.savings.application.port.out.OutboxPort;
-import com.solidaria.savings.domain.AccountStatus;
 import com.solidaria.savings.domain.HoldType;
 import com.solidaria.savings.domain.MoneyCents;
-import com.solidaria.savings.domain.event.AccountOpenedEvent;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
-import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
+import com.solidaria.savings.support.ApplicationFixtures;
+import com.solidaria.savings.support.ApplicationFixtures.InMemoryIdempotencyStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.junit.jupiter.MockitoExtension;
 
-@ExtendWith(MockitoExtension.class)
 class PlaceHoldUseCaseTest {
 
-    private IdempotencyStorePort idempotencyStore;
+    private InMemoryIdempotencyStore idempotency;
     private AccountEventStorePort eventStore;
     private AccountProjectionPort projection;
     private OutboxPort outbox;
-    private HoldRepository holdRepository;
-    private EventReplayRebuilder replay;
+    private HoldRepository holds;
     private PlaceHoldUseCase useCase;
-
-    private static final Instant NOW = Instant.now();
 
     @BeforeEach
     void setUp() {
-        idempotencyStore = mock(IdempotencyStorePort.class);
+        idempotency = new InMemoryIdempotencyStore();
         eventStore = mock(AccountEventStorePort.class);
         projection = mock(AccountProjectionPort.class);
         outbox = mock(OutboxPort.class);
-        holdRepository = mock(HoldRepository.class);
-        replay = mock(EventReplayRebuilder.class);
-        useCase = new PlaceHoldUseCase(idempotencyStore, eventStore, projection, outbox, holdRepository, replay);
+        holds = mock(HoldRepository.class);
+        when(eventStore.loadEvents(ACCOUNT)).thenReturn(ApplicationFixtures.history(5_000));
+        useCase = new PlaceHoldUseCase(idempotency, eventStore, projection, outbox, holds, new EventReplayRebuilder());
+    }
+
+    private static PlaceHoldUseCase.PlaceHoldCommand hold(String key, String holdId, long cents) {
+        return new PlaceHoldUseCase.PlaceHoldCommand(
+                key,
+                ACCOUNT,
+                MEMBER,
+                holdId,
+                HoldType.COLLATERAL,
+                MoneyCents.of(cents),
+                NOW.plusSeconds(3_600),
+                "LOAN",
+                NOW);
     }
 
     @Test
-    void placesHoldSuccessfully() {
-        PlaceHoldUseCase.PlaceHoldCommand command = new PlaceHoldUseCase.PlaceHoldCommand(
-                "idem-1",
-                "acc-1",
-                "member-1",
-                "hold-1",
-                HoldType.COLLATERAL,
-                MoneyCents.of(1000),
-                NOW.plusSeconds(3600),
-                "REASON",
-                NOW);
-
-        AccountOpenedEvent openedEvent =
-                new AccountOpenedEvent("acc-1", "member-1", MoneyCents.of(5000), "USD", NOW, AccountStatus.ACTIVE);
-        com.solidaria.savings.domain.SavingsAccount activeAccount = new com.solidaria.savings.domain.SavingsAccount();
-        activeAccount.apply(openedEvent);
-
-        when(idempotencyStore.exists("idem-1")).thenReturn(false);
-        when(eventStore.loadEvents("acc-1")).thenReturn(List.of(openedEvent));
-        when(replay.rebuild(anyList())).thenReturn(activeAccount);
-
-        PlaceHoldUseCase.PlaceHoldResult result = useCase.execute(command);
+    void placesTheHoldAndStagesTheAudit() {
+        var result = useCase.execute(hold("key-1", "hold-1", 1_000));
 
         assertThat(result.status()).isEqualTo("HELD");
-        verify(holdRepository).save(any());
-        verify(eventStore).append(any(List.class));
+        assertThat(result.holdId()).isEqualTo("hold-1");
+        verify(projection).lockForUpdate(ACCOUNT);
+        verify(holds).save(any());
+        verify(eventStore).append(anyList());
         verify(projection).saveProjection(any());
-        verify(idempotencyStore).save(anyString(), any(IdempotencyRecord.class));
-        verify(outbox).publish(any(List.class));
+        verify(outbox).publish(anyList());
     }
 
     @Test
-    void returnsDuplicateOnIdempotentKey() {
-        PlaceHoldUseCase.PlaceHoldCommand command = new PlaceHoldUseCase.PlaceHoldCommand(
-                "idem-1",
-                "acc-1",
-                "member-1",
+    void aRepeatedKeyAnswersTheFirstResponseAndPlacesNothingMore() {
+        var first = useCase.execute(hold("key-1", "hold-1", 1_000));
+        var second = useCase.execute(hold("key-1", "hold-1", 1_000));
+
+        assertThat(second).isEqualTo(first);
+        verify(eventStore).append(anyList());
+        verify(holds).save(any());
+    }
+
+    @Test
+    void aHoldAboveTheAvailableBalanceIsRejected() {
+        assertThatThrownBy(() -> useCase.execute(hold("key-1", "hold-1", 5_001)))
+                .isInstanceOfSatisfying(
+                        SavingsApplicationException.class,
+                        e -> assertThat(e.kind()).isEqualTo(Kind.INSUFFICIENT_FUNDS));
+        verify(eventStore, never()).append(anyList());
+        verify(holds, never()).save(any());
+    }
+
+    @Test
+    void anAccountOfAnotherMemberIsRejected() {
+        var other = new PlaceHoldUseCase.PlaceHoldCommand(
+                "key-1",
+                ACCOUNT,
+                "someone-else",
                 "hold-1",
                 HoldType.COLLATERAL,
-                MoneyCents.of(1000),
-                NOW.plusSeconds(3600),
-                "REASON",
+                MoneyCents.of(10),
+                NOW.plusSeconds(60),
+                "LOAN",
                 NOW);
 
-        when(idempotencyStore.exists("idem-1")).thenReturn(true);
-        when(idempotencyStore.get("idem-1"))
-                .thenReturn(Optional.of(
-                        new IdempotencyRecord("idem-1", "member-1", "HoldPlaced", "{}", NOW, NOW.plusSeconds(3600))));
-
-        PlaceHoldUseCase.PlaceHoldResult result = useCase.execute(command);
-
-        assertThat(result.status()).isEqualTo("DUPLICATE");
-        verify(eventStore, never()).append(any(List.class));
+        assertThatThrownBy(() -> useCase.execute(other))
+                .isInstanceOfSatisfying(
+                        SavingsApplicationException.class,
+                        e -> assertThat(e.kind()).isEqualTo(Kind.VALIDATION_FAILED));
     }
 }

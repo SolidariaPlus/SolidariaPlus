@@ -1,5 +1,7 @@
 package com.solidaria.savings.domain.event;
 
+import java.time.Instant;
+
 /**
  * Marker interface for all domain events in the savings bounded context.
  * Events are immutable facts that represent something that happened.
@@ -10,4 +12,17 @@ public sealed interface DomainEvent
                 AccountDebitedEvent,
                 HoldPlacedEvent,
                 HoldReleasedEvent,
-                InterestCreditedEvent {}
+                InterestCreditedEvent {
+
+    String eventId();
+
+    String accountId();
+
+    String eventType();
+
+    Instant occurredAt();
+
+    String correlationId();
+
+    String payloadJson();
+}

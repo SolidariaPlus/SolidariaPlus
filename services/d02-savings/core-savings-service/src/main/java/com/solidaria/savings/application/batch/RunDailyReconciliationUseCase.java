@@ -1,69 +1,83 @@
 package com.solidaria.savings.application.batch;
 
-import com.solidaria.savings.application.port.out.AccountEventStorePort;
+import com.solidaria.savings.application.AccountProjectionView;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.ReconciliationAlertPort;
+import com.solidaria.savings.application.port.out.StatementQueryPort;
 import com.solidaria.savings.application.port.out.TotalDepositsControlPort;
-import com.solidaria.savings.domain.service.DailyReconciliationEvaluator;
-import com.solidaria.savings.domain.service.EventReplayRebuilder;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Batch use case to run daily reconciliation.
- * Asserts SUM(savings_accounts.balance_cents) == total_deposits_control.total_cents.
- * Emits critical alert telemetry on mismatch.
- *
- * <p>RNF-03-05: Daily balance parity verification.
+ * Daily check that {@code SUM(savings_accounts.balance_cents) == total_deposits_control.total_cents} and that every
+ * account projection equals the sum of its ledger (RNF-03-05). A mismatch raises a critical alert; it never corrects
+ * anything, because deciding which side is right is a human decision.
  */
 @Service
 public class RunDailyReconciliationUseCase {
 
-    private final AccountEventStorePort eventStore;
+    static final int PAGE_SIZE = 500;
+    private static final String CURRENCY = "USD";
+
+    private final AccountProjectionPort projection;
     private final TotalDepositsControlPort totalDeposits;
-    private final EventReplayRebuilder replay;
-    private final DailyReconciliationEvaluator reconciliation;
+    private final StatementQueryPort statementQuery;
+    private final ReconciliationAlertPort alert;
 
     public RunDailyReconciliationUseCase(
-            AccountEventStorePort eventStore,
+            AccountProjectionPort projection,
             TotalDepositsControlPort totalDeposits,
-            EventReplayRebuilder replay,
-            DailyReconciliationEvaluator reconciliation) {
-        this.eventStore = eventStore;
+            StatementQueryPort statementQuery,
+            ReconciliationAlertPort alert) {
+        this.projection = projection;
         this.totalDeposits = totalDeposits;
-        this.replay = replay;
-        this.reconciliation = reconciliation;
+        this.statementQuery = statementQuery;
+        this.alert = alert;
     }
 
+    /** {@code expectedTotal} is the control total, {@code actualTotal} the sum of the account balances. */
     public record ReconciliationResult(
             boolean balanced, MoneyAmount expectedTotal, MoneyAmount actualTotal, List<String> mismatchedAccounts) {}
 
     public record MoneyAmount(long minorUnits, String currencyCode) {}
 
-    @Transactional(readOnly = true)
+    // One snapshot for the whole pass, so a movement committed meanwhile cannot look like a mismatch
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReconciliationResult execute() {
-        // In a full implementation, this would:
-        // 1. Load all accounts from a repository
-        // 2. For each account, replay events and verify parity
-        // 3. Compare SUM of all balances with total_deposits_control.total_cents
-        // 4. Emit alert on mismatch
+        long control = totalDeposits.currentTotal().cents();
+        long ledgerSum = projection.sumBalanceCents();
+        Instant until = Instant.now();
 
-        // For now, return balanced with zero totals (placeholder)
-        return new ReconciliationResult(true, new MoneyAmount(0, "USD"), new MoneyAmount(0, "USD"), List.of());
-    }
-
-    /**
-     * Scheduled task to run daily reconciliation.
-     * Runs daily at 01:00 server time.
-     */
-    @Scheduled(cron = "${savings.reconciliation.daily-cron:0 0 1 * * ?}")
-    @Transactional(readOnly = true)
-    public void runDailyReconciliation() {
-        ReconciliationResult result = execute();
-
-        if (!result.balanced()) {
-            // Emit critical alert telemetry
-            // In a full implementation, this would send to an alerting system
+        List<String> mismatched = new ArrayList<>();
+        String after = null;
+        while (true) {
+            List<AccountProjectionView> page = projection.findPage(after, PAGE_SIZE);
+            if (page.isEmpty()) {
+                break;
+            }
+            for (AccountProjectionView account : page) {
+                if (account.balanceCents() != statementQuery.balanceBefore(account.accountId(), until)) {
+                    mismatched.add(account.accountId());
+                }
+            }
+            after = page.get(page.size() - 1).accountId();
+            if (page.size() < PAGE_SIZE) {
+                break;
+            }
         }
+
+        boolean balanced = control == ledgerSum && mismatched.isEmpty();
+        if (!balanced) {
+            alert.criticalMismatch(control, ledgerSum, List.copyOf(mismatched));
+        }
+        return new ReconciliationResult(
+                balanced,
+                new MoneyAmount(control, CURRENCY),
+                new MoneyAmount(ledgerSum, CURRENCY),
+                List.copyOf(mismatched));
     }
 }

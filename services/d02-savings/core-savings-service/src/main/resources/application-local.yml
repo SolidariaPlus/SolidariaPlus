@@ -1,0 +1,45 @@
+# Localhost: the stores and brokers of compose.yaml (`docker compose up -d`). The secrets come from LocalStack
+# (infra/local/localstack/init.sh), with the same names as in QA and Production but the environment "local".
+spring:
+  config:
+    import:
+      - aws-secretsmanager:/solidaria/local/core-savings-service/db?prefix=db.
+      - aws-secretsmanager:/solidaria/local/kafka/users/core-savings-service?prefix=kafka.
+  cloud:
+    aws:
+      endpoint: http://localhost:4566
+      region:
+        static: us-west-2
+      credentials:
+        access-key: localstack
+        secret-key: localstack
+  datasource:
+    url: jdbc:postgresql://localhost:5432/${db.dbname}
+    username: ${db.username}
+    password: ${db.password}
+  kafka:
+    bootstrap-servers: localhost:9094
+    security:
+      protocol: SASL_PLAINTEXT
+    properties:
+      "[sasl.mechanism]": SCRAM-SHA-512
+      "[sasl.jaas.config]": org.apache.kafka.common.security.scram.ScramLoginModule required username="core-savings-service" password="${kafka.core-savings-service}";
+  rabbitmq:
+    # The administrator of the local broker; the topology comes from infra/messaging/rabbitmq/definitions.json
+    host: localhost
+    port: 5672
+    virtual-host: solidaria
+    username: admin
+    password: ${RABBITMQ_ADMIN_PASSWORD:local-rabbitmq-admin}
+  graphql:
+    graphiql:
+      enabled: true
+
+solidaria:
+  security:
+    # MS-17 on the workstation (./gradlew :identity-access-service:bootRun)
+    jwk-set-uri: ${SOLIDARIA_SECURITY_JWK_SET_URI:http://localhost:8097/auth/oauth2/jwks}
+
+savings:
+  amqp:
+    auth: password

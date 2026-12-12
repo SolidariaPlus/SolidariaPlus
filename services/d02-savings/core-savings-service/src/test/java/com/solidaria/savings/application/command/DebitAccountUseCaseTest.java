@@ -1,96 +1,164 @@
 package com.solidaria.savings.application.command;
 
+import static com.solidaria.savings.support.ApplicationFixtures.ACCOUNT;
+import static com.solidaria.savings.support.ApplicationFixtures.MEMBER;
+import static com.solidaria.savings.support.ApplicationFixtures.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.solidaria.savings.application.IdempotencyRecord;
+import com.solidaria.savings.application.LimitBreachPreventedDto;
+import com.solidaria.savings.application.MovementRecordedDto;
+import com.solidaria.savings.application.OutboxEvent;
+import com.solidaria.savings.application.exception.SavingsApplicationException;
+import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
 import com.solidaria.savings.application.port.out.AccountEventStorePort;
 import com.solidaria.savings.application.port.out.AccountProjectionPort;
-import com.solidaria.savings.application.port.out.IdempotencyStorePort;
+import com.solidaria.savings.application.port.out.EligibilityReplicaPort;
 import com.solidaria.savings.application.port.out.OutboxPort;
-import com.solidaria.savings.domain.AccountStatus;
+import com.solidaria.savings.application.port.out.RegulatoryParameterPort;
+import com.solidaria.savings.application.port.out.TotalDepositsControlPort;
 import com.solidaria.savings.domain.MoneyCents;
-import com.solidaria.savings.domain.event.AccountOpenedEvent;
 import com.solidaria.savings.domain.service.EligibilityPolicy;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
 import com.solidaria.savings.domain.service.PrudentialLimitEvaluator;
+import com.solidaria.savings.support.ApplicationFixtures;
+import com.solidaria.savings.support.ApplicationFixtures.InMemoryIdempotencyStore;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.ArgumentCaptor;
 
-@ExtendWith(MockitoExtension.class)
 class DebitAccountUseCaseTest {
 
-    private IdempotencyStorePort idempotencyStore;
+    private InMemoryIdempotencyStore idempotency;
     private AccountEventStorePort eventStore;
     private AccountProjectionPort projection;
     private OutboxPort outbox;
-    private EligibilityPolicy eligibility;
-    private EventReplayRebuilder replay;
-    private PrudentialLimitEvaluator prudential;
+    private TotalDepositsControlPort totalDeposits;
+    private EligibilityReplicaPort replica;
+    private RegulatoryParameterPort parameters;
     private DebitAccountUseCase useCase;
-
-    private static final Instant NOW = Instant.now();
 
     @BeforeEach
     void setUp() {
-        idempotencyStore = mock(IdempotencyStorePort.class);
+        idempotency = new InMemoryIdempotencyStore();
         eventStore = mock(AccountEventStorePort.class);
         projection = mock(AccountProjectionPort.class);
         outbox = mock(OutboxPort.class);
-        eligibility = mock(EligibilityPolicy.class);
-        replay = mock(EventReplayRebuilder.class);
-        prudential = mock(PrudentialLimitEvaluator.class);
+        totalDeposits = mock(TotalDepositsControlPort.class);
+        replica = mock(EligibilityReplicaPort.class);
+        parameters = mock(RegulatoryParameterPort.class);
+        when(eventStore.loadEvents(ACCOUNT)).thenReturn(ApplicationFixtures.history(5_000));
+        when(totalDeposits.readTotalDepositsCents(MEMBER)).thenReturn(MoneyCents.of(5_000));
+        when(parameters.readCurrentParameters()).thenReturn(ApplicationFixtures.relaxedParameters());
+        when(replica.readSnapshot(MEMBER)).thenReturn(ApplicationFixtures.eligible());
+        when(replica.lastHeartbeat(MEMBER)).thenReturn(Optional.of(Instant.now()));
         useCase = new DebitAccountUseCase(
-                idempotencyStore, eventStore, projection, outbox, eligibility, replay, prudential);
+                idempotency,
+                eventStore,
+                projection,
+                outbox,
+                totalDeposits,
+                new EligibilityPolicy(),
+                replica,
+                new EventReplayRebuilder(),
+                parameters,
+                new PrudentialLimitEvaluator());
+    }
+
+    private static DebitAccountUseCase.DebitAccountCommand debit(String key, long cents) {
+        return new DebitAccountUseCase.DebitAccountCommand(
+                key, ACCOUNT, MEMBER, MoneyCents.of(cents), "USD", "WITHDRAWAL", NOW);
     }
 
     @Test
-    void debitsAccountSuccessfully() {
-        DebitAccountUseCase.DebitAccountCommand command = new DebitAccountUseCase.DebitAccountCommand(
-                "idem-1", "acc-1", "member-1", MoneyCents.of(500), "USD", "DESC", NOW);
-
-        AccountOpenedEvent openedEvent =
-                new AccountOpenedEvent("acc-1", "member-1", MoneyCents.of(5000), "USD", NOW, AccountStatus.ACTIVE);
-        com.solidaria.savings.domain.SavingsAccount activeAccount = new com.solidaria.savings.domain.SavingsAccount();
-        activeAccount.apply(openedEvent);
-
-        when(idempotencyStore.exists("idem-1")).thenReturn(false);
-        when(eventStore.loadEvents("acc-1")).thenReturn(List.of(openedEvent));
-        when(replay.rebuild(anyList())).thenReturn(activeAccount);
-
-        DebitAccountUseCase.DebitAccountResult result = useCase.execute(command);
+    void debitsAndLowersTheControlTotalAndStagesANegativeMovement() {
+        var result = useCase.execute(debit("key-1", 500));
 
         assertThat(result.status()).isEqualTo("DEBITED");
-        verify(eventStore).append(any(List.class));
+        verify(projection).lockForUpdate(ACCOUNT);
+        verify(totalDeposits).adjustTotal(MEMBER, MoneyCents.of(-500));
+        verify(eventStore).append(anyList());
         verify(projection).saveProjection(any());
-        verify(idempotencyStore).save(anyString(), any(IdempotencyRecord.class));
-        verify(outbox).publish(any(List.class));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<OutboxEvent>> staged = ArgumentCaptor.forClass(List.class);
+        verify(outbox).publish(staged.capture());
+        assertThat(((MovementRecordedDto) staged.getValue().get(0)).amount()).isEqualTo(MoneyCents.of(-500));
     }
 
     @Test
-    void returnsDuplicateOnIdempotentKey() {
-        DebitAccountUseCase.DebitAccountCommand command = new DebitAccountUseCase.DebitAccountCommand(
-                "idem-1", "acc-1", "member-1", MoneyCents.of(500), "USD", "DESC", NOW);
+    void aRepeatedKeyDebitsOnce() {
+        var first = useCase.execute(debit("key-1", 500));
+        var second = useCase.execute(debit("key-1", 500));
 
-        when(idempotencyStore.exists("idem-1")).thenReturn(true);
-        when(idempotencyStore.get("idem-1"))
-                .thenReturn(Optional.of(new IdempotencyRecord(
-                        "idem-1", "member-1", "MovementRecorded", "{}", NOW, NOW.plusSeconds(3600))));
+        assertThat(second).isEqualTo(first);
+        verify(eventStore).append(anyList());
+        verify(totalDeposits).adjustTotal(MEMBER, MoneyCents.of(-500));
+    }
 
-        DebitAccountUseCase.DebitAccountResult result = useCase.execute(command);
+    @Test
+    void rejectsWhenTheBalanceIsNotEnough() {
+        assertThatThrownBy(() -> useCase.execute(debit("key-1", 5_001)))
+                .isInstanceOfSatisfying(
+                        SavingsApplicationException.class,
+                        e -> assertThat(e.kind()).isEqualTo(Kind.INSUFFICIENT_FUNDS));
+        verify(eventStore, never()).append(anyList());
+        verify(totalDeposits, never()).adjustTotal(any(), any());
+    }
 
-        assertThat(result.status()).isEqualTo("DUPLICATE");
-        verify(eventStore, never()).append(any(List.class));
+    @Test
+    void failsClosedWithoutAnEligibilityRecord() {
+        when(replica.readSnapshot(MEMBER)).thenReturn(null);
+
+        assertThatThrownBy(() -> useCase.execute(debit("key-1", 100)))
+                .isInstanceOfSatisfying(
+                        SavingsApplicationException.class,
+                        e -> assertThat(e.kind()).isEqualTo(Kind.MEMBER_NOT_ELIGIBLE));
+        verify(eventStore, never()).append(anyList());
+    }
+
+    @Test
+    void failsClosedWhenTheHeartbeatIsStale() {
+        when(replica.lastHeartbeat(MEMBER)).thenReturn(Optional.of(Instant.now().minusSeconds(3_600)));
+
+        assertThatThrownBy(() -> useCase.execute(debit("key-1", 100)))
+                .isInstanceOfSatisfying(
+                        SavingsApplicationException.class,
+                        e -> assertThat(e.kind()).isEqualTo(Kind.MEMBER_NOT_ELIGIBLE));
+    }
+
+    @Test
+    void failsClosedWhenTheMemberCannotTransact() {
+        when(replica.readSnapshot(MEMBER))
+                .thenReturn(new com.solidaria.savings.domain.MemberEligibilitySnapshot(MEMBER, false, 2));
+
+        assertThatThrownBy(() -> useCase.execute(debit("key-1", 100))).isInstanceOf(SavingsApplicationException.class);
+    }
+
+    @Test
+    void aWithdrawalAboveTheCapIsNotAppliedAndStagesLimitBreachPrevented() {
+        when(parameters.readCurrentParameters()).thenReturn(ApplicationFixtures.strictParameters());
+        when(totalDeposits.readTotalDepositsCents(MEMBER)).thenReturn(MoneyCents.of(10_000));
+        when(eventStore.loadEvents(ACCOUNT)).thenReturn(ApplicationFixtures.history(5_000));
+
+        // the cap is 5 % of 100.00, that is 5.00
+        var result = useCase.execute(debit("key-1", 1_000));
+
+        assertThat(result.status()).isEqualTo("LIMIT_BREACH_PREVENTED");
+        verify(eventStore, never()).append(anyList());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<OutboxEvent>> staged = ArgumentCaptor.forClass(List.class);
+        verify(outbox).publish(staged.capture());
+        assertThat(((LimitBreachPreventedDto) staged.getValue().get(0)).regulationCode())
+                .isEqualTo("N-03");
     }
 }

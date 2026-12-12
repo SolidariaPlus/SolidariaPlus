@@ -1,125 +1,143 @@
 package com.solidaria.savings.application.command;
 
+import static com.solidaria.savings.support.ApplicationFixtures.ACCOUNT;
+import static com.solidaria.savings.support.ApplicationFixtures.MEMBER;
+import static com.solidaria.savings.support.ApplicationFixtures.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.solidaria.savings.application.IdempotencyRecord;
+import com.solidaria.savings.application.exception.SavingsApplicationException;
+import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
 import com.solidaria.savings.application.port.out.AccountEventStorePort;
 import com.solidaria.savings.application.port.out.AccountProjectionPort;
 import com.solidaria.savings.application.port.out.HoldRepository;
-import com.solidaria.savings.application.port.out.IdempotencyStorePort;
 import com.solidaria.savings.application.port.out.OutboxPort;
-import com.solidaria.savings.domain.AccountStatus;
 import com.solidaria.savings.domain.Hold;
 import com.solidaria.savings.domain.HoldType;
 import com.solidaria.savings.domain.MoneyCents;
-import com.solidaria.savings.domain.event.AccountOpenedEvent;
+import com.solidaria.savings.domain.event.DomainEvent;
 import com.solidaria.savings.domain.event.HoldPlacedEvent;
-import com.solidaria.savings.domain.exception.HoldAlreadyReleasedException;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
-import java.time.Instant;
+import com.solidaria.savings.support.ApplicationFixtures;
+import com.solidaria.savings.support.ApplicationFixtures.InMemoryIdempotencyStore;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.junit.jupiter.MockitoExtension;
 
-@ExtendWith(MockitoExtension.class)
 class ReleaseHoldUseCaseTest {
 
-    private IdempotencyStorePort idempotencyStore;
+    private static final Hold ACTIVE =
+            new Hold("hold-1", ACCOUNT, HoldType.COLLATERAL, MoneyCents.of(1_000), NOW.plusSeconds(3_600));
+
+    private InMemoryIdempotencyStore idempotency;
     private AccountEventStorePort eventStore;
     private AccountProjectionPort projection;
     private OutboxPort outbox;
-    private HoldRepository holdRepository;
-    private EventReplayRebuilder replay;
+    private HoldRepository holds;
     private ReleaseHoldUseCase useCase;
-
-    private static final Instant NOW = Instant.now();
 
     @BeforeEach
     void setUp() {
-        idempotencyStore = mock(IdempotencyStorePort.class);
+        idempotency = new InMemoryIdempotencyStore();
         eventStore = mock(AccountEventStorePort.class);
         projection = mock(AccountProjectionPort.class);
         outbox = mock(OutboxPort.class);
-        holdRepository = mock(HoldRepository.class);
-        replay = mock(EventReplayRebuilder.class);
-        useCase = new ReleaseHoldUseCase(idempotencyStore, eventStore, projection, outbox, holdRepository, replay);
-    }
-
-    @Test
-    void releasesHoldSuccessfully() {
-        ReleaseHoldUseCase.ReleaseHoldCommand command =
-                new ReleaseHoldUseCase.ReleaseHoldCommand("idem-1", "acc-1", "member-1", "hold-1", NOW);
-
-        AccountOpenedEvent openedEvent =
-                new AccountOpenedEvent("acc-1", "member-1", MoneyCents.of(5000), "USD", NOW, AccountStatus.ACTIVE);
-        Hold hold = new Hold("hold-1", "acc-1", HoldType.COLLATERAL, MoneyCents.of(1000), NOW.plusSeconds(3600));
-        com.solidaria.savings.domain.SavingsAccount activeAccount = new com.solidaria.savings.domain.SavingsAccount();
-        activeAccount.apply(openedEvent);
-        activeAccount.apply(new HoldPlacedEvent(
-                "acc-1",
-                "member-1",
+        holds = mock(HoldRepository.class);
+        List<DomainEvent> history = new ArrayList<>(ApplicationFixtures.history(5_000));
+        history.add(new HoldPlacedEvent(
+                ACCOUNT,
+                MEMBER,
                 "hold-1",
                 HoldType.COLLATERAL,
-                MoneyCents.of(1000),
-                NOW.plusSeconds(3600),
-                "REASON",
-                "idem-hold",
+                MoneyCents.of(1_000),
+                NOW.plusSeconds(3_600),
+                "LOAN",
+                "k0",
                 NOW));
+        when(eventStore.loadEvents(ACCOUNT)).thenReturn(history);
+        when(holds.findById("hold-1")).thenReturn(Optional.of(ACTIVE));
+        useCase =
+                new ReleaseHoldUseCase(idempotency, eventStore, projection, outbox, holds, new EventReplayRebuilder());
+    }
 
-        when(idempotencyStore.exists("idem-1")).thenReturn(false);
-        when(eventStore.loadEvents("acc-1"))
-                .thenReturn(List.of(
-                        openedEvent,
-                        new HoldPlacedEvent(
-                                "acc-1",
-                                "member-1",
-                                "hold-1",
-                                HoldType.COLLATERAL,
-                                MoneyCents.of(1000),
-                                NOW.plusSeconds(3600),
-                                "REASON",
-                                "idem-hold",
-                                NOW)));
-        when(replay.rebuild(anyList())).thenReturn(activeAccount);
-        when(holdRepository.findById("hold-1")).thenReturn(Optional.of(hold));
-
-        ReleaseHoldUseCase.ReleaseHoldResult result = useCase.execute(command);
-
-        assertThat(result.status()).isEqualTo("RELEASED");
-        verify(holdRepository).save(any());
-        verify(eventStore).append(any(List.class));
-        verify(projection).saveProjection(any());
-        verify(idempotencyStore).save(anyString(), any(IdempotencyRecord.class));
-        verify(outbox).publish(any(List.class));
+    private static ReleaseHoldUseCase.ReleaseHoldCommand release(String key) {
+        return new ReleaseHoldUseCase.ReleaseHoldCommand(key, ACCOUNT, MEMBER, "hold-1", NOW);
     }
 
     @Test
-    void throwsOnDoubleRelease() {
-        ReleaseHoldUseCase.ReleaseHoldCommand command =
-                new ReleaseHoldUseCase.ReleaseHoldCommand("idem-1", "acc-1", "member-1", "hold-1", NOW);
+    void releasesTheHold() {
+        var result = useCase.execute(release("key-1"));
 
-        AccountOpenedEvent openedEvent =
-                new AccountOpenedEvent("acc-1", "member-1", MoneyCents.of(5000), "USD", NOW, AccountStatus.ACTIVE);
-        Hold releasedHold = new Hold("hold-1", "acc-1", HoldType.COLLATERAL, MoneyCents.of(1000), NOW.plusSeconds(3600))
-                .markAsReleased();
-        com.solidaria.savings.domain.SavingsAccount activeAccount = new com.solidaria.savings.domain.SavingsAccount();
-        activeAccount.apply(openedEvent);
+        assertThat(result.status()).isEqualTo("RELEASED");
+        assertThat(result.message()).isEqualTo("Hold released successfully");
+        verify(holds).save(any());
+        verify(eventStore).append(anyList());
+        verify(projection).saveProjection(any());
+        verify(outbox).publish(anyList());
+    }
 
-        when(idempotencyStore.exists("idem-1")).thenReturn(false);
-        when(eventStore.loadEvents("acc-1")).thenReturn(List.of(openedEvent));
-        when(replay.rebuild(anyList())).thenReturn(activeAccount);
-        when(holdRepository.findById("hold-1")).thenReturn(Optional.of(releasedHold));
+    @Test
+    void aRepeatedKeyReleasesOnce() {
+        var first = useCase.execute(release("key-1"));
+        var second = useCase.execute(release("key-1"));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> useCase.execute(command))
-                .isInstanceOf(HoldAlreadyReleasedException.class);
+        assertThat(second).isEqualTo(first);
+        verify(eventStore).append(anyList());
+    }
+
+    @Test
+    void anAlreadyReleasedHoldIsAnsweredWithoutChangingAnything() {
+        when(holds.findById("hold-1")).thenReturn(Optional.of(ACTIVE.markAsReleased()));
+
+        var result = useCase.execute(release("key-2"));
+
+        assertThat(result.message()).isEqualTo("Hold was already released");
+        verify(eventStore, never()).append(anyList());
+    }
+
+    @Test
+    void anUnknownHoldIsNotFound() {
+        when(holds.findById("hold-1")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> useCase.execute(release("key-3")))
+                .isInstanceOfSatisfying(
+                        SavingsApplicationException.class,
+                        e -> assertThat(e.kind()).isEqualTo(Kind.HOLD_NOT_FOUND));
+    }
+
+    @Test
+    void closingALoanReleasesItsCollateral() {
+        when(holds.findActiveCollateralByLoan("hold-1")).thenReturn(Optional.of(ACTIVE));
+
+        var result =
+                useCase.releaseCollateralOfClosedLoan(new ReleaseHoldUseCase.LoanClosedCommand("hold-1", MEMBER, NOW));
+
+        assertThat(result.status()).isEqualTo("RELEASED");
+        verify(holds).save(any());
+        // The redelivery of LoanClosed finds the same key already answered
+        assertThat(useCase.releaseCollateralOfClosedLoan(
+                                new ReleaseHoldUseCase.LoanClosedCommand("hold-1", MEMBER, NOW))
+                        .status())
+                .isEqualTo("RELEASED");
+        verify(eventStore).append(anyList());
+    }
+
+    @Test
+    void aLoanWithoutCollateralHasNothingToRelease() {
+        when(holds.findActiveCollateralByLoan("loan-9")).thenReturn(Optional.empty());
+
+        var result =
+                useCase.releaseCollateralOfClosedLoan(new ReleaseHoldUseCase.LoanClosedCommand("loan-9", MEMBER, NOW));
+
+        assertThat(result.status()).isEqualTo("NOTHING_TO_RELEASE");
+        verify(eventStore, never()).append(anyList());
     }
 }

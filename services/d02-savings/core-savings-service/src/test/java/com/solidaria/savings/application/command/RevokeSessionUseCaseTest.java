@@ -34,4 +34,25 @@ class RevokeSessionUseCaseTest {
         assertThat(result.expiresAt()).isAfter(Instant.now());
         verify(revokedSessionPort).save("session-1", result.expiresAt());
     }
+
+    @Test
+    void revokingAllSessionsOfASubjectKeepsTheRevocationTime() {
+        Instant revokedAt = Instant.now().minusSeconds(60);
+
+        var result = useCase.execute(RevokeSessionUseCase.RevokeSessionCommand.allSessionsOf("user-1", revokedAt));
+
+        assertThat(result.status()).isEqualTo("REVOKED");
+        verify(revokedSessionPort).saveSubject("user-1", revokedAt, revokedAt.plus(RevokeSessionUseCase.TTL));
+    }
+
+    @Test
+    void aRevocationOlderThanTheTokenLifetimeIsNotStored() {
+        Instant old = Instant.now().minusSeconds(3_600);
+
+        var result = useCase.execute(new RevokeSessionUseCase.RevokeSessionCommand("session-2", old));
+
+        assertThat(result.status()).isEqualTo("EXPIRED");
+        verify(revokedSessionPort, org.mockito.Mockito.never())
+                .save(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
 }
