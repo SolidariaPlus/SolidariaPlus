@@ -1,7 +1,7 @@
 package com.solidaria.savings.adapter.config;
 
 import com.solidaria.savings.adapter.in.grpc.DualTokenServerInterceptor;
-import com.solidaria.savings.application.port.out.RevokedSessionPort;
+import com.solidaria.savings.application.port.output.RevokedSessionPort;
 import com.solidariaplus.security.SolidariaJwtAuthenticationConverter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;

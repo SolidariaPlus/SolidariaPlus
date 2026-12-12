@@ -2,7 +2,7 @@ package com.solidaria.savings.application.query;
 
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
-import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.output.AccountProjectionPort;
 import com.solidaria.savings.application.query.GetAccountStatementUseCase.StatutoryDisclosure;
 import java.time.Instant;
 import org.springframework.stereotype.Service;

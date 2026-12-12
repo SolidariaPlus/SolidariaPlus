@@ -25,7 +25,7 @@ hexagonal architecture (`domain`, `application`, `adapter`), checked by ArchUnit
 adapter/in    grpc · graphql · kafka · amqp · batch      translate transports into use-case calls
 application   command · query · batch · port.in/out      transactions, idempotency, orchestration
 domain        SavingsAccount, MoneyCents, services       pure rules, no framework
-adapter/out   jdbc · outbox · telemetry                  PostgreSQL, Kafka outbox relay, alerts
+adapter/output   jdbc · outbox · telemetry                  PostgreSQL, Kafka outbox relay, alerts
 adapter/config  security, Rabbit, Kafka, scheduling      wiring
 ```
 

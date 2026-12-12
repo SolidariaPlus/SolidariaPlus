@@ -13,10 +13,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.solidaria.savings.application.exception.SavingsApplicationException;
-import com.solidaria.savings.application.port.out.AccountEventStorePort;
-import com.solidaria.savings.application.port.out.AccountProjectionPort;
-import com.solidaria.savings.application.port.out.OutboxPort;
-import com.solidaria.savings.application.port.out.TotalDepositsControlPort;
+import com.solidaria.savings.application.port.output.AccountEventStorePort;
+import com.solidaria.savings.application.port.output.AccountProjectionPort;
+import com.solidaria.savings.application.port.output.OutboxPort;
+import com.solidaria.savings.application.port.output.TotalDepositsControlPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
 import com.solidaria.savings.support.ApplicationFixtures;

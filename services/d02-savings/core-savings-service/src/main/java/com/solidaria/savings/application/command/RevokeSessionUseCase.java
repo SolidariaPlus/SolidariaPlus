@@ -1,6 +1,6 @@
 package com.solidaria.savings.application.command;
 
-import com.solidaria.savings.application.port.out.RevokedSessionPort;
+import com.solidaria.savings.application.port.output.RevokedSessionPort;
 import java.time.Duration;
 import java.time.Instant;
 import org.springframework.stereotype.Service;

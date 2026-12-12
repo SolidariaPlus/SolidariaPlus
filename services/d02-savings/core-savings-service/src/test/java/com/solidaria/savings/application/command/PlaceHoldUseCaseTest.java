@@ -14,10 +14,10 @@ import static org.mockito.Mockito.when;
 
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
-import com.solidaria.savings.application.port.out.AccountEventStorePort;
-import com.solidaria.savings.application.port.out.AccountProjectionPort;
-import com.solidaria.savings.application.port.out.HoldRepository;
-import com.solidaria.savings.application.port.out.OutboxPort;
+import com.solidaria.savings.application.port.output.AccountEventStorePort;
+import com.solidaria.savings.application.port.output.AccountProjectionPort;
+import com.solidaria.savings.application.port.output.HoldRepository;
+import com.solidaria.savings.application.port.output.OutboxPort;
 import com.solidaria.savings.domain.HoldType;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;

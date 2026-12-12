@@ -5,8 +5,8 @@
 | Unit (domain, application, ports mocked) | `src/test/java/.../domain`, `.../application`                             | `./gradlew :core-savings-service:test`             |
 | Property (jqwik, RNF-03-06)              | `domain/SavingsAccountPropertyTest`                                       | same                                               |
 | Architecture (ArchUnit, RNF-MNT-01)      | `ArchitectureTest`, `HexagonalArchitectureTest`                           | `./gradlew :core-savings-service:architectureTest` |
-| Adapters on real PostgreSQL              | `adapter/out/jdbc/*IntegrationTest`                                       | `test` (needs Docker)                              |
-| Outbox relay on PostgreSQL + Kafka       | `adapter/out/outbox/OutboxRelayIntegrationTest`                           | `test` (needs Docker)                              |
+| Adapters on real PostgreSQL              | `adapter/output/jdbc/*IntegrationTest`                                    | `test` (needs Docker)                              |
+| Outbox relay on PostgreSQL + Kafka       | `adapter/output/outbox/OutboxRelayIntegrationTest`                        | `test` (needs Docker)                              |
 | Concurrency (20 threads, ADR-008)        | `application/command/ConcurrentDebitIntegrationTest`                      | `test` (needs Docker)                              |
 | Backend end to end (use cases + schema)  | `e2e/SavingsLifecycleIntegrationTest`                                     | `test` (needs Docker)                              |
 | Functional (Postman)                     | `postman/core-savings.postman_collection.json`                            | see below                                          |
