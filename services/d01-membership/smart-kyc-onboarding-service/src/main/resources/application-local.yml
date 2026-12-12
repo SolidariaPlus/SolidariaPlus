@@ -4,7 +4,8 @@ spring:
   config:
     import:
       - aws-secretsmanager:/solidaria/local/smart-kyc-onboarding-service/field-encryption-key?prefix=encryption.
-      - aws-ssm:/solidaria/local/smart-kyc-onboarding-service/kms/key-id?prefix=kms.
+      - aws-parameterstore:/solidaria/local/smart-kyc-onboarding-service/kms/?prefix=kms.
+      - aws-secretsmanager:/solidaria/local/kafka/users/smart-kyc-onboarding-service?prefix=kafka.
   cloud:
     aws:
       endpoint: http://localhost:4566
@@ -26,6 +27,10 @@ spring:
     addresses: amqp://localhost:5672/solidaria
     username: admin
     password: ${RABBITMQ_ADMIN_PASSWORD:local-rabbitmq-admin}
+grpc:
+  server:
+    # Prometheus of compose already listens on 9090.
+    port: 9092
 graphql:
   graphiql:
     enabled: true

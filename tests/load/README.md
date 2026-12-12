@@ -9,6 +9,10 @@ expiry, so password hashing is not part of the load.
 | `identity-access.js`    | Discovery, JWKS and 401 without token, p95 200 ms  | `BASE_URL`, `ORIGIN_VERIFY`                                                               |
 | `member-eligibility.js` | Eligibility query of MS-01, p95 100 ms (RNF-01-01) | `BASE_URL`, `ORIGIN_VERIFY`, `MEMBER_NUMBER`, `MEMBER_PASSWORD`, `MEMBER_ID` (or `TOKEN`) |
 
+`smart-kyc-onboarding.js` (MS-02, KAN-126) is not part of the QA workflow yet. It takes a TELLER `TOKEN` plus `KYC_FILE_ID` and
+`DOCUMENT_ID`, and measures `kycFile` (p95 300 ms) and `documentDownload` (p95 500 ms, one audit write per call, so
+`DOWNLOAD_RATE` defaults to 10/s). `WRITE=1` adds `openKycFile` (QA only, it creates files). Local: `BASE_URL=http://localhost:8082 GRAPHQL_PATH=/graphql`.
+
 Optional: `RATE`, `DURATION`, `VUS`, `MAX_VUS`, `P95_MS`, `CLIENT_ID`, `REDIRECT_URI`. A quick check: `RATE=5 DURATION=1m`.
 
 The `LoadTest` workflow runs them in QA only, from the runner of the account. It needs the secrets

@@ -21,6 +21,7 @@ dependencies {
 
     // Messaging: Spring AMQP (RabbitMQ jobs) + Spring Kafka (events)
     implementation(libs.spring.boot.starter.amqp)
+    implementation(libs.spring.boot.starter.rabbitmq)
     implementation(libs.spring.rabbit)
     implementation(libs.spring.boot.starter.kafka)
 
@@ -28,10 +29,15 @@ dependencies {
     implementation(libs.aws.sdk.dynamodb)
     implementation(libs.aws.enhanced.dynamodb)
     implementation(libs.spring.cloud.aws.starter.dynamodb)
+    implementation(libs.aws.sdk.s3)
     implementation(libs.aws.sdk.textract)
     implementation(libs.aws.sdk.rekognition)
+    implementation(libs.aws.sdk.bedrockruntime)
     implementation(libs.aws.sdk.kms)
     implementation(libs.spring.cloud.aws.starter.s3)
+    // Secrets and parameters of the local/qa/prod profiles (spring.config.import aws-secretsmanager: / aws-ssm:).
+    implementation(libs.spring.cloud.aws.starter.secrets.manager)
+    implementation(libs.spring.cloud.aws.starter.parameter.store)
     implementation(libs.aws.encryption.sdk.java)
     implementation(libs.aws.cryptographic.material.providers)
 
@@ -72,6 +78,11 @@ protobuf {
             artifact = "io.grpc:protoc-gen-grpc-java:1.66.0"
         }
     }
+}
+
+// The protobuf plugin tasks hold Project references, so they cannot be stored in the configuration cache.
+tasks.withType<com.google.protobuf.gradle.GenerateProtoTask>().configureEach {
+    notCompatibleWithConfigurationCache("protobuf plugin holds Project references")
 }
 
 sourceSets {
@@ -128,9 +139,23 @@ val domainCoverage =
         }
     }
 
-// Overall service coverage is relaxed for the initial scaffold; domain layer remains at 80 %.
+// Overall coverage (RNF-MNT-02) measures hand-written code only: protobuf/gRPC generated classes are excluded.
+val handWrittenGrpc =
+    setOf("GrpcSecurityContext", "KycGrpcSecurityInterceptor", "KycReviewGrpcService", "M2mTokenDecoder")
 tasks.named<JacocoCoverageVerification>("overallCoverage") {
-    enabled = false
+    // The class filter below is a script lambda, which the configuration cache cannot serialize.
+    notCompatibleWithConfigurationCache("class filter captures the build script")
+    classDirectories.setFrom(
+        sourceSets.main.get().output.classesDirs.asFileTree.matching {
+            exclude("com/google/**", "**/config/**", "**/*Application.class")
+            exclude {
+                val path = it.path
+                !it.isDirectory &&
+                    path.contains("/api/grpc/") &&
+                    path.substringAfterLast('/').substringBefore('$').substringBefore('.') !in handWrittenGrpc
+            }
+        },
+    )
 }
 
 tasks.named("check") {

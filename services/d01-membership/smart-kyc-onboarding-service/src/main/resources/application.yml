@@ -68,6 +68,10 @@ management:
     web:
       exposure:
         include: health,info,metrics,prometheus
+  health:
+    # This service stores its data in DynamoDB; no Redis is used.
+    redis:
+      enabled: false
   endpoint:
     health:
       show-details: never

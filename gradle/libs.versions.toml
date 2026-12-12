@@ -47,6 +47,7 @@ spring-boot-starter-kafka = { module = "org.springframework.boot:spring-boot-sta
 
 # Spring AMQP / RabbitMQ (version from Spring Boot)
 spring-boot-starter-amqp = { module = "org.springframework.boot:spring-boot-starter-amqp" }
+spring-boot-starter-rabbitmq = { module = "org.springframework.boot:spring-boot-starter-rabbitmq" }
 spring-rabbit = { module = "org.springframework.amqp:spring-rabbit" }
 
 # gRPC / Protobuf (versions managed explicitly)
@@ -61,8 +62,10 @@ protobuf-gradle-plugin = { module = "com.google.protobuf:protobuf-gradle-plugin"
 # AWS SDK v2 - DynamoDB, Textract, Rekognition (versions from Spring Cloud AWS BOM where available)
 aws-sdk-dynamodb = { module = "software.amazon.awssdk:dynamodb" }
 aws-enhanced-dynamodb = { module = "software.amazon.awssdk:dynamodb-enhanced" }
+aws-sdk-s3 = { module = "software.amazon.awssdk:s3" }
 aws-sdk-textract = { module = "software.amazon.awssdk:textract" }
 aws-sdk-rekognition = { module = "software.amazon.awssdk:rekognition" }
+aws-sdk-bedrockruntime = { module = "software.amazon.awssdk:bedrockruntime" }
 
 # Spring AI Bedrock Nova Lite (milestone repo required; kept for scaffold, version pinned)
 spring-ai-bedrock-spring-boot-starter = { module = "org.springframework.ai:spring-ai-bedrock-spring-boot-starter", version = "1.0.0-M4" }

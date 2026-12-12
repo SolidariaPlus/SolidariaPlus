@@ -2,11 +2,19 @@ package com.solidariaplus.membership.smartkyconboarding.infrastructure.security;
 
 import com.solidariaplus.membership.smartkyconboarding.domain.port.output.SessionRevocation;
 import com.solidariaplus.membership.smartkyconboarding.domain.port.output.SessionRevocationPort;
+import com.solidariaplus.membership.smartkyconboarding.infrastructure.persistence.KycFileEntity;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
+import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClient;
+import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
+import software.amazon.awssdk.enhanced.dynamodb.Expression;
+import software.amazon.awssdk.enhanced.dynamodb.Key;
+import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.model.GetItemEnhancedRequest;
+import software.amazon.awssdk.enhanced.dynamodb.model.PutItemEnhancedRequest;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException;
@@ -21,6 +29,7 @@ public final class DynamoDbSessionRevocationAdapter implements SessionRevocation
     private static final String TTL_ATTRIBUTE = "expiresAt";
 
     private final DynamoDbClient dynamo;
+    private final DynamoDbTable<KycFileEntity> enhancedTable;
     private final String tableName;
     private final LongSupplier ticker;
     private final ConcurrentHashMap<String, CachedState> cache = new ConcurrentHashMap<>();
@@ -31,8 +40,16 @@ public final class DynamoDbSessionRevocationAdapter implements SessionRevocation
 
     DynamoDbSessionRevocationAdapter(DynamoDbClient dynamo, String tableName, LongSupplier ticker) {
         this.dynamo = dynamo;
+        this.enhancedTable = null;
         this.tableName = tableName;
         this.ticker = ticker;
+    }
+
+    public DynamoDbSessionRevocationAdapter(DynamoDbEnhancedClient enhancedClient, String tableName) {
+        this.dynamo = null;
+        this.enhancedTable = enhancedClient.table(tableName, TableSchema.fromBean(KycFileEntity.class));
+        this.tableName = tableName;
+        this.ticker = System::nanoTime;
     }
 
     @Override
@@ -52,25 +69,48 @@ public final class DynamoDbSessionRevocationAdapter implements SessionRevocation
                 ? "SESSION#" + revocation.sessionId()
                 : "SUBJECT#" + revocation.subject();
         long expiry = revocation.tokensExpireBy().getEpochSecond();
-        Map<String, AttributeValue> item = Map.of(
-                "PK",
-                string("REVOCATION#" + key),
-                "SK",
-                string("STATE"),
-                TTL_ATTRIBUTE,
-                number(expiry),
-                "eventId",
-                string(revocation.eventId().toString()),
-                "revokedAt",
-                number(revocation.revokedAt().getEpochSecond()));
         try {
-            dynamo.putItem(PutItemRequest.builder()
-                    .tableName(tableName)
-                    .item(item)
-                    .conditionExpression("attribute_not_exists(#ttl) OR #ttl < :expiry")
-                    .expressionAttributeNames(Map.of("#ttl", TTL_ATTRIBUTE))
-                    .expressionAttributeValues(Map.of(":expiry", number(expiry)))
-                    .build());
+            if (enhancedTable != null) {
+                KycFileEntity item = new KycFileEntity();
+                item.setPk("REVOCATION#" + key);
+                item.setSk("STATE");
+                item.setEntity("SessionRevocation");
+                item.setExpiresAt(expiry);
+                item.setActorSub(revocation.subject());
+                item.setDocumentId(
+                        revocation.sessionId() == null
+                                ? null
+                                : revocation.sessionId().toString());
+                item.setAccessId(revocation.eventId().toString());
+                item.setAccessedAt(revocation.revokedAt().toString());
+                enhancedTable.putItem(PutItemEnhancedRequest.builder(KycFileEntity.class)
+                        .item(item)
+                        .conditionExpression(Expression.builder()
+                                .expression("attribute_not_exists(#ttl) OR #ttl < :expiry")
+                                .expressionNames(Map.of("#ttl", TTL_ATTRIBUTE))
+                                .expressionValues(Map.of(":expiry", number(expiry)))
+                                .build())
+                        .build());
+            } else {
+                Map<String, AttributeValue> item = Map.of(
+                        "PK",
+                        string("REVOCATION#" + key),
+                        "SK",
+                        string("STATE"),
+                        TTL_ATTRIBUTE,
+                        number(expiry),
+                        "eventId",
+                        string(revocation.eventId().toString()),
+                        "revokedAt",
+                        number(revocation.revokedAt().getEpochSecond()));
+                dynamo.putItem(PutItemRequest.builder()
+                        .tableName(tableName)
+                        .item(item)
+                        .conditionExpression("attribute_not_exists(#ttl) OR #ttl < :expiry")
+                        .expressionAttributeNames(Map.of("#ttl", TTL_ATTRIBUTE))
+                        .expressionAttributeValues(Map.of(":expiry", number(expiry)))
+                        .build());
+            }
         } catch (ConditionalCheckFailedException alreadyRecordedOrOlder) {
             // Re-delivery is safe; an older duplicate must not shorten a live revocation.
         }
@@ -86,18 +126,10 @@ public final class DynamoDbSessionRevocationAdapter implements SessionRevocation
         if (cached != null && cached.validUntilNanos() > nowNanos) {
             return cached.revoked();
         }
-        Map<String, AttributeValue> item = dynamo.getItem(GetItemRequest.builder()
-                        .tableName(tableName)
-                        .key(Map.of("PK", string("REVOCATION#" + key), "SK", string("STATE")))
-                        .consistentRead(true)
-                        .build())
-                .item();
-        AttributeValue expiryValue = item.get(TTL_ATTRIBUTE);
-        boolean revoked = expiryValue != null && Long.parseLong(expiryValue.n()) > at.getEpochSecond();
+        Long expiry = readExpiry(key);
+        boolean revoked = expiry != null && expiry > at.getEpochSecond();
         long validUntil = revoked
-                ? nowNanos
-                        + Duration.between(at, Instant.ofEpochSecond(Long.parseLong(expiryValue.n())))
-                                .toNanos()
+                ? nowNanos + Duration.between(at, Instant.ofEpochSecond(expiry)).toNanos()
                 : nowNanos + NEGATIVE_CACHE_TTL.toNanos();
         if (cache.size() >= MAX_CACHE_ENTRIES) {
             cache.entrySet().removeIf(entry -> entry.getValue().validUntilNanos() <= nowNanos);
@@ -107,6 +139,27 @@ public final class DynamoDbSessionRevocationAdapter implements SessionRevocation
         }
         cache.put(key, new CachedState(revoked, validUntil));
         return revoked;
+    }
+
+    private Long readExpiry(String key) {
+        if (enhancedTable != null) {
+            KycFileEntity item = enhancedTable.getItem(GetItemEnhancedRequest.builder()
+                    .key(Key.builder()
+                            .partitionValue("REVOCATION#" + key)
+                            .sortValue("STATE")
+                            .build())
+                    .consistentRead(true)
+                    .build());
+            return item == null ? null : item.getExpiresAt();
+        }
+        Map<String, AttributeValue> item = dynamo.getItem(GetItemRequest.builder()
+                        .tableName(tableName)
+                        .key(Map.of("PK", string("REVOCATION#" + key), "SK", string("STATE")))
+                        .consistentRead(true)
+                        .build())
+                .item();
+        AttributeValue expiryValue = item.get(TTL_ATTRIBUTE);
+        return expiryValue == null ? null : Long.parseLong(expiryValue.n());
     }
 
     private void invalidate(String key) {

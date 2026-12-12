@@ -113,6 +113,8 @@ awslocal dynamodb create-table \
   >/dev/null 2>&1 || true
 
 # SSM / Secrets Manager params for MS-02.
+# SCRAM password of the Kafka user (infra/messaging/kafka/users.conf), read by application-local.yml.
+put_secret "/solidaria/${ENVIRONMENT}/kafka/users/smart-kyc-onboarding-service" "${KAFKA_PASSWORD}"
 put_parameter "/solidaria/${ENVIRONMENT}/smart-kyc-onboarding-service/kms/key-id" "$KMS_KEY_ID"
 put_secret "/solidaria/${ENVIRONMENT}/smart-kyc-onboarding-service/field-encryption-key" \
   "{\"aesKey\":\"$(head -c 32 /dev/urandom | base64 | tr -d '\n')\",\"blindIndexKey\":\"$(head -c 32 /dev/urandom | base64 | tr -d '\n')\"}"

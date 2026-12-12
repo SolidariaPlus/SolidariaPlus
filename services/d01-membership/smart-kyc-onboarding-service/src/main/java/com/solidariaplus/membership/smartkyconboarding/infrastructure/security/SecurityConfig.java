@@ -15,7 +15,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.SecurityFilterChain;
-import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClient;
 
 @Configuration
 @EnableMethodSecurity
@@ -38,9 +38,9 @@ public class SecurityConfig {
 
     @Bean
     SessionRevocationPort sessionRevocationPort(
-            DynamoDbClient dynamoDbClient,
-            @Value("${app.security.revocation-table:smart-kyc-onboarding-session-revocations}") String tableName) {
-        return new DynamoDbSessionRevocationAdapter(dynamoDbClient, tableName);
+            DynamoDbEnhancedClient enhancedClient,
+            @Value("${app.security.revocation-table:smart-kyc-onboarding}") String tableName) {
+        return new DynamoDbSessionRevocationAdapter(enhancedClient, tableName);
     }
 
     @Bean
