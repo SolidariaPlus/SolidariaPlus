@@ -162,7 +162,7 @@ jobs:
       - name: k6 inspect
         run: |
           for script in identity-access member-eligibility; do
-            k6 inspect -e BASE_URL=https://example.invalid "tests/load/$script.js"
+            k6 inspect -e BASE_URL=https://example.invalid -e MEMBER_ID=00000000-0000-0000-0000-000000000000 "tests/load/$script.js"
           done
 
   helm:
