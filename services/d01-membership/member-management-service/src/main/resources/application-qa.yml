@@ -1,0 +1,23 @@
+spring:
+  config:
+    import:
+      - aws-secretsmanager:/solidaria/qa/member-management-service/db?prefix=db.
+      - aws-secretsmanager:/solidaria/qa/member-management-service/cache?prefix=cache.
+      - aws-secretsmanager:/solidaria/qa/kafka/users/member-management-service?prefix=kafka.
+      - aws-secretsmanager:/solidaria/qa/member-management-service/field-encryption-key?prefix=encryption.
+      - aws-parameterstore:/solidaria/qa/member-management-service/cache/?prefix=cache.
+      - aws-parameterstore:/solidaria/qa/member-management-service/kafka/?prefix=kafka.
+      - aws-parameterstore:/solidaria/qa/member-management-service/certificates/?prefix=certificates.
+      - aws-parameterstore:/solidaria/qa/member-management-service/restricted-lists/?prefix=restricted-lists.
+      - aws-parameterstore:/solidaria/qa/pki/?prefix=pki.
+
+solidaria:
+  security:
+    # Public origin of the environment: the invoke URL of its HTTP API, injected by helm-deploy.sh.
+    issuer-uri: ${SOLIDARIA_PUBLIC_ORIGIN}/auth
+
+app:
+  simulation:
+    # MS-02 is not implemented yet: the common bond of every candidate is certified automatically.
+    bond-certification:
+      enabled: true

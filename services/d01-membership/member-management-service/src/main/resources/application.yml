@@ -1,0 +1,167 @@
+spring:
+  application:
+    name: member-management-service
+  profiles:
+    group:
+      qa: aws
+      prod: aws
+
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/member_management}
+    username: ${DATABASE_USER:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 2
+      connection-timeout: 3000
+      validation-timeout: 1000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      data-source-properties:
+        # Server error details quote row values; keep them out of exceptions and logs.
+        logServerErrorDetail: false
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          query_timeout: 5
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  task:
+    scheduling:
+      # Relay, heartbeat and certificate generation must not block each other when a dependency
+      # is slow.
+      pool:
+        size: 4
+
+  kafka:
+    client-id: member-management-service
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    listener:
+      ack-mode: record
+      observation-enabled: true
+    template:
+      observation-enabled: true
+    consumer:
+      group-id: member-management-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        "[request.timeout.ms]": 20000
+        "[default.api.timeout.ms]": 15000
+        "[session.timeout.ms]": 15000
+        "[heartbeat.interval.ms]": 5000
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        "[enable.idempotence]": true
+        "[request.timeout.ms]": 10000
+        "[delivery.timeout.ms]": 15000
+        "[retry.backoff.ms]": 500
+        "[max.block.ms]": 10000
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 1s
+
+  cloud:
+    aws:
+      region:
+        static: ${AWS_REGION:us-west-2}
+
+  graphql:
+    http:
+      path: /api/membership/member-management/graphql
+    graphiql:
+      enabled: false
+
+server:
+  port: ${SERVER_PORT:8081}
+  tomcat:
+    threads:
+      max: 100
+    accept-count: 100
+    connection-timeout: 5s
+
+# Access tokens are issued by MS-17 identity-access-service (libs/security).
+solidaria:
+  security:
+    jwk-set-uri: ${IDENTITY_JWKS_URI:http://localhost:8097/auth/oauth2/jwks}
+    issuer-uri: ${IDENTITY_ISSUER:http://localhost:5173/auth}
+    audience: solidaria-api
+
+app:
+  encryption:
+    # 32 bytes in Base64 each; from Secrets Manager in the local, qa and prod profiles.
+    key: ${ENCRYPTION_KEY:}
+    blind-index-key: ${BLIND_INDEX_KEY:}
+  cache:
+    key-prefix: "mm:"
+    # Bound of staleness if the write after a commit is lost (ELIGIBILITY.md).
+    eligibility-ttl: 60s
+  certificates:
+    # Private bucket of the certificate documents.
+    bucket: ${CERTIFICATES_BUCKET:contribution-certificates}
+    generation-interval: 5s
+  screening:
+    # Jaro-Winkler similarity from which a name is a match (0 to 1).
+    name-threshold: ${SCREENING_NAME_THRESHOLD:0.92}
+    poll-interval: 5s
+  restricted-lists:
+    bucket: ${AWS_S3_BUCKET:restricted-lists}
+  outbox:
+    poll-interval: 1s
+  observability:
+    kafka-lag-refresh: 30s
+    dependency-timeout: 5s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        graphql.request: true
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING_PROBABILITY:0.1}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    com.solidariaplus.membership.membermanagement: INFO
+    org.springframework.kafka: WARN
+    org.flywaydb: WARN

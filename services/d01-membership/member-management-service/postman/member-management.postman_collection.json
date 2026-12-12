@@ -1,0 +1,365 @@
+{
+  "info": {
+    "name": "member-management-service (MS-01) GraphQL",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run the Smoke folder anywhere. The other folders need tokens passed as variables (--env-var tellerAccessToken=... memberAccessToken=...); sign-in is in the identity-access collection."
+  },
+  "item": [
+    {
+      "name": "Smoke",
+      "description": "Read-only and valid in production: the endpoint is reachable and rejects a request without a token.",
+      "item": [
+        {
+          "name": "GraphQL rejects a request without a token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "GraphQL rejects an invalid token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer not-a-token"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"{ me { memberId } }\"}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reads as teller",
+      "description": "Needs the variable tellerAccessToken (a teller token from the identity-access collection). Read only.",
+      "item": [
+        {
+          "name": "List members",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('no GraphQL errors', () => pm.expect(body.errors).to.be.undefined);",
+                  "const edges = body.data.members.edges;",
+                  "pm.test('returns at most 5', () => pm.expect(edges.length).to.be.at.most(5));",
+                  "if (edges.length) pm.collectionVariables.set('memberId', edges[0].node.memberId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($p: PaginationInput){ members(pagination:$p){ edges{ node{ memberId memberNumber status } } } }\", \"variables\": {\"p\": {\"first\": 5}}}"
+            }
+          }
+        },
+        {
+          "name": "Eligibility of the first member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('no GraphQL errors', () => pm.expect(body.errors).to.be.undefined);",
+                  "pm.test('decision is boolean', () => pm.expect(body.data.eligibility.canTransact).to.be.a('boolean'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!){ eligibility(memberId:$id){ canTransact canApplyForCredit canVote } }\", \"variables\": {\"id\": \"{{memberId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "Unknown member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('error code MEMBER_NOT_FOUND', () => pm.expect(body.errors[0].extensions.code).to.eql('MEMBER_NOT_FOUND'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!){ member(memberId:$id){ memberId } }\", \"variables\": {\"id\": \"{{unknownMemberId}}\"}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative cases",
+      "description": "Needs memberAccessToken and tellerAccessToken. Nothing is written.",
+      "item": [
+        {
+          "name": "Member cannot list members",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('error code FORBIDDEN', () => pm.expect(body.errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query{ members{ edges{ node{ memberId } } } }\", \"variables\": {}}"
+            }
+          }
+        },
+        {
+          "name": "Teller cannot read the own profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('error code FORBIDDEN', () => pm.expect(body.errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query{ me{ memberId } }\", \"variables\": {}}"
+            }
+          }
+        },
+        {
+          "name": "Invalid identifier",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 or 400', () => pm.expect(pm.response.code).to.be.oneOf([200, 400]));",
+                  "pm.test('has errors', () => pm.expect(pm.response.json().errors).to.be.an('array').that.is.not.empty);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!){ member(memberId:$id){ memberId } }\", \"variables\": {\"id\": \"not-a-uuid\"}}"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "memberId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "unknownMemberId",
+      "value": "00000000-0000-7000-8000-000000000000",
+      "type": "string"
+    },
+    {
+      "key": "tellerAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "memberAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "originVerify",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

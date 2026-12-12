@@ -1,5 +1,5 @@
 # Checks of what main holds so far; the jobs of the other areas arrive with their code.
-#   backend / architecture   unit, integration and functional tests of MS-17, coverage gates
+#   backend / architecture   unit, integration and functional tests of MS-17 and MS-01, coverage gates
 #   contracts / k6-scripts   OpenAPI, AsyncAPI and k6 scripts; k6 runs in QA (deploy-qa.yml)
 #   helm / codeql / trivy    chart, static security analysis, image and IaC scans
 name: ci
@@ -72,7 +72,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Format, static analysis, build and tests with coverage
-        run: ./gradlew :identity-access-service:check :identity-access-service:jacocoTestReport -x architectureTest --continue
+        run: ./gradlew :identity-access-service:check :identity-access-service:jacocoTestReport :member-management-service:check :member-management-service:jacocoTestReport -x architectureTest --continue
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -92,27 +92,34 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Architecture tests
-        run: ./gradlew :identity-access-service:architectureTest
+        run: ./gradlew :identity-access-service:architectureTest :member-management-service:architectureTest
 
   trivy-image:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Maven Central answers 429 to the shared runner addresses now and then: retry the build.
-      - name: Build image
+      - name: Build images
         run: |
-          for attempt in 1 2 3; do
-            docker build -f services/d07-identity/identity-access-service/Dockerfile -t solidariaplus/identity-access-service:ci . && exit 0
-            echo "Build attempt $attempt failed"
-            [ "$attempt" -lt 3 ] && sleep $((attempt * 60))
-          done
-          exit 1
+          build() {
+            for attempt in 1 2 3; do
+              docker build -f "$2/Dockerfile" -t "solidariaplus/$1:ci" . && return 0
+              echo "Build attempt $attempt of $1 failed"
+              [ "$attempt" -lt 3 ] && sleep $((attempt * 60))
+            done
+            return 1
+          }
+          build identity-access-service services/d07-identity/identity-access-service
+          build member-management-service services/d01-membership/member-management-service
       - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
           version: v0.76.2
           cache: true
-      - name: Scan image
-        run: trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 solidariaplus/identity-access-service:ci
+      - name: Scan images
+        run: |
+          for svc in identity-access-service member-management-service; do
+            trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "solidariaplus/$svc:ci"
+          done
 
   # Contracts of MS-17 (KAN-15): the OpenAPI and AsyncAPI documents must be valid and the
   # Microcks artifact list must point to files that exist.
@@ -126,7 +133,9 @@ jobs:
       - name: OpenAPI is valid
         run: npx --yes @redocly/cli@1 lint --extends minimal contracts/openapi/identity-access.openapi.yaml
       - name: AsyncAPI is valid
-        run: npx --yes @asyncapi/cli@3 validate contracts/asyncapi/identity-access.asyncapi.yaml
+        run: |
+          npx --yes @asyncapi/cli@3 validate contracts/asyncapi/identity-access.asyncapi.yaml
+          npx --yes @asyncapi/cli@3 validate contracts/asyncapi/member-management.asyncapi.yaml
       - name: Microcks artifacts exist
         run: |
           status=0
@@ -151,7 +160,10 @@ jobs:
           k6 version
       # inspect does not read the system environment: the value goes in as a k6 flag.
       - name: k6 inspect
-        run: k6 inspect -e BASE_URL=https://example.invalid tests/load/identity-access.js
+        run: |
+          for script in identity-access member-eligibility; do
+            k6 inspect -e BASE_URL=https://example.invalid "tests/load/$script.js"
+          done
 
   helm:
     runs-on: ubuntu-latest
@@ -172,16 +184,17 @@ jobs:
       - name: Helm lint and kubeconform
         run: |
           chart=deploy/helm/solidaria-service
-          values_dir=services/d07-identity/identity-access-service/helm
           helm lint --strict "$chart"
           helm template ci "$chart" | kubeconform -strict -summary -ignore-missing-schemas
-          for env in qa prod; do
-            args=(-f "$values_dir/values.yaml")
-            [ -f "$values_dir/values-$env.yaml" ] && args+=(-f "$values_dir/values-$env.yaml")
-            echo "::group::$chart with identity-access-service ($env)"
-            helm lint --strict "$chart" "${args[@]}"
-            helm template ci "$chart" "${args[@]}" | kubeconform -strict -summary -ignore-missing-schemas
-            echo "::endgroup::"
+          for values_dir in services/d07-identity/identity-access-service/helm services/d01-membership/member-management-service/helm; do
+            for env in qa prod; do
+              args=(-f "$values_dir/values.yaml")
+              [ -f "$values_dir/values-$env.yaml" ] && args+=(-f "$values_dir/values-$env.yaml")
+              echo "::group::$chart with $values_dir ($env)"
+              helm lint --strict "$chart" "${args[@]}"
+              helm template ci "$chart" "${args[@]}" | kubeconform -strict -summary -ignore-missing-schemas
+              echo "::endgroup::"
+            done
           done
 
   codeql:

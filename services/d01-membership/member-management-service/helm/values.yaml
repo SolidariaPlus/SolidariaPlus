@@ -1,0 +1,13 @@
+# Helm values of member-management-service for the shared chart deploy/helm/solidaria-service (KAN-33).
+enabled: true
+nameOverride: member-management-service
+containerPort: 8081
+env:
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-opentelemetry-collector.observability.svc.cluster.local:4318/v1/traces
+  TRACE_SAMPLING_PROBABILITY: "0.1"
+
+ingress:
+  enabled: true
+  paths:
+    - path: /api/membership/member-management
+      pathType: Prefix
