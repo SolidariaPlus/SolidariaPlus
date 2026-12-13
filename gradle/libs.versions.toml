@@ -7,14 +7,14 @@ resilience4j = "2.4.0"
 testcontainers = "2.0.5"
 archunit = "1.5.1"
 junit = "6.1.3"
-graphql-java-extended-scalars = "24.0"
-pdfbox = "3.0.5"
+graphql-java-extended-scalars = "24.1"
+pdfbox = "3.0.8"
 commons-csv = "1.14.1"
 json-schema-validator = "1.5.9"
 aws-encryption-sdk = "3.0.2"
 aws-cryptographic-material-providers = "1.11.1"
 bouncycastle = "1.87"
-sentry = "8.66.0"
+sentry = "8.68.0"
 # Micrometer and Flyway: version managed by the Spring Boot BOM
 # Code quality
 spotless = "8.12.0"
@@ -56,8 +56,8 @@ grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded" }
 grpc-protobuf = { module = "io.grpc:grpc-protobuf" }
 grpc-stub = { module = "io.grpc:grpc-stub" }
 grpc-api = { module = "io.grpc:grpc-api" }
-proto-google-common = { module = "com.google.api.grpc:proto-google-common-protos", version = "2.45.0" }
-protobuf-gradle-plugin = { module = "com.google.protobuf:protobuf-gradle-plugin", version = "0.10.0" }
+proto-google-common = { module = "com.google.api.grpc:proto-google-common-protos", version = "2.83.0" }
+protobuf-gradle-plugin = { module = "com.google.protobuf:protobuf-gradle-plugin", version = "0.10.1" }
 
 # AWS SDK v2 - DynamoDB, Textract, Rekognition (versions from Spring Cloud AWS BOM where available)
 aws-sdk-dynamodb = { module = "software.amazon.awssdk:dynamodb" }
