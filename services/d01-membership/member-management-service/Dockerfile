@@ -2,7 +2,7 @@
 # Build context: repository root
 #   docker build -f services/d01-membership/member-management-service/Dockerfile -t solidariaplus/member-management-service .
 
-FROM eclipse-temurin:21-jdk AS builder
+FROM eclipse-temurin:24-jdk AS builder
 WORKDIR /workspace
 COPY gradlew settings.gradle.kts gradle.properties ./
 COPY gradle gradle
@@ -12,7 +12,7 @@ COPY contracts/graphql contracts/graphql
 COPY services/d01-membership/member-management-service services/d01-membership/member-management-service
 RUN chmod +x gradlew && ./gradlew :member-management-service:bootJar --no-daemon
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 WORKDIR /app
 # Fixed OS packages that the base image does not carry yet (Trivy).
 RUN apt-get update && apt-get -y --no-install-recommends upgrade && rm -rf /var/lib/apt/lists/*

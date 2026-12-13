@@ -1,4 +1,4 @@
-FROM node:24-alpine AS portal
+FROM node:26-alpine AS portal
 WORKDIR /workspace
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc turbo.json ./
@@ -7,7 +7,7 @@ COPY apps/auth-portal apps/auth-portal
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter "@solidariaplus/auth-portal..." \
     && pnpm turbo run build --filter "@solidariaplus/auth-portal..."
 
-FROM eclipse-temurin:21-jdk AS builder
+FROM eclipse-temurin:24-jdk AS builder
 WORKDIR /workspace
 COPY gradlew settings.gradle.kts gradle.properties ./
 COPY gradle gradle
@@ -17,7 +17,7 @@ COPY services/d07-identity/identity-access-service services/d07-identity/identit
 COPY --from=portal /workspace/apps/auth-portal/dist apps/auth-portal/dist
 RUN chmod +x gradlew && ./gradlew :identity-access-service:bootJar --no-daemon
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 WORKDIR /app
 # Fixed OS packages that the base image does not carry yet (Trivy).
 RUN apt-get update && apt-get -y --no-install-recommends upgrade && rm -rf /var/lib/apt/lists/*

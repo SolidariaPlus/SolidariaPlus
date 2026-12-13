@@ -2,7 +2,7 @@
 # Build context: repository root
 #   docker build -f services/d04-teller-treasury/teller-transactions-service/Dockerfile -t solidariaplus/teller-transactions-service .
 
-FROM eclipse-temurin:21-jdk AS builder
+FROM eclipse-temurin:24-jdk AS builder
 WORKDIR /workspace
 COPY gradlew settings.gradle.kts gradle.properties ./
 COPY gradle gradle
@@ -11,7 +11,7 @@ COPY libs libs
 COPY services/d04-teller-treasury/teller-transactions-service services/d04-teller-treasury/teller-transactions-service
 RUN chmod +x gradlew && ./gradlew :teller-transactions-service:bootJar --no-daemon
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 WORKDIR /app
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app app
 COPY --from=builder /workspace/services/d04-teller-treasury/teller-transactions-service/build/libs/app.jar app.jar

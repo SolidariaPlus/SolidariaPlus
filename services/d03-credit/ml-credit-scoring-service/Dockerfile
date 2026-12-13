@@ -2,7 +2,7 @@
 # Build context: repository root
 #   docker build -f services/d03-credit/ml-credit-scoring-service/Dockerfile -t solidariaplus/ml-credit-scoring-service .
 
-FROM eclipse-temurin:21-jdk AS builder
+FROM eclipse-temurin:24-jdk AS builder
 WORKDIR /workspace
 COPY gradlew settings.gradle.kts gradle.properties ./
 COPY gradle gradle
@@ -11,7 +11,7 @@ COPY libs libs
 COPY services/d03-credit/ml-credit-scoring-service services/d03-credit/ml-credit-scoring-service
 RUN chmod +x gradlew && ./gradlew :ml-credit-scoring-service:bootJar --no-daemon
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 WORKDIR /app
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app app
 COPY --from=builder /workspace/services/d03-credit/ml-credit-scoring-service/build/libs/app.jar app.jar
