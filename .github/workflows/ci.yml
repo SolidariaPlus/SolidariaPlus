@@ -328,8 +328,8 @@ jobs:
       - name: Validate AsyncAPI contracts
         run: |
           if [ -f contracts/asyncapi/smart-kyc-onboarding.asyncapi.yaml ]; then
-            npx --yes -p @asyncapi/validator@2.4.0 \
-              validate contracts/asyncapi/smart-kyc-onboarding.asyncapi.yaml
+            npx --yes @asyncapi/cli@3 validate \
+              contracts/asyncapi/smart-kyc-onboarding.asyncapi.yaml
           fi
       - name: Build GraphQL schema (smart-kyc-onboarding)
         run: |
