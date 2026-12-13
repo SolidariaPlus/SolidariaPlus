@@ -24,8 +24,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain solidariaApiFilterChain(HttpSecurity http, SolidariaJwtAuthenticationConverter converter)
             throws Exception {
-        return http.csrf(csrf -> csrf.disable())
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        return http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health/**", "/actuator/info")
                         .permitAll()

@@ -44,7 +44,9 @@ class RestrictedScreeningInfrastructureTest {
 
     @Test
     void letsMs01WriteTheTopicOfMs02OnlyThroughTheNonProductionAcls() throws IOException {
-        assertThat(writersOfKycTopic("infra/messaging/kafka/acls.conf")).isEmpty();
+        // In production only the owner of the topic (MS-02) writes it; MS-01 never does.
+        assertThat(writersOfKycTopic("infra/messaging/kafka/acls.conf"))
+                .containsExactly("smart-kyc-onboarding-service");
         assertThat(writersOfKycTopic("infra/messaging/kafka/acls.nonprod.conf"))
                 .containsExactly("member-management-service");
     }

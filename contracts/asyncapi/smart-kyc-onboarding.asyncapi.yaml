@@ -180,7 +180,7 @@ components:
           name: solidaria.events
           type: topic
           durable: true
-        bindingVersion: 0.6.0
+        bindingVersion: 0.3.0
     processingQueue:
       amqp:
         queue:
@@ -190,15 +190,15 @@ components:
           arguments:
             x-dead-letter-exchange: solidaria.dlx
             x-dead-letter-routing-key: smart-kyc-onboarding.processing
-        bindingVersion: 0.6.0
+        bindingVersion: 0.3.0
 
   operationBindings:
     producer:
       amqp:
-        bindingVersion: 0.6.0
+        bindingVersion: 0.3.0
     consumer:
       amqp:
-        bindingVersion: 0.6.0
+        bindingVersion: 0.3.0
 
   messages:
     KycFileReady:
@@ -214,7 +214,7 @@ components:
         amqp:
           key:
             $ref: "#/components/schemas/Uuid"
-          bindingVersion: 0.6.0
+          bindingVersion: 0.3.0
       examples:
         - name: kycFileReady
           summary: KYC file ready for review
@@ -250,7 +250,7 @@ components:
         amqp:
           key:
             $ref: "#/components/schemas/Uuid"
-          bindingVersion: 0.6.0
+          bindingVersion: 0.3.0
       examples:
         - name: bondCertified
           summary: Board certified the common bond
@@ -285,7 +285,7 @@ components:
         amqp:
           key:
             $ref: "#/components/schemas/Uuid"
-          bindingVersion: 0.6.0
+          bindingVersion: 0.3.0
       examples:
         - name: bondRejected
           summary: Board rejected the common bond
@@ -321,7 +321,7 @@ components:
           key:
             type: string
             description: entityId of the record.
-          bindingVersion: 0.6.0
+          bindingVersion: 0.3.0
       examples:
         - name: documentAccessed
           summary: A teller accessed a KYC document
@@ -361,7 +361,7 @@ components:
         amqp:
           key:
             $ref: "#/components/schemas/Subject"
-          bindingVersion: 0.6.0
+          bindingVersion: 0.3.0
       examples:
         - name: signOut
           summary: A member signs out
@@ -398,7 +398,7 @@ components:
         amqp:
           key:
             $ref: "#/components/schemas/Uuid"
-          bindingVersion: 0.6.0
+          bindingVersion: 0.3.0
       examples:
         - name: documentUploadedJob
           summary: Read an uploaded KYC document

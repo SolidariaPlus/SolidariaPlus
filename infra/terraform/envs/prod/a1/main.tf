@@ -168,7 +168,6 @@ module "kyc_relays" {
   count  = local.ms02 ? 1 : 0
 
   name                            = local.name
-  environment                     = var.environment
   region                          = var.region
   subnet_ids                      = module.network.private_app_subnet_ids
   security_group_id               = aws_security_group.kyc_relays[0].id
