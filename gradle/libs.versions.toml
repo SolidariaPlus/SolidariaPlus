@@ -51,7 +51,7 @@ spring-boot-starter-rabbitmq = { module = "org.springframework.boot:spring-boot-
 spring-rabbit = { module = "org.springframework.amqp:spring-rabbit" }
 
 # gRPC / Protobuf (versions managed explicitly)
-protobuf-java = { module = "com.google.protobuf:protobuf-java", version = "3.25.5" }
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version = "4.37.0" }
 grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded" }
 grpc-protobuf = { module = "io.grpc:grpc-protobuf" }
 grpc-stub = { module = "io.grpc:grpc-stub" }
