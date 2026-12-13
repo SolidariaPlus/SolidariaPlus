@@ -1,15 +1,5 @@
-# Helm values of smart-kyc-onboarding-service (API release) for the shared chart deploy/helm/solidaria-service.
-# This release also consumes the processing queue (profile default), so one release already reads documents.
-# values-worker.yaml adds a second release that scales on the queue depth (ADR-004).
-enabled: true
+# Helm values of smart-kyc-onboarding-service for the shared chart deploy/helm/solidaria-service (KAN-33).
+# The service is not deployed yet: enabled stays false until its first release.
+enabled: false
 nameOverride: smart-kyc-onboarding-service
 containerPort: 8082
-env:
-  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-opentelemetry-collector.observability.svc.cluster.local:4318/v1/traces
-  TRACE_SAMPLING_PROBABILITY: "0.1"
-
-ingress:
-  enabled: true
-  paths:
-    - path: /api/membership/smart-kyc-onboarding
-      pathType: Prefix

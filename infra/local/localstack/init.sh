@@ -81,43 +81,4 @@ put_secret "${identity}/directory" "{\"password\":\"${STAFF_LOCAL_PASSWORD:?STAF
 put_secret "${identity}/clients" "{\"services-secret\":\"{noop}${SERVICES_CLIENT_SECRET:?SERVICES_CLIENT_SECRET is required}\"}"
 
 put_parameter "/solidaria/${ENVIRONMENT}/session/state" "on"
-
-# --- MS-02 smart-kyc-onboarding-service resources ---
-# KYC documents bucket (versioning on, no Object Lock).
-awslocal s3api head-bucket --bucket kyc-documents >/dev/null 2>&1 ||
-  awslocal s3 mb s3://kyc-documents >/dev/null
-
-# KMS key for field encryption of KYC personal data.
-KMS_KEY_ID="$(awslocal kms create-key --description "MS-02 KYC field encryption" \
-  --query KeyMetadata.KeyId --output text)"
-awslocal kms create-alias --alias-name "alias/solidaria/local/smart-kyc-onboarding-service/field-encryption" \
-  --target-key-id "$KMS_KEY_ID" >/dev/null 2>&1 || true
-
-# DynamoDB table smart-kyc-onboarding (PK, SK, GSI1, GSI2, TTL expiresAt, stream NEW_IMAGE).
-awslocal dynamodb create-table \
-  --table-name smart-kyc-onboarding \
-  --attribute-definitions \
-    AttributeName=PK,AttributeType=S \
-    AttributeName=SK,AttributeType=S \
-    AttributeName=GSI1PK,AttributeType=S \
-    AttributeName=GSI1SK,AttributeType=S \
-    AttributeName=GSI2PK,AttributeType=S \
-    AttributeName=GSI2SK,AttributeType=S \
-  --key-schema AttributeName=PK,KeyType=HASH AttributeName=SK,KeyType=RANGE \
-  --provisioned-throughput ReadCapacityUnits=5,WriteCapacityUnits=5 \
-  --global-secondary-indexes \
-    '{"IndexName":"GSI1","KeySchema":[{"AttributeName":"GSI1PK","KeyType":"HASH"},{"AttributeName":"GSI1SK","KeyType":"RANGE"}],"Projection":{"ProjectionType":"ALL"},"ProvisionedThroughput":{"ReadCapacityUnits":5,"WriteCapacityUnits":5}}' \
-    '{"IndexName":"GSI2","KeySchema":[{"AttributeName":"GSI2PK","KeyType":"HASH"},{"AttributeName":"GSI2SK","KeyType":"RANGE"}],"Projection":{"ProjectionType":"ALL"},"ProvisionedThroughput":{"ReadCapacityUnits":5,"WriteCapacityUnits":5}}' \
-  --stream-specification StreamEnabled=true,StreamViewType=NEW_IMAGE \
-  --time-to-live-specification AttributeName=expiresAt,Enabled=true \
-  >/dev/null 2>&1 || true
-
-# SSM / Secrets Manager params for MS-02.
-# SCRAM password of the Kafka user (infra/messaging/kafka/users.conf), read by application-local.yml.
-put_secret "/solidaria/${ENVIRONMENT}/kafka/users/smart-kyc-onboarding-service" "${KAFKA_PASSWORD}"
-put_parameter "/solidaria/${ENVIRONMENT}/smart-kyc-onboarding-service/kms/key-id" "$KMS_KEY_ID"
-put_secret "/solidaria/${ENVIRONMENT}/smart-kyc-onboarding-service/field-encryption-key" \
-  "{\"aesKey\":\"$(head -c 32 /dev/urandom | base64 | tr -d '\n')\",\"blindIndexKey\":\"$(head -c 32 /dev/urandom | base64 | tr -d '\n')\"}"
-put_parameter "/solidaria/${ENVIRONMENT}/smart-kyc-onboarding-service/rabbitmq/endpoint" "amqp://rabbitmq:5672/solidaria"
-
 echo "LocalStack initialization complete"

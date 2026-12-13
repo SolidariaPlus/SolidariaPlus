@@ -9,7 +9,7 @@ node_min_size       = 2
 node_max_size       = 3
 nat_gateway_count   = 2
 
-services = ["identity-access-service", "member-management-service", "smart-kyc-onboarding-service"]
+services = ["identity-access-service", "member-management-service"]
 
 database_services = {
   "identity-access-service"   = "identity_access"

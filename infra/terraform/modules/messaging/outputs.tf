@@ -23,11 +23,6 @@ output "kafka_user_secret_arns" {
   value       = { for user, secret in aws_secretsmanager_secret.kafka_user : user => secret.arn }
 }
 
-output "rabbitmq_admin_secret_arn" {
-  description = "Secrets Manager ARN of the RabbitMQ administrator password."
-  value       = aws_secretsmanager_secret.broker["rabbitmq-admin-password"].arn
-}
-
 output "parameter_prefix" {
   description = "Parameter Store prefix of the broker endpoints."
   value       = local.prefix
