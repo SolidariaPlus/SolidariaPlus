@@ -10,7 +10,7 @@
     "@aws-sdk/client-dynamodb": "^3.883.0",
     "@aws-sdk/client-secrets-manager": "^3.883.0",
     "@aws-sdk/client-ssm": "^3.883.0",
-    "amqplib": "^0.10.8",
+    "amqplib": "^2.4.3",
     "kafkajs": "^2.2.4"
   },
   "devDependencies": {
