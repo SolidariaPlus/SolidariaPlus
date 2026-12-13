@@ -3,7 +3,6 @@
 packages:
   - "apps/*"
   - "packages/*"
-  - "functions"
 allowBuilds:
   lefthook: true
   electron: true

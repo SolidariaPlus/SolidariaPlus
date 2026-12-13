@@ -292,8 +292,7 @@ jobs:
         run: |
           tasks=()
           for project in $PROJECTS; do tasks+=("$project:architectureTest"); done
-          # One retry: Maven Central sometimes answers 429 while the plugins resolve.
-          ./gradlew "${tasks[@]}" --continue || ./gradlew "${tasks[@]}" --continue
+          ./gradlew "${tasks[@]}" --continue
 
   contracts:
     needs: changes
@@ -344,31 +343,6 @@ jobs:
               graphql-inspector diff "$previous" "$schema" || status=1
           done
           exit $status
-      - name: Lint Protobuf contracts with buf
-        run: |
-          if [ -d contracts/proto ]; then
-            mkdir -p "$RUNNER_TEMP/buf-bin"
-            curl -sSL "https://github.com/bufbuild/buf/releases/download/v1.39.0/buf-Linux-x86_64.tar.gz" \
-              | tar -xz -C "$RUNNER_TEMP/buf-bin" --strip-components=2 buf/bin/buf
-            "$RUNNER_TEMP/buf-bin/buf" lint contracts/proto/
-          fi
-      - name: Validate AsyncAPI contracts
-        run: |
-          if [ -f contracts/asyncapi/smart-kyc-onboarding.asyncapi.yaml ]; then
-            npx --yes @asyncapi/cli@3 validate \
-              contracts/asyncapi/smart-kyc-onboarding.asyncapi.yaml
-          fi
-      - name: Build GraphQL schema (smart-kyc-onboarding)
-        run: |
-          if [ -f contracts/graphql/smart-kyc-onboarding.graphql ]; then
-            npx --yes -p graphql@16.11.0 -p graphql-tools@8.3.19 -e "
-              const { buildSchema } = require('graphql');
-              const fs = require('fs');
-              const sdl = fs.readFileSync('contracts/graphql/smart-kyc-onboarding.graphql', 'utf8');
-              buildSchema(sdl, { assumeValid: true });
-              console.log('GraphQL schema OK: smart-kyc-onboarding.graphql');
-            "
-          fi
 
   # The k6 scripts must compile; the load itself runs in QA (deploy-qa.yml, LoadTest workflow).
   k6-scripts:

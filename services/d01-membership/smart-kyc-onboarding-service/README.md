@@ -14,13 +14,3 @@
 ```
 
 Health check: <http://localhost:8082/actuator/health>
-
-## Notes on the design
-
-- **Teller notification:** when every document is read the file moves to `READY_FOR_REVIEW` and MS-02 publishes
-  `KycFileReady` (audience `TELLER`) through the outbox. The WebSocket push to the teller belongs to the consumer
-  of that event ("Push (teller)"); MS-02 holds no WebSocket connections.
-- **Bedrock:** the vision-language model is called with the AWS SDK `bedrockruntime` client (Nova Lite) behind a
-  circuit breaker; Spring AI is not used because the service only needs one call.
-- **Runtime:** the API and the document worker share one image. `RABBITMQ_ENABLED=true` makes a pod consume
-  `smart-kyc-onboarding.processing`; `helm/values-worker.yaml` scales those pods on the queue depth with KEDA.
