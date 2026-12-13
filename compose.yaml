@@ -170,7 +170,7 @@ services:
 
   localstack:
     image: localstack/localstack:3.8
-    profiles: [identity]
+    profiles: [identity, smart-kyc-onboarding]
     environment:
       SERVICES: s3,dynamodb,lambda,secretsmanager,ssm
       AWS_DEFAULT_REGION: us-west-2

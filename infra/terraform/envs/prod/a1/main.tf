@@ -13,6 +13,8 @@ locals {
   environment_tag = var.environment == "prod" ? "production" : "qa"
   name            = "solidaria-${var.environment}-${lower(var.slot)}"
   session_on      = var.session == "on"
+  ms02            = var.platform_slot && contains(var.services, "smart-kyc-onboarding-service")
+  kyc_bucket_name = "kyc-documents-${var.environment}"
   messaging_dir   = "${path.root}/../../../../messaging"
   ad_dir          = "${path.root}/../../../../ad"
 }
@@ -116,11 +118,93 @@ resource "aws_vpc_security_group_ingress_rule" "nodes_from_alb" {
   referenced_security_group_id = aws_security_group.alb.id
 }
 
+resource "aws_security_group" "kyc_relays" {
+  count = local.ms02 ? 1 : 0
+
+  name        = "${local.name}-smart-kyc-relays"
+  description = "MS-02 S3 and DynamoDB relay Lambdas"
+  vpc_id      = data.aws_vpc.this.id
+
+  tags = {
+    Name = "${local.name}-smart-kyc-relays"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "kyc_relays" {
+  count = local.ms02 ? 1 : 0
+
+  security_group_id = aws_security_group.kyc_relays[0].id
+  description       = "Relay access to AWS APIs through the private-subnet NAT route"
+  ip_protocol       = "-1"
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
 locals {
   store_clients = {
     nodes   = aws_security_group.nodes.id
     bastion = module.bastion.security_group_id
   }
+  broker_clients = merge(local.store_clients, local.ms02 ? {
+    smart_kyc_relays = aws_security_group.kyc_relays[0].id
+  } : {})
+}
+
+module "kyc_table" {
+  source = "../../../../../dynamodb/smart-kyc-onboarding"
+  count  = local.ms02 ? 1 : 0
+
+  name = "smart-kyc-onboarding"
+}
+
+module "kyc_documents_bucket" {
+  source = "../../../modules/kyc-documents-bucket"
+  count  = local.ms02 ? 1 : 0
+
+  name = local.kyc_bucket_name
+}
+
+module "kyc_relays" {
+  source = "../../../modules/smart-kyc-onboarding-relays"
+  count  = local.ms02 ? 1 : 0
+
+  name                            = local.name
+  region                          = var.region
+  subnet_ids                      = module.network.private_app_subnet_ids
+  security_group_id               = aws_security_group.kyc_relays[0].id
+  functions_dir                   = "${path.root}/../../../../../functions"
+  table_name                      = module.kyc_table[0].name
+  table_arn                       = module.kyc_table[0].arn
+  stream_arn                      = module.kyc_table[0].stream_arn
+  bucket_name                     = module.kyc_documents_bucket[0].id
+  broker_private_ip               = module.messaging[0].private_ip
+  rabbitmq_credentials_secret_arn = module.messaging[0].rabbitmq_admin_secret_arn
+  kafka_password_secret_arn       = module.messaging[0].kafka_user_secret_arns["smart-kyc-onboarding-service"]
+  broker_ca_parameter_name        = "/solidaria/${var.environment}/pki/ca-certificate"
+}
+
+resource "aws_lambda_permission" "kyc_documents_s3" {
+  count = local.ms02 ? 1 : 0
+
+  statement_id   = "AllowKycDocumentsObjectCreated"
+  action         = "lambda:InvokeFunction"
+  function_name  = module.kyc_relays[0].s3_upload_function_name
+  principal      = "s3.amazonaws.com"
+  source_arn     = module.kyc_documents_bucket[0].arn
+  source_account = data.aws_caller_identity.certificates.account_id
+}
+
+resource "aws_s3_bucket_notification" "kyc_documents" {
+  count = local.ms02 ? 1 : 0
+
+  bucket = module.kyc_documents_bucket[0].id
+
+  lambda_function {
+    lambda_function_arn = module.kyc_relays[0].s3_upload_function_arn
+    events              = ["s3:ObjectCreated:*"]
+    filter_prefix       = "files/"
+  }
+
+  depends_on = [aws_lambda_permission.kyc_documents_s3]
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -246,7 +330,7 @@ module "messaging" {
   vpc_id                    = data.aws_vpc.this.id
   vpc_cidr                  = data.aws_vpc.this.cidr_block
   subnet_id                 = local.public_subnet_ids[0]
-  client_security_group_ids = local.store_clients
+  client_security_group_ids = local.broker_clients
   public_client_cidrs       = var.broker_public_client_cidrs
   rabbitmq_jwks_url         = "${module.http_api.api_endpoint}/auth/oauth2/jwks"
   messaging_dir             = local.messaging_dir
@@ -419,6 +503,9 @@ module "service_settings" {
     local.ms01 ? {
       "member-management-service/certificates/bucket"     = module.certificates_bucket[0].id
       "member-management-service/restricted-lists/bucket" = module.restricted_lists_bucket[0].id
+    } : {},
+    local.ms02 ? {
+      "smart-kyc-onboarding-service/storage/bucket" = module.kyc_documents_bucket[0].id
     } : {},
   )
   # MS-17 secrets that no other module writes (db: aurora, cache: valkey, kafka/users: messaging).

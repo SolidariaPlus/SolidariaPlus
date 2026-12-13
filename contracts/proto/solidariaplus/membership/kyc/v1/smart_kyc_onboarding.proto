@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package solidariaplus.membership.kyc.v1;
+
+option java_package = "com.solidariaplus.membership.smartkyconboarding.api.grpc";
+option java_multiple_files = true;
+option java_outer_classname = "SmartKycOnboardingProto";
+option go_package = "solidariaplus/membership/kyc/v1";
+
+// KycReviewService: read-only KYC files for authorized reviewers (RF-02-08).
+// A download is issued only after its access record (ADR-006).
+service KycReviewService {
+  rpc ListKycFiles(ListKycFilesRequest) returns (ListKycFilesResponse);
+  rpc GetKycFile(GetKycFileRequest) returns (KycFile);
+  rpc GetDocumentDownload(GetDocumentDownloadRequest) returns (Download);
+}
+
+message ListKycFilesRequest {
+  string supervision = 1;  // supervising member/sub requesting the list
+  int32 page = 2;
+  int32 range = 3;         // page size
+}
+
+message ListKycFilesResponse {
+  repeated KycFile kyc_files = 1;
+  int32 total_count = 2;
+  string next_page_token = 3;
+}
+
+message GetKycFileRequest {
+  string supervision = 1;  // supervising member/sub authorizing the read
+  string kyc_file_id = 2;
+}
+
+message KycFile {
+  string kyc_file_id = 1;
+  string member_id = 2;
+  string status = 3;
+  string extraction_mode = 4;
+  string opened_by_sub = 5;
+  string opened_at = 6;
+  string updated_at = 7;
+  int32 version = 8;
+  repeated Document documents = 9;
+  ConfirmedIdentity identity = 10;
+  BondOpinion opinion = 11;
+}
+
+message Document {
+  string document_id = 1;
+  string doc_type = 2;
+  string status = 3;
+  string s3_key = 4;
+  string sha256 = 5;
+  repeated string mismatches = 6;
+  double face_similarity = 7;
+  repeated string readers = 8;
+  int32 attempts = 9;
+  string processed_at = 10;
+}
+
+message ConfirmedIdentity {
+  string names = 1;
+  string id_number = 2;
+  string birth_date = 3;
+  string expiry_date = 4;
+  bool check_digit_valid = 5;
+  string confirmed_by_sub = 6;
+  string confirmed_at = 7;
+}
+
+message BondOpinion {
+  string proposal = 1;
+  string rule_set_version = 2;
+  repeated string reason_codes = 3;
+  string proposed_at = 4;
+  string decision = 5;
+  string decided_by_sub = 6;
+  string decided_at = 7;
+}
+
+message GetDocumentDownloadRequest {
+  string supervision = 1;  // supervising member/sub authorizing the download
+  string document_id = 2;
+}
+
+message Download {
+  string download_url = 1;
+  string expires_at = 2;
+  string document_id = 3;
+}
+
+// Application-level errors surfaced via google.rpc.Status with details.
+// NOT_FOUND, SUPERVISION_GRANT_INVALID, ACCESS_RECORD_FAILED.

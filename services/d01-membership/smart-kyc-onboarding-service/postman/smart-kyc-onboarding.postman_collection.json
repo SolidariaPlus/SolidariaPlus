@@ -1,0 +1,610 @@
+{
+  "info": {
+    "name": "smart-kyc-onboarding-service (MS-02) GraphQL",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Smoke runs anywhere, including Production (read only, no token needed except the invalid one). Teller and Board folders create data: local and QA only. They need the variables tellerAccessToken, boardAccessToken and a fresh memberId (UUIDv7) passed with --env-var. Tokens come from the identity-access collection."
+  },
+  "variable": [
+    {
+      "key": "kycFileId",
+      "value": ""
+    },
+    {
+      "key": "documentId",
+      "value": ""
+    },
+    {
+      "key": "invalidToken",
+      "value": "not-a-token"
+    }
+  ],
+  "item": [
+    {
+      "name": "Smoke",
+      "item": [
+        {
+          "name": "GraphQL rejects a request without a token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "GraphQL rejects an invalid token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{invalidToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"{ kycFiles { totalCount } }\", \"variables\": {}}"
+            }
+          }
+        },
+        {
+          "name": "Health is public and UP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{healthPath}}"
+            }
+          }
+        },
+        {
+          "name": "No REST business endpoint is exposed (ADR-087)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 or 404, never 200', () => pm.expect([401, 403, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/kyc-files"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Teller",
+      "description": "Needs tellerAccessToken and memberId. Not for Production.",
+      "item": [
+        {
+          "name": "Open KYC file (RF-02-01)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('no GraphQL errors', () => pm.expect(b.errors).to.be.undefined);",
+                  "const f = b.data.openKycFile;",
+                  "pm.test('four document slots', () => pm.expect(f.documents.length).to.eql(4));",
+                  "pm.test('slots are the contract types', () => pm.expect(f.documents.map(d => d.docType).sort()).to.eql(['BOND_EVIDENCE','IDENTITY_CARD_BACK','IDENTITY_CARD_FRONT','PORTRAIT']));",
+                  "pm.test('slots await upload', () => f.documents.forEach(d => pm.expect(d.s3Key).to.include('files/' + f.kycFileId)));",
+                  "pm.collectionVariables.set('kycFileId', f.kycFileId);",
+                  "pm.collectionVariables.set('documentId', f.documents[0].documentId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($i: OpenKycFileInput!){ openKycFile(input:$i){ kycFileId status extractionMode version documents{ documentId docType status s3Key } } }\", \"variables\": {\"i\": {\"memberId\": \"{{memberId}}\", \"extractionMode\": \"MANUAL\"}}}"
+            },
+            "description": "Creates data. Local and QA only."
+          }
+        },
+        {
+          "name": "Open the same member again is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('error, never a second file', () => pm.expect(b.errors).to.not.be.undefined);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($i: OpenKycFileInput!){ openKycFile(input:$i){ kycFileId } }\", \"variables\": {\"i\": {\"memberId\": \"{{memberId}}\", \"extractionMode\": \"MANUAL\"}}}"
+            }
+          }
+        },
+        {
+          "name": "Read the file",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('no errors', () => pm.expect(b.errors).to.be.undefined);",
+                  "pm.test('same file', () => pm.expect(b.data.kycFile.kycFileId).to.eql(pm.collectionVariables.get('kycFileId')));",
+                  "pm.test('no identity before confirmation', () => pm.expect(b.data.kycFile.identity).to.be.null);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!){ kycFile(kycFileId:$id){ kycFileId memberId status version documents{ documentId status } identity{ idNumber } } }\", \"variables\": {\"id\": \"{{kycFileId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "List files by status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('no errors', () => pm.expect(b.errors).to.be.undefined);",
+                  "pm.test('at most 5', () => pm.expect(b.data.kycFiles.edges.length).to.be.at.most(5));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query{ kycFiles(pagination:{first:5}){ totalCount edges{ node{ kycFileId status } } pageInfo{ hasNextPage } } }\", \"variables\": {}}"
+            }
+          }
+        },
+        {
+          "name": "Unknown file is NOT_FOUND",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with a GraphQL error', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('error code NOT_FOUND', () => pm.expect((b.errors || [])[0].extensions.code).to.eql('NOT_FOUND'));",
+                  "pm.test('no stack trace or PII in the error', () => pm.expect(JSON.stringify(b)).to.not.match(/at com\\.|Exception/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!){ kycFile(kycFileId:$id){ kycFileId } }\", \"variables\": {\"id\": \"0192f3a0-7c41-7b2e-9a4d-3f5e8c1b2aff\"}}"
+            }
+          }
+        },
+        {
+          "name": "Document not uploaded yet cannot be downloaded",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('no URL for a document without bytes', () => pm.expect(b.data === null || (b.data && b.data.documentDownload === null)).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!){ documentDownload(documentId:$id){ downloadUrl } }\", \"variables\": {\"id\": \"{{documentId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "Confirm with an invalid ID number is rejected (RN-01-02)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('rejected', () => pm.expect(b.errors).to.not.be.undefined);",
+                  "pm.test('the invalid number is not echoed', () => pm.expect(pm.response.text()).to.not.include('1710034066'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($i: ConfirmExtractedFieldsInput!){ confirmExtractedFields(input:$i){ idNumber } }\", \"variables\": {\"i\": {\"kycFileId\": \"{{kycFileId}}\", \"names\": \"ANA PEREZ\", \"idNumber\": \"1710034066\", \"birthDate\": \"1990-01-02T00:00:00Z\", \"expiryDate\": \"2030-01-02T00:00:00Z\", \"checkDigitValid\": true}}}"
+            }
+          }
+        },
+        {
+          "name": "Teller cannot decide the bond",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with a GraphQL error', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('error code FORBIDDEN', () => pm.expect((b.errors || [])[0].extensions.code).to.eql('FORBIDDEN'));",
+                  "pm.test('no stack trace or PII in the error', () => pm.expect(JSON.stringify(b)).to.not.match(/at com\\.|Exception/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($i: DecideBondInput!){ decideBond(input:$i){ decision } }\", \"variables\": {\"i\": {\"kycFileId\": \"{{kycFileId}}\", \"bondType\": \"NEIGHBOURHOOD\", \"decision\": \"CERTIFIED\"}}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Board",
+      "description": "Needs boardAccessToken and the file created by the Teller folder. Not for Production.",
+      "item": [
+        {
+          "name": "Board cannot open files",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with a GraphQL error', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('error code FORBIDDEN', () => pm.expect((b.errors || [])[0].extensions.code).to.eql('FORBIDDEN'));",
+                  "pm.test('no stack trace or PII in the error', () => pm.expect(JSON.stringify(b)).to.not.match(/at com\\.|Exception/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($i: OpenKycFileInput!){ openKycFile(input:$i){ kycFileId } }\", \"variables\": {\"i\": {\"memberId\": \"{{memberId}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "Board reads the file",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('no errors', () => pm.expect(pm.response.json().errors).to.be.undefined);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!){ kycFile(kycFileId:$id){ kycFileId status } }\", \"variables\": {\"id\": \"{{kycFileId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "Board cannot decide a bond before the file is ready",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('rejected while documents are not processed', () => pm.expect(b.errors).to.not.be.undefined);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Origin-Verify",
+                "value": "{{originVerify}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{graphqlPath}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($i: DecideBondInput!){ decideBond(input:$i){ decision } }\", \"variables\": {\"i\": {\"kycFileId\": \"{{kycFileId}}\", \"bondType\": \"NEIGHBOURHOOD\", \"decision\": \"CERTIFIED\"}}}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+# Document worker release of smart-kyc-onboarding-service: same image and digest as the API (ADR-004).
+# Install it as a second release with: -f values.yaml -f values-<env>.yaml -f values-worker.yaml
+# Production only. QA keeps a single instance, and deploy-qa.yml / promote-prod.yml deploy values.yaml
+# alone, so wiring this release into the workflows is a separate step.
+nameOverride: smart-kyc-onboarding-worker
+
+# The worker is not routed: only the API receives traffic.
+ingress:
+  enabled: false
+
+env:
+  RABBITMQ_ENABLED: "true"
+
+# Scales on the depth of the processing queue. The TriggerAuthentication carries the RabbitMQ
+# host and credentials and must exist in the namespace.
+keda:
+  enabled: true
+  minReplicaCount: 1
+  maxReplicaCount: 5
+  triggers:
+    - type: rabbitmq
+      metadata:
+        protocol: amqp
+        queueName: smart-kyc-onboarding.processing
+        mode: QueueLength
+        value: "20"
+      authenticationRef:
+        name: smart-kyc-onboarding-rabbitmq

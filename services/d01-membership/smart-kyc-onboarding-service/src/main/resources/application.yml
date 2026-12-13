@@ -2,15 +2,111 @@ spring:
   application:
     name: smart-kyc-onboarding-service
 
+  main:
+    # API vs worker runtime mode switch (ADR-004 / ADR-112).
+    # Set spring.main.web-application-type=none for the worker deployment.
+    web-application-type: ${APP_WEB_TYPE:servlet}
+
+  cloud:
+    aws:
+      region:
+        static: ${AWS_REGION:us-west-2}
+      credentials:
+        instance-profile: true
+      s3:
+        path-style-access-enabled: ${S3_PATH_STYLE_ACCESS_ENABLED:false}
+
+  data:
+    dynamodb:
+      enabled: true
+
 server:
   port: ${SERVER_PORT:8082}
+  tomcat:
+    threads:
+      max: 100
+    accept-count: 100
+    connection-timeout: 5s
+
+grpc:
+  server:
+    port: ${GRPC_SERVER_PORT:9090}
+
+# Access tokens are issued by MS-17 identity-access-service.
+solidaria:
+  security:
+    jwk-set-uri: ${IDENTITY_JWKS_URI:http://localhost:8097/auth/oauth2/jwks}
+    issuer-uri: ${IDENTITY_ISSUER:http://localhost:5173/auth}
+    audience: solidaria-api
+
+app:
+  messaging:
+    rabbit-enabled: ${RABBITMQ_ENABLED:false}
+    kafka-enabled: ${KAFKA_ENABLED:false}
+  security:
+    revocation-table: ${KYC_REVOCATION_TABLE:smart-kyc-onboarding}
+  encryption:
+    key: ${ENCRYPTION_KEY:}
+    blind-index-key: ${BLIND_INDEX_KEY:}
+  storage:
+    bucket: ${KYC_DOCUMENTS_BUCKET:kyc-documents}
+    region: ${AWS_REGION:us-west-2}
+  kms:
+    key-id: ${KMS_KEY_ID:}
+  ai:
+    bedrock-model-id: ${BEDROCK_MODEL_ID:amazon.nova-lite-v1:0}
+    region: ${AWS_REGION:us-west-2}
+  mode:
+    runtime: ${APP_RUNTIME:api} # api | worker
+  outbox:
+    poll-interval: 1s
+  observability:
+    dependency-timeout: 5s
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics,prometheus
+  health:
+    # This service stores its data in DynamoDB; no Redis is used.
+    redis:
+      enabled: false
   endpoint:
     health:
+      show-details: never
       probes:
         enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        graphql.request: true
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING_PROBABILITY:0.1}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    com.solidariaplus.membership.smartkyconboarding: INFO
+    org.springframework.kafka: WARN
+    software.amazon.awssdk: WARN
+
+# Sentry (ADR-105: PII scrubbing via send-default-pii=false).
+sentry:
+  dsn: ${SENTRY_DSN:}
+  environment: ${SENTRY_ENVIRONMENT:local}
+  release: ${SENTRY_RELEASE:}
+  traces-sample-rate: ${SENTRY_TRACES_SAMPLE_RATE:0.1}
+  send-default-pii: false
