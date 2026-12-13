@@ -1,0 +1,7 @@
+version: v1
+lint:
+  use:
+    - DEFAULT
+  except:
+    # KycReviewService returns the domain messages KycFile and Download directly.
+    - RPC_RESPONSE_STANDARD_NAME

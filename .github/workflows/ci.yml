@@ -320,9 +320,10 @@ jobs:
       - name: Lint Protobuf contracts with buf
         run: |
           if [ -d contracts/proto ]; then
+            mkdir -p "$RUNNER_TEMP/buf-bin"
             curl -sSL "https://github.com/bufbuild/buf/releases/download/v1.39.0/buf-Linux-x86_64.tar.gz" \
-              | tar -xz -C /usr/local/bin buf
-            buf lint contracts/proto/
+              | tar -xz -C "$RUNNER_TEMP/buf-bin" --strip-components=2 buf/bin/buf
+            "$RUNNER_TEMP/buf-bin/buf" lint contracts/proto/
           fi
       - name: Validate AsyncAPI contracts
         run: |

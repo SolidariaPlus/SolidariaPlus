@@ -7,9 +7,6 @@ option java_multiple_files = true;
 option java_outer_classname = "SmartKycOnboardingProto";
 option go_package = "solidariaplus/membership/kyc/v1";
 
-import "google/api/annotations.proto";
-import "google/rpc/status.proto";
-
 // KycReviewService: read-only KYC files for authorized reviewers (RF-02-08).
 // A download is issued only after its access record (ADR-006).
 service KycReviewService {
