@@ -24,11 +24,11 @@
   "devDependencies": {
     "@solidariaplus/eslint-config": "workspace:*",
     "@solidariaplus/tsconfig": "workspace:*",
-    "@vitest/coverage-v8": "^5.1.1",
-    "dependency-cruiser": "^18.9.0",
-    "eslint": "^10.15.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.16.0",
     "typescript": "~6.0.3",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@solidariaplus/auth": "workspace:*"
