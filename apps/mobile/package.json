@@ -22,7 +22,7 @@
     "@solidariaplus/auth": "workspace:*",
     "@solidariaplus/member-api": "workspace:*",
     "@solidariaplus/ui": "workspace:*",
-    "expo": "~58.1.1",
+    "expo": "~59.0.0",
     "expo-build-properties": "~58.0.12",
     "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.22",
