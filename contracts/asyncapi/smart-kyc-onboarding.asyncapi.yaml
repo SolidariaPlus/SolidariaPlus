@@ -38,17 +38,33 @@ defaultContentType: application/cloudevents+json
 
 servers:
   local:
-    host: localhost:5672
-    protocol: amqp
-    description: RabbitMQ of compose.yaml (vhost solidaria).
+    host: localhost:9094
+    protocol: kafka
+    description: Kafka of compose.yaml (EXTERNAL listener, SASL_PLAINTEXT with SCRAM-SHA-512).
     security:
-      - $ref: "#/components/securitySchemes/plain"
+      - $ref: "#/components/securitySchemes/scram"
   a1:
-    host: "{brokerHost}:5672"
-    protocol: amqps
-    description: RabbitMQ of account A1, TLS with PLAIN.
+    host: "{brokerHost}:9092"
+    protocol: kafka-secure
+    description: Self-hosted Kafka of account A1 (KAN-2 ADR-122), SASL_SSL with SCRAM-SHA-512.
     variables:
       brokerHost:
+        description: Private address of the broker instance of the environment (QA or PROD).
+        default: broker.a1.solidaria.internal
+    security:
+      - $ref: "#/components/securitySchemes/scram"
+  rabbitLocal:
+    host: localhost:5672
+    protocol: amqp
+    description: RabbitMQ of compose.yaml (vhost solidaria), used only by the KycDocumentUploaded job.
+    security:
+      - $ref: "#/components/securitySchemes/plain"
+  rabbitA1:
+    host: "{rabbitHost}:5672"
+    protocol: amqps
+    description: RabbitMQ of account A1, TLS with PLAIN, used only by the KycDocumentUploaded job.
+    variables:
+      rabbitHost:
         description: Private address of the RabbitMQ instance of the environment (QA or PROD).
         default: rabbitmq.a1.solidaria.internal
     security:
@@ -165,22 +181,25 @@ operations:
     messages:
       - $ref: "#/channels/kycDocumentUploaded/messages/KycDocumentUploaded"
     bindings:
-      $ref: "#/components/operationBindings/consumer"
+      $ref: "#/components/operationBindings/queueConsumer"
 
 components:
   securitySchemes:
+    scram:
+      type: scramSha512
+      description: One SCRAM-SHA-512 user per service (infra/messaging/kafka/users.conf); ACLs in acls.conf.
     plain:
       type: plain
       description: RabbitMQ PLAIN credentials per service (vhost solidaria).
 
   channelBindings:
     sevenDayTopic:
-      amqp:
-        exchange:
-          name: solidaria.events
-          type: topic
-          durable: true
-        bindingVersion: 0.3.0
+      kafka:
+        partitions: 3
+        topicConfiguration:
+          retention.ms: 604800000
+          cleanup.policy: [delete]
+        bindingVersion: 0.5.0
     processingQueue:
       amqp:
         queue:
@@ -194,9 +213,21 @@ components:
 
   operationBindings:
     producer:
-      amqp:
-        bindingVersion: 0.3.0
+      kafka:
+        clientId:
+          type: string
+          const: smart-kyc-onboarding-service
+        bindingVersion: 0.5.0
     consumer:
+      kafka:
+        groupId:
+          type: string
+          const: smart-kyc-onboarding-service
+        clientId:
+          type: string
+          const: smart-kyc-onboarding-service
+        bindingVersion: 0.5.0
+    queueConsumer:
       amqp:
         bindingVersion: 0.3.0
 
@@ -211,10 +242,10 @@ components:
       payload:
         $ref: "#/components/schemas/KycFileReadyEvent"
       bindings:
-        amqp:
+        kafka:
           key:
             $ref: "#/components/schemas/Uuid"
-          bindingVersion: 0.3.0
+          bindingVersion: 0.5.0
       examples:
         - name: kycFileReady
           summary: KYC file ready for review
@@ -247,10 +278,10 @@ components:
       payload:
         $ref: "#/components/schemas/BondCertifiedEvent"
       bindings:
-        amqp:
+        kafka:
           key:
             $ref: "#/components/schemas/Uuid"
-          bindingVersion: 0.3.0
+          bindingVersion: 0.5.0
       examples:
         - name: bondCertified
           summary: Board certified the common bond
@@ -282,10 +313,10 @@ components:
       payload:
         $ref: "#/components/schemas/BondRejectedEvent"
       bindings:
-        amqp:
+        kafka:
           key:
             $ref: "#/components/schemas/Uuid"
-          bindingVersion: 0.3.0
+          bindingVersion: 0.5.0
       examples:
         - name: bondRejected
           summary: Board rejected the common bond
@@ -317,11 +348,11 @@ components:
       payload:
         $ref: "#/components/schemas/AuditRecordEvent"
       bindings:
-        amqp:
+        kafka:
           key:
             type: string
             description: entityId of the record.
-          bindingVersion: 0.3.0
+          bindingVersion: 0.5.0
       examples:
         - name: documentAccessed
           summary: A teller accessed a KYC document
@@ -358,10 +389,10 @@ components:
       payload:
         $ref: "#/components/schemas/SessionRevokedEvent"
       bindings:
-        amqp:
+        kafka:
           key:
             $ref: "#/components/schemas/Subject"
-          bindingVersion: 0.3.0
+          bindingVersion: 0.5.0
       examples:
         - name: signOut
           summary: A member signs out
@@ -396,8 +427,7 @@ components:
         $ref: "#/components/schemas/KycDocumentUploadedEvent"
       bindings:
         amqp:
-          key:
-            $ref: "#/components/schemas/Uuid"
+          messageType: ec.solidariaplus.membership.KycDocumentUploaded.v1
           bindingVersion: 0.3.0
       examples:
         - name: documentUploadedJob
