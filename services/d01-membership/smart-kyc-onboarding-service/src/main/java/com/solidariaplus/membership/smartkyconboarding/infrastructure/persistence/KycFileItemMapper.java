@@ -70,9 +70,10 @@ final class KycFileItemMapper {
         row.setVersion(file.version());
         row.setGsi1pk("MEMBER#" + file.memberId());
         row.setGsi1sk("FILE#" + file.openedAt());
-        if (file.status() == KycFileStatus.READY_FOR_REVIEW) {
-            row.setGsi2pk("STATUS#READY_FOR_REVIEW");
-            row.setGsi2sk("FILE#" + file.openedAt());
+        // Sparse GSI2: open files by status; the keys are removed once the file is CERTIFIED or REJECTED.
+        if (!file.status().isFinal()) {
+            row.setGsi2pk("STATUS#" + file.status());
+            row.setGsi2sk(file.updatedAt().toString());
         }
         return row;
     }

@@ -6,6 +6,9 @@ spring:
     password: ${RABBITMQ_PASSWORD:}
     ssl:
       enabled: true
+  graphql:
+    http:
+      path: /api/membership/smart-kyc-onboarding/graphql
   cloud:
     aws:
       region:
@@ -23,7 +26,8 @@ grpc:
 
 app:
   messaging:
-    rabbit-enabled: true
+    # The API release sets RABBITMQ_ENABLED=false; the worker release consumes the processing queue.
+    rabbit-enabled: ${RABBITMQ_ENABLED:true}
     kafka-enabled: true
   encryption:
     key: ${ENCRYPTION_KEY:}

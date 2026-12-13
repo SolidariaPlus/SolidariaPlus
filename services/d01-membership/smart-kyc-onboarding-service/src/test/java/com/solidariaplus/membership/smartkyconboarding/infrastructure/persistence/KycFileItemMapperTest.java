@@ -58,7 +58,7 @@ class KycFileItemMapperTest {
         assertThat(meta.getGsi1pk()).isEqualTo("MEMBER#" + MEMBER_ID);
         assertThat(meta.getGsi1sk()).isEqualTo("FILE#" + NOW);
         assertThat(meta.getGsi2pk()).isEqualTo("STATUS#READY_FOR_REVIEW");
-        assertThat(meta.getGsi2sk()).isEqualTo("FILE#" + NOW);
+        assertThat(meta.getGsi2sk()).isEqualTo(file.updatedAt().toString());
         assertThat(document.getPk()).isEqualTo("FILE#" + FILE_ID);
         assertThat(document.getSk()).isEqualTo("DOC#" + DOCUMENT_ID);
         assertThat(document.getGsi1pk()).isEqualTo("DOCUMENT#" + DOCUMENT_ID);

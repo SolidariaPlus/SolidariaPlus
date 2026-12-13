@@ -176,7 +176,7 @@ class DynamoDbKycFileAdapterTest {
         assertThat(meta.getGsi1pk()).isEqualTo("MEMBER#" + MEMBER_ID);
         assertThat(meta.getGsi1sk()).startsWith("FILE#");
         assertThat(meta.getGsi2pk()).isEqualTo("STATUS#READY_FOR_REVIEW");
-        assertThat(meta.getGsi2sk()).startsWith("FILE#");
+        assertThat(meta.getGsi2sk()).isEqualTo(readyFile().updatedAt().toString());
         assertThat(document.getGsi1pk()).isEqualTo("DOCUMENT#" + document.getDocumentId());
     }
 

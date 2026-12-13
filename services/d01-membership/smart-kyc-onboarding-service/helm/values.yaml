@@ -1,75 +1,15 @@
-# Helm values of smart-kyc-onboarding-service for the shared chart deploy/helm/solidaria-service (KAN-33).
-# The service is not deployed yet: enabled stays false until its first release.
-# Two runtime modes are supported via app.mode.runtime (ADR-004 / ADR-112):
-#   - api: GraphQL + gRPC frontend (Deployment + HPA)
-#   - worker: RabbitMQ job consumer (Deployment + KEDA on queue depth)
-# Deploy two releases of this chart, one per mode, overriding app.mode.runtime via --set.
-
-enabled: false
+# Helm values of smart-kyc-onboarding-service (API release) for the shared chart deploy/helm/solidaria-service.
+# This release also consumes the processing queue (profile default), so one release already reads documents.
+# values-worker.yaml adds a second release that scales on the queue depth (ADR-004).
+enabled: true
 nameOverride: smart-kyc-onboarding-service
 containerPort: 8082
-
-# Runtime mode: api | worker
 env:
-  APP_RUNTIME: "api"
-  SERVER_PORT: "8082"
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-opentelemetry-collector.observability.svc.cluster.local:4318/v1/traces
+  TRACE_SAMPLING_PROBABILITY: "0.1"
 
-resources:
-  requests:
-    cpu: 100m
-    memory: 384Mi
-  limits:
-    memory: 768Mi
-
-probes:
-  startup:
-    path: /actuator/health/liveness
-    failureThreshold: 30
-    periodSeconds: 5
-  liveness:
-    path: /actuator/health/liveness
-    periodSeconds: 10
-  readiness:
-    path: /actuator/health/readiness
-    periodSeconds: 5
-
-metrics:
+ingress:
   enabled: true
-  path: /actuator/prometheus
-  interval: 30s
-
-autoscaling:
-  enabled: true
-  minReplicas: 1
-  maxReplicas: 3
-  targetCPUUtilizationPercentage: 70
-
-keda:
-  enabled: false
-  minReplicaCount: 0
-  maxReplicaCount: 3
-  triggers: []
-  # Worker release example (set via --set):
-  #   keda.enabled=true
-  #   keda.triggers=[{type: rabbitmq, metadata: {queueName: smart-kyc-onboarding.processing, host: ..., port: "5672", vhost: "solidaria", queueLength: "10"}}]
-
-service:
-  type: ClusterIP
-  port: 80
-
-networkPolicy:
-  enabled: true
-  allowFromNamespaces: [observability]
-  allowFromCidrs: []
-  extraIngress: []
-
-podDisruptionBudget:
-  enabled: false
-  minAvailable: 1
-
-migrations:
-  enabled: false
-
-nodeSelector: {}
-tolerations: []
-affinity: {}
+  paths:
+    - path: /api/membership/smart-kyc-onboarding
+      pathType: Prefix

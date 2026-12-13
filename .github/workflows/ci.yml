@@ -288,7 +288,8 @@ jobs:
         run: |
           tasks=()
           for project in $PROJECTS; do tasks+=("$project:architectureTest"); done
-          ./gradlew "${tasks[@]}" --continue
+          # One retry: Maven Central sometimes answers 429 while the plugins resolve.
+          ./gradlew "${tasks[@]}" --continue || ./gradlew "${tasks[@]}" --continue
 
   contracts:
     needs: changes
