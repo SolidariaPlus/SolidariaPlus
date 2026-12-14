@@ -56,15 +56,6 @@ final class GrpcErrors {
         return build(Status.Code.INTERNAL, ErrorCode.ERROR_CODE_UNSPECIFIED, "Internal error", correlationId);
     }
 
-    /** A movement the prudential limits (N-03, N-04) stopped: the request is valid, the state forbids it. */
-    static StatusRuntimeException limitBreach(String message) {
-        return build(
-                Status.Code.FAILED_PRECONDITION,
-                ErrorCode.ERROR_CODE_VALIDATION_FAILED,
-                message,
-                UUID.randomUUID().toString());
-    }
-
     static StatusRuntimeException notFound(String message) {
         return build(
                 Status.Code.NOT_FOUND,

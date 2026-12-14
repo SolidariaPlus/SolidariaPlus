@@ -20,9 +20,6 @@ public interface AccountProjectionPort {
 
     Optional<AccountProjectionView> findByMemberId(String memberId);
 
-    /** SUM(balance_cents) of every account, for the daily reconciliation (RNF-03-05). */
-    long sumBalanceCents();
-
     /** Accounts ordered by id, strictly after {@code afterAccountId} (null for the first page). */
     java.util.List<AccountProjectionView> findPage(String afterAccountId, int limit);
 }

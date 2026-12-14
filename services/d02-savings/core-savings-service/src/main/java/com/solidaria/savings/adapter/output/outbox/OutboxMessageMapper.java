@@ -2,7 +2,6 @@ package com.solidaria.savings.adapter.output.outbox;
 
 import com.solidaria.savings.application.AccountOpenedDto;
 import com.solidaria.savings.application.AuditRecordDto;
-import com.solidaria.savings.application.LimitBreachPreventedDto;
 import com.solidaria.savings.application.MovementRecordedDto;
 import com.solidaria.savings.application.OutboxEvent;
 import tools.jackson.databind.json.JsonMapper;
@@ -44,12 +43,6 @@ final class OutboxMessageMapper {
                 data.put("recordedAt", e.recordedAt().toString());
                 yield new Message(SAVINGS_TOPIC, e.accountId(), mapper.writeValueAsString(data));
             }
-            case LimitBreachPreventedDto e -> {
-                data.put("accountRef", e.accountId());
-                data.put("limitCode", e.regulationCode());
-                data.put("preventedAt", e.occurredAt().toString());
-                yield new Message(SAVINGS_TOPIC, e.accountId(), mapper.writeValueAsString(data));
-            }
             case AuditRecordDto e -> {
                 data.put("actorRef", e.actorRef());
                 data.put("actionCode", e.actionCode());
@@ -66,7 +59,6 @@ final class OutboxMessageMapper {
         return switch (eventType) {
             case "AccountOpened" -> "com.solidaria.savings.account-opened.v1";
             case "MovementRecorded" -> "com.solidaria.savings.movement-recorded.v1";
-            case "LimitBreachPrevented" -> "com.solidaria.savings.limit-breach-prevented.v1";
             case "AuditRecord" -> "com.solidaria.audit.record.v1";
             default -> throw new IllegalArgumentException("Unknown outbox event type: " + eventType);
         };

@@ -15,14 +15,11 @@ import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.port.output.AccountEventStorePort;
 import com.solidaria.savings.application.port.output.AccountProjectionPort;
 import com.solidaria.savings.application.port.output.EligibilityReplicaPort;
-import com.solidaria.savings.application.port.output.RegulatoryParameterPort;
-import com.solidaria.savings.application.port.output.TotalDepositsControlPort;
 import com.solidaria.savings.application.query.GetAccountStatementUseCase;
 import com.solidaria.savings.domain.BusinessDate;
 import com.solidaria.savings.domain.HoldType;
 import com.solidaria.savings.domain.MemberEligibilitySnapshot;
 import com.solidaria.savings.domain.MoneyCents;
-import com.solidaria.savings.domain.RegulatoryParameterSet;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.service.EligibilityPolicy;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
@@ -303,18 +300,11 @@ class SavingsLifecycleIntegrationTest {
                 .single();
         assertThat(snapshot).isEqualTo(4_000);
         assertThat(view(m).balanceCents()).isEqualTo(5_000);
-
-        // RNF-03-05: SUM(balance_cents) == total_deposits_control
-        assertThat(projection.sumBalanceCents())
-                .isEqualTo(
-                        ctx.bean(TotalDepositsControlPort.class).currentTotal().cents());
     }
 
     @Test
-    void aStaleEligibilityHeartbeatBlocksDebitsButNeverDeposits() {
+    void aStaleEligibilityHeartbeatBlocksDebits() {
         EligibilityReplicaPort replica = ctx.bean(EligibilityReplicaPort.class);
-        RegulatoryParameterSet parameters =
-                ctx.bean(RegulatoryParameterPort.class).readCurrentParameters();
         EligibilityPolicy policy = ctx.bean(EligibilityPolicy.class);
         String member = key();
         Instant now = Instant.parse("2026-12-01T16:00:00Z");
@@ -323,8 +313,7 @@ class SavingsLifecycleIntegrationTest {
         assertThat(policy.canDebit(
                         replica.readSnapshot(member),
                         replica.lastHeartbeat(member).orElseThrow(),
-                        now,
-                        parameters))
+                        now))
                 .isTrue();
 
         replica.upsert(new MemberEligibilitySnapshot(member, true, 1), now.minusSeconds(4 * 60));
@@ -332,22 +321,19 @@ class SavingsLifecycleIntegrationTest {
         assertThat(policy.canDebit(
                         replica.readSnapshot(member),
                         replica.lastHeartbeat(member).orElseThrow(),
-                        stale,
-                        parameters))
+                        stale))
                 .isFalse();
-        assertThat(policy.canDeposit()).isTrue();
 
         replica.upsert(new MemberEligibilitySnapshot(member, false, 2), now);
         assertThat(policy.canDebit(
                         replica.readSnapshot(member),
                         replica.lastHeartbeat(member).orElseThrow(),
-                        now,
-                        parameters))
+                        now))
                 .isFalse();
     }
 
     @Test
-    void severalAccountsReconcileAgainstTheControlTotal() {
+    void severalAccountsReconcileAgainstTheirLedger() {
         List<Member> members = List.of(openAccount(), openAccount(), openAccount());
         for (int i = 0; i < members.size(); i++) {
             credit(members.get(i), 1_000L * (i + 1), T0.plusSeconds(10));
@@ -361,8 +347,9 @@ class SavingsLifecycleIntegrationTest {
                 "FEE",
                 T0.plusSeconds(20)));
 
-        assertThat(projection.sumBalanceCents())
-                .isEqualTo(
-                        ctx.bean(TotalDepositsControlPort.class).currentTotal().cents());
+        assertThat(ctx.bean(com.solidaria.savings.application.batch.RunDailyReconciliationUseCase.class)
+                        .execute()
+                        .balanced())
+                .isTrue();
     }
 }

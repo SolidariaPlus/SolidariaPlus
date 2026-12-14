@@ -12,16 +12,10 @@ public interface AccountCommandUseCase {
 
     /**
      * Result of a command. {@code status} is the outcome ({@code CREDITED}, {@code DEBITED}, {@code HELD},
-     * {@code RELEASED}) or {@code LIMIT_BREACH_PREVENTED} when a prudential limit stopped the movement; {@code id} is
-     * the movement id, or the hold id for holds.
+     * {@code RELEASED}); {@code id} is the movement id, or the hold id for holds.
      */
     record CommandOutcome(
-            String id, String accountId, String status, String message, long amountMinorUnits, Instant recordedAt) {
-
-        public boolean limitBreachPrevented() {
-            return "LIMIT_BREACH_PREVENTED".equals(status);
-        }
-    }
+            String id, String accountId, String status, String message, long amountMinorUnits, Instant recordedAt) {}
 
     /** A movement found by the idempotency key of the command that created it. */
     record MovementLookup(

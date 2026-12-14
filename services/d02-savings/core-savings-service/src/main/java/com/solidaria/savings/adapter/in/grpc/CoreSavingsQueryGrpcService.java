@@ -1,7 +1,7 @@
 package com.solidaria.savings.adapter.in.grpc;
 
-import com.solidaria.savings.application.port.in.AccountQueryUseCase;
-import com.solidaria.savings.application.port.in.ClosingBalanceSnapshotUseCase;
+import com.solidaria.savings.application.query.GetClosingBalanceSnapshotsUseCase;
+import com.solidaria.savings.application.query.GetSettlementPositionUseCase;
 import com.solidaria.savings.contract.v1.ClosingBalanceSnapshot;
 import com.solidaria.savings.contract.v1.CoreSavingsQueryServiceGrpc;
 import com.solidaria.savings.contract.v1.GetClosingBalanceSnapshotsRequest;
@@ -21,11 +21,12 @@ import org.springframework.grpc.server.service.GrpcService;
 @GrpcService
 public class CoreSavingsQueryGrpcService extends CoreSavingsQueryServiceGrpc.CoreSavingsQueryServiceImplBase {
 
-    private final AccountQueryUseCase accounts;
-    private final ClosingBalanceSnapshotUseCase snapshots;
+    private final GetSettlementPositionUseCase settlementPosition;
+    private final GetClosingBalanceSnapshotsUseCase snapshots;
 
-    public CoreSavingsQueryGrpcService(AccountQueryUseCase accounts, ClosingBalanceSnapshotUseCase snapshots) {
-        this.accounts = accounts;
+    public CoreSavingsQueryGrpcService(
+            GetSettlementPositionUseCase settlementPosition, GetClosingBalanceSnapshotsUseCase snapshots) {
+        this.settlementPosition = settlementPosition;
         this.snapshots = snapshots;
     }
 
@@ -35,14 +36,15 @@ public class CoreSavingsQueryGrpcService extends CoreSavingsQueryServiceGrpc.Cor
         reply(observer, () -> {
             GetClosingBalanceSnapshotsResponse.Builder response = GetClosingBalanceSnapshotsResponse.newBuilder();
             snapshots
-                    .getClosingBalanceSnapshots(
+                    .executeAll(
                             request.getAccountId(),
                             request.hasFrom() ? GrpcErrors.instant(request.getFrom()) : Instant.EPOCH,
                             request.hasTo() ? GrpcErrors.instant(request.getTo()) : Instant.now())
                     .forEach(snapshot -> response.addSnapshots(ClosingBalanceSnapshot.newBuilder()
-                            .setAccountId(snapshot.accountId())
+                            .setAccountId(request.getAccountId())
                             .setBalance(GrpcErrors.money(
-                                    snapshot.balanceMinorUnits().longValueExact(), snapshot.currencyCode()))
+                                    snapshot.closingBalance().minorUnits(),
+                                    snapshot.closingBalance().currencyCode()))
                             .setClosedAt(GrpcErrors.timestamp(snapshot.closedAt()))));
             return response.build();
         });
@@ -52,15 +54,18 @@ public class CoreSavingsQueryGrpcService extends CoreSavingsQueryServiceGrpc.Cor
     public void getSettlementPosition(
             GetSettlementPositionRequest request, StreamObserver<GetSettlementPositionResponse> observer) {
         reply(observer, () -> {
-            com.solidaria.savings.domain.SettlementPosition position = accounts.getSettlementPosition(
-                    request.getAccountId(), request.hasAsOf() ? GrpcErrors.instant(request.getAsOf()) : null);
+            GetSettlementPositionUseCase.SettlementPositionDto position =
+                    settlementPosition.execute(new GetSettlementPositionUseCase.GetSettlementPositionQuery(
+                            request.getAccountId(), request.hasAsOf() ? GrpcErrors.instant(request.getAsOf()) : null));
             return GetSettlementPositionResponse.newBuilder()
                     .setPosition(SettlementPosition.newBuilder()
                             .setAccountId(position.accountId())
                             .setAvailableBalance(GrpcErrors.money(
-                                    position.availableBalanceMinorUnits().longValueExact(), position.currencyCode()))
+                                    position.availableBalance().minorUnits(),
+                                    position.availableBalance().currencyCode()))
                             .setHeldBalance(GrpcErrors.money(
-                                    position.heldBalanceMinorUnits().longValueExact(), position.currencyCode()))
+                                    position.heldBalance().minorUnits(),
+                                    position.heldBalance().currencyCode()))
                             .setAsOf(GrpcErrors.timestamp(position.asOf())))
                     .build();
         });

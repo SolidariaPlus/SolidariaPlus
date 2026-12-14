@@ -11,11 +11,10 @@ hexagonal architecture (`domain`, `application`, `adapter`), checked by ArchUnit
 | Opens an account when MS-01 publishes `MemberAdmitted`                                                | ADR-093             |
 | Credits and debits an account, idempotent per `Idempotency-Key` (7-day window)                        | RF-03-03, ADR-023   |
 | Places and releases disbursement and collateral holds                                                 | ADR-016             |
-| Blocks a movement that breaks the N-03 deposit cap, and emits `LimitBreachPrevented`                  | ADR-010             |
 | Fails closed on eligibility: no replica row, `canTransact=false` or a stale heartbeat rejects a debit | ADR-002             |
 | Applies interest credits commanded by MS-04 (RabbitMQ, retries, dead-letter queue)                    | ADR-122             |
 | Serves statements, account data and the settlement position                                           | RF-03-10            |
-| Generates daily closing balances (America/Guayaquil) and reconciles balances with the control total   | RF-03-09, RNF-03-05 |
+| Generates daily closing balances (America/Guayaquil) and reconciles each balance with its ledger      | RF-03-09, RNF-03-05 |
 | Rebuilds an account projection from its events (board only)                                           | ACT-04              |
 | Revokes sessions announced by MS-17                                                                   | ADR-083             |
 
@@ -33,8 +32,8 @@ Key mechanisms:
 
 - **Event store**: `savings_account_events` is append-only. Database triggers reject `UPDATE`, `DELETE` and
   `TRUNCATE` (RNF-03-04). `(account_id, sequence_number)` is unique.
-- **Concurrency**: a writer locks the account row (`SELECT ... FOR UPDATE`) before reading anything (ADR-008). The
-  N-03 cap is checked under a lock on the single row of `total_deposits_control` (ADR-010).
+- **Concurrency**: a writer locks the account row (`SELECT ... FOR UPDATE`) before reading anything (ADR-008). There
+  are no balance or deposit limits.
 - **Transactional outbox**: use cases write events to `outbox_events` in the same transaction. A relay polls every
   200 ms with `FOR UPDATE SKIP LOCKED`, wraps each payload in a CloudEvents 1.0 envelope with W3C `traceparent`, and
   publishes to Kafka with `acks=all` and idempotence. Delivery is at least once; consumers deduplicate by event id.
@@ -141,10 +140,8 @@ pnpm exec turbo run build --filter=@solidariaplus/core-savings-service
 ## Data
 
 Flyway migration `V1__init_core_savings.sql` creates: `savings_accounts` (projection), `savings_account_events`
-(append-only), `account_holds`, `total_deposits_control` (one row), `idempotency_records`, `processed_events`,
-`outbox_events`, `member_eligibility_replica`, `eligibility_heartbeat`, `closing_balance_snapshots`,
-`regulatory_parameters` and `revoked_sessions`. The regulatory parameters are placeholders until the regulator's
-figures are loaded.
+(append-only), `account_holds`, `idempotency_records`, `processed_events`, `outbox_events`,
+`member_eligibility_replica`, `eligibility_heartbeat`, `closing_balance_snapshots` and `revoked_sessions`.
 
 ## Contracts and references
 

@@ -13,17 +13,14 @@ import com.solidaria.savings.application.port.output.ClosingSnapshotPort;
 import com.solidaria.savings.application.port.output.EligibilityReplicaPort;
 import com.solidaria.savings.application.port.output.HoldRepository;
 import com.solidaria.savings.application.port.output.ProcessedEventPort;
-import com.solidaria.savings.application.port.output.RegulatoryParameterPort;
 import com.solidaria.savings.application.port.output.RevokedSessionPort;
 import com.solidaria.savings.application.port.output.StatementQueryPort;
-import com.solidaria.savings.application.port.output.TotalDepositsControlPort;
 import com.solidaria.savings.domain.AccountStatus;
 import com.solidaria.savings.domain.BusinessDate;
 import com.solidaria.savings.domain.Hold;
 import com.solidaria.savings.domain.HoldType;
 import com.solidaria.savings.domain.MemberEligibilitySnapshot;
 import com.solidaria.savings.domain.MoneyCents;
-import com.solidaria.savings.domain.RegulatoryParameterSet;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.event.AccountCreditedEvent;
 import com.solidaria.savings.domain.event.AccountDebitedEvent;
@@ -32,7 +29,6 @@ import com.solidaria.savings.domain.event.DomainEvent;
 import com.solidaria.savings.domain.event.HoldPlacedEvent;
 import com.solidaria.savings.domain.event.InterestCreditedEvent;
 import com.solidaria.savings.support.SavingsTestContext;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -172,67 +168,6 @@ class JdbcAdaptersIntegrationTest {
         }
     }
 
-    @Test
-    void sumOfBalancesCountsEveryAccount() {
-        long before = projection.sumBalanceCents();
-        ctx.transaction().executeWithoutResult(s -> {
-            projection.saveProjection(openAccount(id(), id(), 1_111));
-            projection.saveProjection(openAccount(id(), id(), 2_222));
-        });
-
-        assertThat(projection.sumBalanceCents() - before).isEqualTo(3_333);
-    }
-
-    // ---- total deposits control ----
-
-    @Test
-    void totalDepositsAreAdjustedAndReadUnderTheRowLock() {
-        TotalDepositsControlPort control = ctx.bean(TotalDepositsControlPort.class);
-        long start = control.currentTotal().cents();
-
-        ctx.transaction().executeWithoutResult(s -> {
-            assertThat(control.readTotalDepositsCents(id()).cents()).isEqualTo(start);
-            control.adjustTotal(id(), MoneyCents.of(10_000));
-            control.adjustTotal(id(), MoneyCents.of(-2_500));
-        });
-
-        assertThat(control.currentTotal().cents()).isEqualTo(start + 7_500);
-    }
-
-    @Test
-    void totalDepositsCannotGoNegative() {
-        TotalDepositsControlPort control = ctx.bean(TotalDepositsControlPort.class);
-        long total = control.currentTotal().cents();
-
-        assertThatThrownBy(() -> ctx.transaction()
-                        .executeWithoutResult(s -> control.adjustTotal(id(), MoneyCents.of(-(total + 1)))))
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
-    void concurrentAdjustmentsOfTheControlRowLoseNothing() throws Exception {
-        TotalDepositsControlPort control = ctx.bean(TotalDepositsControlPort.class);
-        long start = control.currentTotal().cents();
-        ExecutorService pool = Executors.newFixedThreadPool(16);
-        try {
-            List<Callable<Object>> tasks = new ArrayList<>();
-            for (int i = 0; i < 64; i++) {
-                tasks.add(() -> ctx.transaction().execute(s -> {
-                    control.readTotalDepositsCents(id());
-                    control.adjustTotal(id(), MoneyCents.of(100));
-                    return null;
-                }));
-            }
-            for (Future<Object> f : pool.invokeAll(tasks)) {
-                f.get();
-            }
-        } finally {
-            pool.shutdownNow();
-        }
-
-        assertThat(control.currentTotal().cents()).isEqualTo(start + 6_400);
-    }
-
     // ---- idempotency ----
 
     @Test
@@ -356,21 +291,6 @@ class JdbcAdaptersIntegrationTest {
         assertThat(replica.refreshHeartbeat(base.plusSeconds(120), base.plusSeconds(220)))
                 .isTrue();
         assertThat(replica.lastHeartbeat(member)).contains(base.plusSeconds(220));
-    }
-
-    // ---- regulatory parameters ----
-
-    @Test
-    void regulatoryParametersComeFromTheSeededRow() {
-        RegulatoryParameterSet parameters =
-                ctx.bean(RegulatoryParameterPort.class).readCurrentParameters();
-
-        assertThat(parameters.version()).isEqualTo("1.0");
-        // Placeholder seed until the regulator publishes the real figure (see the migration)
-        assertThat(parameters.resuThreshold()).isEqualTo(MoneyCents.of(10_000_000_000L));
-        assertThat(parameters.depositCapPct()).isEqualByComparingTo(new BigDecimal("5"));
-        assertThat(parameters.eligibilityFreshnessWindow()).isEqualTo(Duration.ofMinutes(5));
-        assertThat(parameters.retentionDays()).isEqualTo(120);
     }
 
     // ---- closing snapshots / settlement position ----

@@ -87,8 +87,7 @@ class SavingsAccountTest {
                 new AccountCreditedEvent(ACCOUNT_ID, MEMBER_ID, MoneyCents.of(2000), "USD", "DESC", "idem-1", NOW));
 
         AccountDebitedEvent event = account.debit(
-                new DebitAccountCommand(ACCOUNT_ID, MEMBER_ID, MoneyCents.of(1000), "USD", "DESC", "idem-2", NOW),
-                MoneyCents.of(0));
+                new DebitAccountCommand(ACCOUNT_ID, MEMBER_ID, MoneyCents.of(1000), "USD", "DESC", "idem-2", NOW));
 
         account.apply(event);
 
@@ -97,28 +96,34 @@ class SavingsAccountTest {
     }
 
     @Test
-    void debitBelowMinBalanceThrows() {
+    void debitAboveBalanceThrows() {
         SavingsAccount account = new SavingsAccount();
         account.apply(
                 new AccountOpenedEvent(ACCOUNT_ID, MEMBER_ID, MoneyCents.of(5000), "USD", NOW, AccountStatus.ACTIVE));
 
-        assertThatThrownBy(() -> account.debit(
-                        new DebitAccountCommand(
-                                ACCOUNT_ID, MEMBER_ID, MoneyCents.of(6000), "USD", "DESC", "idem-1", NOW),
-                        MoneyCents.of(0)))
+        assertThatThrownBy(() -> account.debit(new DebitAccountCommand(
+                        ACCOUNT_ID, MEMBER_ID, MoneyCents.of(6000), "USD", "DESC", "idem-1", NOW)))
                 .isInstanceOf(NegativeBalanceException.class);
     }
 
     @Test
-    void debitBelowAvailableMinimumThrows() {
+    void debitAboveAvailableBalanceThrows() {
         SavingsAccount account = new SavingsAccount();
         account.apply(
                 new AccountOpenedEvent(ACCOUNT_ID, MEMBER_ID, MoneyCents.of(5000), "USD", NOW, AccountStatus.ACTIVE));
+        account.apply(new HoldPlacedEvent(
+                ACCOUNT_ID,
+                MEMBER_ID,
+                "hold-1",
+                HoldType.COLLATERAL,
+                MoneyCents.of(4000),
+                NOW.plusSeconds(3600),
+                "REASON",
+                "idem-0",
+                NOW));
 
-        assertThatThrownBy(() -> account.debit(
-                        new DebitAccountCommand(
-                                ACCOUNT_ID, MEMBER_ID, MoneyCents.of(4500), "USD", "DESC", "idem-1", NOW),
-                        MoneyCents.of(1000)))
+        assertThatThrownBy(() -> account.debit(new DebitAccountCommand(
+                        ACCOUNT_ID, MEMBER_ID, MoneyCents.of(2000), "USD", "DESC", "idem-1", NOW)))
                 .isInstanceOf(InsufficientAvailableBalanceException.class);
     }
 

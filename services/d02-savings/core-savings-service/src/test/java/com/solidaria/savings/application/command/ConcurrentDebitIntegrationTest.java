@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.solidaria.savings.application.AccountProjectionView;
 import com.solidaria.savings.application.port.output.AccountEventStorePort;
 import com.solidaria.savings.application.port.output.AccountProjectionPort;
-import com.solidaria.savings.application.port.output.TotalDepositsControlPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
@@ -189,24 +188,6 @@ class ConcurrentDebitIntegrationTest {
                         .orElseThrow()
                         .balanceCents())
                 .isEqualTo(6_000);
-    }
-
-    @Test
-    void controlTotalFollowsEveryCreditAndDebit() throws Exception {
-        TotalDepositsControlPort control = ctx.bean(TotalDepositsControlPort.class);
-        long before = control.currentTotal().cents();
-        Account account = openWithBalance(50_000);
-        List<Callable<DebitAccountUseCase.DebitAccountResult>> tasks = new ArrayList<>();
-        for (int i = 0; i < THREADS; i++) {
-            tasks.add(() -> debit.execute(debitOf(account, 500, key())));
-        }
-
-        runTogether(tasks);
-
-        assertThat(control.currentTotal().cents() - before).isEqualTo(50_000 - THREADS * 500L);
-        // RNF-03-05: the sum of every balance equals the control total
-        assertThat(ctx.bean(AccountProjectionPort.class).sumBalanceCents())
-                .isEqualTo(control.currentTotal().cents());
     }
 
     /** Sequences are 1..n without gaps or repeats, and replaying the stream gives the stored projection. */

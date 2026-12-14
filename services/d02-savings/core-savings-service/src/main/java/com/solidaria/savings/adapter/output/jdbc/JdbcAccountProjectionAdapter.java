@@ -81,14 +81,6 @@ public class JdbcAccountProjectionAdapter implements AccountProjectionPort {
 
     @Override
     @Transactional(readOnly = true)
-    public long sumBalanceCents() {
-        return jdbc.sql("SELECT COALESCE(SUM(balance_cents), 0) FROM savings_accounts")
-                .query(Long.class)
-                .single();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public List<AccountProjectionView> findPage(String afterAccountId, int limit) {
         if (afterAccountId == null) {
             return jdbc.sql("SELECT " + COLUMNS + " FROM savings_accounts ORDER BY account_id LIMIT :limit")

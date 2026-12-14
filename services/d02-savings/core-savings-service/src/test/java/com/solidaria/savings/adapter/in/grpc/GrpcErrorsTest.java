@@ -63,9 +63,4 @@ class GrpcErrorsTest {
         assertThat(status.getMessage()).doesNotContain("secret");
         assertThat(detail(status).getMessage()).doesNotContain("secret");
     }
-
-    @Test
-    void aLimitBreachIsAFailedPrecondition() {
-        assertThat(GrpcErrors.limitBreach("N-03").getStatus().getCode()).isEqualTo(Status.Code.FAILED_PRECONDITION);
-    }
 }

@@ -9,7 +9,6 @@ import com.solidaria.savings.application.port.output.AccountEventStorePort;
 import com.solidaria.savings.application.port.output.AccountProjectionPort;
 import com.solidaria.savings.application.port.output.IdempotencyStorePort;
 import com.solidaria.savings.application.port.output.OutboxPort;
-import com.solidaria.savings.application.port.output.TotalDepositsControlPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.event.InterestCreditedEvent;
@@ -22,8 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Credits the interest that MS-04 computed (RF-03-07). The {@code commandId} is the idempotency key: a redelivered
- * command returns the first outcome and credits nothing. Interest is not a deposit by the member, so the N-03 and N-04
- * limits do not apply; the control total still follows the balance.
+ * command returns the first outcome and credits nothing.
  */
 @Service
 public class ApplyInterestCreditUseCase {
@@ -32,7 +30,6 @@ public class ApplyInterestCreditUseCase {
     private final AccountEventStorePort eventStore;
     private final AccountProjectionPort projection;
     private final OutboxPort outbox;
-    private final TotalDepositsControlPort totalDeposits;
     private final EventReplayRebuilder replay;
 
     public ApplyInterestCreditUseCase(
@@ -40,13 +37,11 @@ public class ApplyInterestCreditUseCase {
             AccountEventStorePort eventStore,
             AccountProjectionPort projection,
             OutboxPort outbox,
-            TotalDepositsControlPort totalDeposits,
             EventReplayRebuilder replay) {
         this.idempotencyStore = idempotencyStore;
         this.eventStore = eventStore;
         this.projection = projection;
         this.outbox = outbox;
-        this.totalDeposits = totalDeposits;
         this.replay = replay;
     }
 
@@ -91,7 +86,6 @@ public class ApplyInterestCreditUseCase {
                         command.creditedAt())));
         account.apply(event);
 
-        totalDeposits.adjustTotal(memberId, command.interestAmount());
         eventStore.append(List.of(event));
         projection.saveProjection(account);
 

@@ -81,16 +81,8 @@ class SavingsAccountPropertyTest {
                         accept(
                                 account,
                                 events,
-                                account.debit(
-                                        new DebitAccountCommand(
-                                                ACCOUNT,
-                                                MEMBER,
-                                                MoneyCents.of(d.cents()),
-                                                "USD",
-                                                "WITHDRAWAL",
-                                                key(),
-                                                at),
-                                        MoneyCents.of(0)));
+                                account.debit(new DebitAccountCommand(
+                                        ACCOUNT, MEMBER, MoneyCents.of(d.cents()), "USD", "WITHDRAWAL", key(), at)));
                         modelBalance -= d.cents();
                     }
                     case Hold h -> {

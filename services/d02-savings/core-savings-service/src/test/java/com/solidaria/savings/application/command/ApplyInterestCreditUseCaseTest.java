@@ -16,7 +16,6 @@ import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.port.output.AccountEventStorePort;
 import com.solidaria.savings.application.port.output.AccountProjectionPort;
 import com.solidaria.savings.application.port.output.OutboxPort;
-import com.solidaria.savings.application.port.output.TotalDepositsControlPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
 import com.solidaria.savings.support.ApplicationFixtures;
@@ -31,7 +30,6 @@ class ApplyInterestCreditUseCaseTest {
     private AccountEventStorePort eventStore;
     private AccountProjectionPort projection;
     private OutboxPort outbox;
-    private TotalDepositsControlPort totalDeposits;
     private ApplyInterestCreditUseCase useCase;
 
     @BeforeEach
@@ -40,10 +38,9 @@ class ApplyInterestCreditUseCaseTest {
         eventStore = mock(AccountEventStorePort.class);
         projection = mock(AccountProjectionPort.class);
         outbox = mock(OutboxPort.class);
-        totalDeposits = mock(TotalDepositsControlPort.class);
         when(eventStore.loadEvents(ACCOUNT)).thenReturn(ApplicationFixtures.history(5_000));
-        useCase = new ApplyInterestCreditUseCase(
-                idempotency, eventStore, projection, outbox, totalDeposits, new EventReplayRebuilder());
+        useCase =
+                new ApplyInterestCreditUseCase(idempotency, eventStore, projection, outbox, new EventReplayRebuilder());
     }
 
     private static ApplyInterestCreditUseCase.ApplyInterestCommand command(String id, long cents) {
@@ -52,12 +49,11 @@ class ApplyInterestCreditUseCaseTest {
     }
 
     @Test
-    void creditsTheInterestAndMovesTheControlTotal() {
+    void creditsTheInterest() {
         var result = useCase.execute(command("cmd-1", 250));
 
         assertThat(result.status()).isEqualTo("INTEREST_APPLIED");
         verify(projection).lockForUpdate(ACCOUNT);
-        verify(totalDeposits).adjustTotal(MEMBER, MoneyCents.of(250));
         verify(eventStore).append(anyList());
         verify(projection).saveProjection(any());
         verify(outbox).publish(anyList());
@@ -71,7 +67,6 @@ class ApplyInterestCreditUseCaseTest {
 
         assertThat(second).isEqualTo(first);
         verify(eventStore).append(anyList());
-        verify(totalDeposits).adjustTotal(MEMBER, MoneyCents.of(250));
     }
 
     @Test

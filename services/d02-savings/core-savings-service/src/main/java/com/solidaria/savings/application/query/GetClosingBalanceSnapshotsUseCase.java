@@ -5,6 +5,7 @@ import com.solidaria.savings.application.port.output.ClosingSnapshotPort;
 import com.solidaria.savings.domain.BusinessDate;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,8 @@ public class GetClosingBalanceSnapshotsUseCase {
 
     static final int MAX_PAGE_SIZE = 500;
     static final int DEFAULT_PAGE_SIZE = 100;
+    /** About ten years of days; the range of a request is not expected to be larger. */
+    static final int MAX_SNAPSHOTS = 3_700;
 
     private final ClosingSnapshotPort snapshotPort;
 
@@ -42,6 +45,20 @@ public class GetClosingBalanceSnapshotsUseCase {
             BusinessDate businessDate, MoneyAmount closingBalance, MoneyAmount heldBalance, Instant closedAt) {}
 
     public record MoneyAmount(long minorUnits, String currencyCode) {}
+
+    /** Every snapshot of the range, read page by page until the range is complete or the cap is reached. */
+    @Transactional(readOnly = true)
+    public List<SnapshotDto> executeAll(String accountId, Instant from, Instant to) {
+        List<SnapshotDto> all = new ArrayList<>();
+        LocalDate cursor = null;
+        do {
+            GetClosingBalanceSnapshotsResult page =
+                    execute(new GetClosingBalanceSnapshotsQuery(accountId, from, to, cursor, MAX_PAGE_SIZE));
+            all.addAll(page.snapshots());
+            cursor = page.nextCursor();
+        } while (cursor != null && all.size() < MAX_SNAPSHOTS);
+        return all;
+    }
 
     @Transactional(readOnly = true)
     public GetClosingBalanceSnapshotsResult execute(GetClosingBalanceSnapshotsQuery query) {

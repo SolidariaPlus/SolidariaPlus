@@ -25,13 +25,9 @@ public class TelemetryReconciliationAlertAdapter implements ReconciliationAlertP
     }
 
     @Override
-    public void criticalMismatch(long controlTotalCents, long ledgerTotalCents, List<String> mismatchedAccounts) {
+    public void criticalMismatch(List<String> mismatchedAccounts) {
         LOG.error(
-                "CRITICAL reconciliation mismatch: total_deposits_control={} sum(balance)={} difference={}"
-                        + " mismatchedAccounts={} {}",
-                controlTotalCents,
-                ledgerTotalCents,
-                ledgerTotalCents - controlTotalCents,
+                "CRITICAL reconciliation mismatch: mismatchedAccounts={} {}",
                 mismatchedAccounts.size(),
                 mismatchedAccounts.stream().limit(MAX_LISTED_ACCOUNTS).toList());
         MeterRegistry meters = registry.getIfAvailable();

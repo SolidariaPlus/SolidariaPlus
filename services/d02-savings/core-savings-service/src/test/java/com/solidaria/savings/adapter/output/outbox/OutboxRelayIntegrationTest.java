@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.solidaria.savings.application.AccountOpenedDto;
 import com.solidaria.savings.application.AuditRecordDto;
-import com.solidaria.savings.application.LimitBreachPreventedDto;
 import com.solidaria.savings.application.MovementRecordedDto;
 import com.solidaria.savings.application.OutboxEvent;
 import com.solidaria.savings.application.port.output.OutboxPort;
@@ -133,36 +132,24 @@ class OutboxRelayIntegrationTest {
         stageAlone(
                 new MovementRecordedDto(
                         "mv-1", account, "member-2", MoneyCents.of(12_345), "USD", "DEPOSIT", "k1", NOW),
-                new LimitBreachPreventedDto(account, "member-2", "N-04", "RESU", NOW),
                 new AuditRecordDto("member-2", "ACCOUNT_CREDITED", account, NOW, "corr-1"));
 
-        assertThat(drain(relay)).isEqualTo(3);
+        assertThat(drain(relay)).isEqualTo(2);
 
         List<ConsumerRecord<String, String>> savings = KafkaTestSupport.consume(
                         "core-savings.events",
                         Duration.ofSeconds(20),
-                        r -> r.stream().filter(x -> account.equals(x.key())).count() >= 2)
+                        r -> r.stream().anyMatch(x -> account.equals(x.key())))
                 .stream()
                 .filter(r -> account.equals(r.key()))
                 .toList();
-        assertThat(savings).hasSize(2);
-        JsonNode movement = savings.stream()
-                .map(r -> JSON.readTree(r.value()))
-                .filter(e -> e.path("type").asString().endsWith("movement-recorded.v1"))
-                .findFirst()
-                .orElseThrow();
+        assertThat(savings).hasSize(1);
+        JsonNode movement = JSON.readTree(savings.getFirst().value());
+        assertThat(movement.path("type").asString()).endsWith("movement-recorded.v1");
         assertThat(movement.path("data").propertyNames())
                 .containsExactlyInAnyOrder(
                         "movementRef", "accountRef", "amountMinorUnits", "currencyCode", "recordedAt");
         assertThat(movement.path("data").path("amountMinorUnits").asLong()).isEqualTo(12_345);
-        JsonNode breach = savings.stream()
-                .map(r -> JSON.readTree(r.value()))
-                .filter(e -> e.path("type").asString().endsWith("limit-breach-prevented.v1"))
-                .findFirst()
-                .orElseThrow();
-        assertThat(breach.path("data").propertyNames())
-                .containsExactlyInAnyOrder("accountRef", "limitCode", "preventedAt");
-        assertThat(breach.path("data").path("limitCode").asString()).isEqualTo("N-04");
 
         JsonNode audit =
                 JSON.readTree(recordsOfKey("audit.records", account).getFirst().value());

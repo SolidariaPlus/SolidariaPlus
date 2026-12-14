@@ -72,17 +72,6 @@ CREATE TABLE account_holds (
 CREATE INDEX idx_account_holds_account_status ON account_holds (account_id, status);
 CREATE INDEX idx_account_holds_loan ON account_holds (loan_id) WHERE loan_id IS NOT NULL;
 
--- Single-row ledger control for the atomic N-03 cap (ADR-010). Always read with SELECT ... FOR UPDATE.
-CREATE TABLE total_deposits_control (
-    id          INTEGER PRIMARY KEY,
-    total_cents BIGINT      NOT NULL DEFAULT 0,
-    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT ck_total_deposits_control_single_row CHECK (id = 1),
-    CONSTRAINT ck_total_deposits_control_non_negative CHECK (total_cents >= 0)
-);
-
-INSERT INTO total_deposits_control (id, total_cents) VALUES (1, 0);
-
 -- Idempotency records (ADR-023). The expiry index serves the 7-day cleanup.
 CREATE TABLE idempotency_records (
     idempotency_key     VARCHAR(100) PRIMARY KEY,
@@ -146,26 +135,6 @@ CREATE TABLE closing_balance_snapshots (
     closed_at     TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (account_id, business_date)
 );
-
--- Versioned regulatory parameters (single row; N-03 cap, N-04 RESU threshold).
-CREATE TABLE regulatory_parameters (
-    id                                   INTEGER PRIMARY KEY,
-    version                              VARCHAR(50)   NOT NULL,
-    resu_threshold_cents                 BIGINT        NOT NULL,
-    deposit_cap_pct                      NUMERIC(5, 2) NOT NULL,
-    deposit_cap_floor_cents              BIGINT        NOT NULL,
-    min_balance_cents                    BIGINT        NOT NULL,
-    retention_days                       INTEGER       NOT NULL,
-    eligibility_freshness_window_minutes INTEGER       NOT NULL,
-    updated_at                           TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
-    CONSTRAINT ck_regulatory_parameters_single_row CHECK (id = 1)
-);
-
-INSERT INTO regulatory_parameters (
-    id, version, resu_threshold_cents, deposit_cap_pct, deposit_cap_floor_cents,
-    min_balance_cents, retention_days, eligibility_freshness_window_minutes)
--- Placeholders until the regulator's figures are loaded: the N-03 cap only applies once the total reaches the floor.
-VALUES (1, '1.0', 10000000000, 5.00, 1000000000, 0, 120, 5);
 
 -- Revoked sessions (ADR-083). Rows live as long as the token they revoke.
 CREATE TABLE revoked_sessions (

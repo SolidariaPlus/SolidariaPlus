@@ -19,13 +19,11 @@ import com.solidaria.savings.application.port.output.AccountEventStorePort;
 import com.solidaria.savings.application.port.output.AccountProjectionPort;
 import com.solidaria.savings.application.port.output.ClosingSnapshotPort;
 import com.solidaria.savings.application.port.output.StatementQueryPort;
-import com.solidaria.savings.domain.AccountStatus;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.exception.HoldNotFoundException;
 import com.solidaria.savings.domain.exception.InsufficientAvailableBalanceException;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
 import com.solidaria.savings.support.ApplicationFixtures;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -54,45 +52,14 @@ class QueryAdaptersTest {
                         new AccountProjectionView(ACCOUNT, "mem", 9_000, 2_000, 7_000, "ACTIVE", 4, NOW, NOW)));
     }
 
-    private AccountQueryUseCaseImpl accountQueries() {
-        return new AccountQueryUseCaseImpl(
-                projection,
-                eventStore,
-                new EventReplayRebuilder(),
-                new GetSettlementPositionUseCase(projection, snapshots, statementQuery));
-    }
-
     @Test
-    void theAccountComesFromTheProjection() {
-        var account = accountQueries().getAccount(ACCOUNT);
+    void theLivePositionUsesTheProjection() {
+        var position = new GetSettlementPositionUseCase(projection, snapshots, statementQuery)
+                .execute(new GetSettlementPositionUseCase.GetSettlementPositionQuery(ACCOUNT, null));
 
-        assertThat(account.getStatus()).isEqualTo(AccountStatus.ACTIVE);
-        assertThat(account.getAvailableBalanceMinorUnits().longValue()).isEqualTo(7_000);
-        assertThat(account.getHeldBalanceMinorUnits().longValue()).isEqualTo(2_000);
-    }
-
-    @Test
-    void activeHoldsAreReplayedFromTheLedger() {
-        when(eventStore.loadEvents(ACCOUNT)).thenReturn(ApplicationFixtures.history(5_000));
-
-        assertThat(accountQueries().getActiveHolds(ACCOUNT)).isEmpty();
-    }
-
-    @Test
-    void anUnknownAccountHasNoHoldsToShow() {
-        when(projection.findByAccountId("missing")).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> accountQueries().getActiveHolds("missing"))
-                .isInstanceOf(SavingsApplicationException.class);
-    }
-
-    @Test
-    void theLivePositionAndClosingBalanceUseTheProjection() {
-        var position = accountQueries().getSettlementPosition(ACCOUNT, null);
-
-        assertThat(position.availableBalanceMinorUnits().longValue()).isEqualTo(7_000);
-        assertThat(position.heldBalanceMinorUnits().longValue()).isEqualTo(2_000);
-        assertThat(accountQueries().getClosingBalance(ACCOUNT, null)).isEqualByComparingTo(new BigDecimal("90.00"));
+        assertThat(position.availableBalance().minorUnits()).isEqualTo(7_000);
+        assertThat(position.heldBalance().minorUnits()).isEqualTo(2_000);
+        assertThat(position.totalBalance().minorUnits()).isEqualTo(9_000);
     }
 
     @Test
@@ -100,12 +67,12 @@ class QueryAdaptersTest {
         var first = new ClosingSnapshotView(ACCOUNT, LocalDate.of(2026, 12, 1), 100, 0, "USD", NOW);
         var second = new ClosingSnapshotView(ACCOUNT, LocalDate.of(2026, 12, 2), 200, 0, "USD", NOW);
         when(snapshots.find(eq(ACCOUNT), any(), any(), eq(null), anyInt())).thenReturn(List.of(first, second));
-        var useCase = new ClosingBalanceSnapshotUseCaseImpl(new GetClosingBalanceSnapshotsUseCase(snapshots));
 
-        var all = useCase.getClosingBalanceSnapshots(ACCOUNT, NOW.minusSeconds(86_400 * 3), NOW);
+        var all =
+                new GetClosingBalanceSnapshotsUseCase(snapshots).executeAll(ACCOUNT, NOW.minusSeconds(86_400 * 3), NOW);
 
         assertThat(all).hasSize(2);
-        assertThat(all.get(1).balanceMinorUnits().longValue()).isEqualTo(200);
+        assertThat(all.get(1).closingBalance().minorUnits()).isEqualTo(200);
     }
 
     @Test

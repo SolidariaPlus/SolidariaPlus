@@ -81,7 +81,6 @@ class AccountCommandUseCaseImplTest {
         CommandOutcome outcome = useCase.debitAccount(ACCOUNT, 700, "USD", "FEE", "key-2", "actor");
 
         assertThat(outcome.status()).isEqualTo("DEBITED");
-        assertThat(outcome.limitBreachPrevented()).isFalse();
     }
 
     @Test

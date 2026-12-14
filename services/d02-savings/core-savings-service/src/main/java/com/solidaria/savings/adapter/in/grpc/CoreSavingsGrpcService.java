@@ -46,7 +46,6 @@ public class CoreSavingsGrpcService extends CoreSavingsCommandServiceGrpc.CoreSa
                     request.getDescriptionCode(),
                     metadata.getIdempotencyKey(),
                     metadata.getActorRef());
-            rejectIfLimitBreach(outcome);
             return CreditAccountResponse.newBuilder()
                     .setMovement(movement(outcome, request.getAmount().getCurrencyCode()))
                     .build();
@@ -64,7 +63,6 @@ public class CoreSavingsGrpcService extends CoreSavingsCommandServiceGrpc.CoreSa
                     request.getDescriptionCode(),
                     metadata.getIdempotencyKey(),
                     metadata.getActorRef());
-            rejectIfLimitBreach(outcome);
             return DebitAccountResponse.newBuilder()
                     .setMovement(movement(outcome, request.getAmount().getCurrencyCode()))
                     .build();
@@ -121,12 +119,6 @@ public class CoreSavingsGrpcService extends CoreSavingsCommandServiceGrpc.CoreSa
                     .setHold(hold(outcome, "USD", null))
                     .build();
         });
-    }
-
-    private static void rejectIfLimitBreach(CommandOutcome outcome) {
-        if (outcome.limitBreachPrevented()) {
-            throw GrpcErrors.limitBreach(outcome.message());
-        }
     }
 
     private static MovementResult movement(CommandOutcome outcome, String currencyCode) {

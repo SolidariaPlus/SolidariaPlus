@@ -145,14 +145,13 @@ public class SavingsAccount {
     /**
      * Debits the account. Emits an AccountDebitedEvent.
      *
-     * @param command      the debit command
-     * @param minBalance   the minimum balance that must remain available
+     * @param command the debit command
      * @return the domain event
-     * @throws InvalidAccountStateException      if account is not active
-     * @throws InsufficientAvailableBalanceException if available balance is below minimum
-     * @throws NegativeBalanceException if the resulting balance would be negative
+     * @throws InvalidAccountStateException          if account is not active
+     * @throws InsufficientAvailableBalanceException if the available balance (net of holds) is below the amount
+     * @throws NegativeBalanceException              if the resulting balance would be negative
      */
-    public AccountDebitedEvent debit(DebitAccountCommand command, MoneyCents minBalance) {
+    public AccountDebitedEvent debit(DebitAccountCommand command) {
         requireActive(command.accountId());
 
         MoneyCents resultingBalance = balanceCents.subtract(command.amount());
@@ -160,9 +159,8 @@ public class SavingsAccount {
             throw new NegativeBalanceException(resultingBalance);
         }
 
-        MoneyCents resultingAvailable = availableCents.subtract(command.amount());
-        if (resultingAvailable.compareTo(minBalance) < 0) {
-            throw new InsufficientAvailableBalanceException(availableCents, minBalance);
+        if (command.amount().compareTo(availableCents) > 0) {
+            throw new InsufficientAvailableBalanceException(availableCents, command.amount());
         }
 
         return new AccountDebitedEvent(

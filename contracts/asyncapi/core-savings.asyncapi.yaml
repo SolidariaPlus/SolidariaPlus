@@ -51,8 +51,6 @@ channels:
         $ref: "#/components/messages/AccountOpened"
       MovementRecorded:
         $ref: "#/components/messages/MovementRecorded"
-      LimitBreachPrevented:
-        $ref: "#/components/messages/LimitBreachPrevented"
   auditRecords:
     address: audit.records
     servers:
@@ -119,12 +117,6 @@ operations:
       $ref: "#/channels/coreSavingsEvents"
     messages:
       - $ref: "#/channels/coreSavingsEvents/messages/MovementRecorded"
-  publishLimitBreachPrevented:
-    action: send
-    channel:
-      $ref: "#/channels/coreSavingsEvents"
-    messages:
-      - $ref: "#/channels/coreSavingsEvents/messages/LimitBreachPrevented"
   publishAuditRecord:
     action: send
     channel:
@@ -167,10 +159,6 @@ components:
       name: MovementRecorded
       payload:
         $ref: "#/components/schemas/MovementRecordedEvent"
-    LimitBreachPrevented:
-      name: LimitBreachPrevented
-      payload:
-        $ref: "#/components/schemas/LimitBreachPreventedEvent"
     AuditRecord:
       name: AuditRecord
       payload:
@@ -365,25 +353,6 @@ components:
                   minLength: 3
                   maxLength: 3
                 recordedAt:
-                  type: string
-                  format: date-time
-              additionalProperties: false
-    LimitBreachPreventedEvent:
-      allOf:
-        - $ref: "#/components/schemas/CloudEvent"
-        - type: object
-          properties:
-            type:
-              const: com.solidaria.savings.limit-breach-prevented.v1
-            data:
-              type: object
-              required: [accountRef, limitCode, preventedAt]
-              properties:
-                accountRef:
-                  type: string
-                limitCode:
-                  type: string
-                preventedAt:
                   type: string
                   format: date-time
               additionalProperties: false
