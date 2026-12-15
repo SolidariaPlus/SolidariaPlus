@@ -1,6 +1,6 @@
 import { parseRuntimeConfig, type AuthRuntimeConfig } from "@solidariaplus/auth";
 
-// Injected by electron.vite.config.ts from environments/<env>.json.
+// Injected by electron.vite.config.ts from scripts/environment.mjs.
 declare const __SOLIDARIA_CONFIG__: unknown;
 declare const __SOLIDARIA_APP_ID__: string;
 

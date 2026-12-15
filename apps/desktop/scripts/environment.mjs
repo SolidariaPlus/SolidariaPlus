@@ -13,10 +13,12 @@ export function resolveEnvironment(env = process.env) {
   const app = APPS[name];
   if (!app) throw new Error(`SOLIDARIA_ENV must be dev, qa or prod, not "${name}"`);
 
-  const file = JSON.parse(
-    readFileSync(new URL(`../environments/${name}.json`, import.meta.url), "utf8"),
-  );
-  // CI passes the invoke URL of the HTTP API, read from SSM, because it changes with the account.
+  // Only dev has a committed URL (localhost). QA and Production get the invoke URL of the HTTP API
+  // from the PUBLIC_ORIGIN variable of their GitHub environment, because it belongs to the account.
+  const file =
+    name === "dev"
+      ? JSON.parse(readFileSync(new URL("../environments/dev.json", import.meta.url), "utf8"))
+      : {};
   const origin = env["SOLIDARIA_PUBLIC_ORIGIN"]?.replace(/\/+$/, "");
   const issuer = origin ? `${origin}/auth` : file.issuer;
   const apiEndpoint = origin ? `${origin}/api` : file.apiEndpoint;
