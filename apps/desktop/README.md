@@ -8,7 +8,7 @@ Gateway of each environment. The only release artifact is a Windows x64 installe
 
 ```
 apps/desktop
-├── environments/      Server URLs of dev, qa and prod
+├── environments/      Server URL of dev (qa and prod come from SOLIDARIA_PUBLIC_ORIGIN)
 ├── scripts/           environment.mjs, dist.mjs (installer), e2e.mjs
 ├── src/main/          Electron main process: sign-in window, session, API calls, IPC
 ├── src/preload/       The bridge exposed to the renderer
@@ -31,10 +31,14 @@ The server is compiled into the application, so an installed app cannot be point
 | Environment | Servers                                                 | Application name  |
 | ----------- | ------------------------------------------------------- | ----------------- |
 | dev         | Local, through the web dev server at `localhost:5173`   | SolidariaPlus Dev |
-| qa          | QA HTTP API (`environments/qa.json`, or SSM in CI)      | SolidariaPlus QA  |
+| qa          | QA HTTP API; requires `SOLIDARIA_PUBLIC_ORIGIN`         | SolidariaPlus QA  |
 | prod        | Production HTTP API; requires `SOLIDARIA_PUBLIC_ORIGIN` | SolidariaPlus     |
 
 The three install side by side and do not share the session.
+
+No qa or prod URL is committed, because it belongs to the AWS account. The pipeline passes the
+`PUBLIC_ORIGIN` variable of the `qa` or `production` GitHub environment (`gh variable set PUBLIC_ORIGIN
+--env qa --body <invoke URL>`); a local build sets `SOLIDARIA_PUBLIC_ORIGIN` itself.
 
 ## Development
 
@@ -51,7 +55,7 @@ proxy plays the role of the gateway (MS-01 only accepts tokens issued by `localh
 To develop against QA instead, without any local service:
 
 ```powershell
-$env:SOLIDARIA_ENV = "qa"; pnpm --filter @solidariaplus/desktop dev
+$env:SOLIDARIA_ENV = "qa"; $env:SOLIDARIA_PUBLIC_ORIGIN = "https://<qa-api-host>"; pnpm --filter @solidariaplus/desktop dev
 ```
 
 | Goal                 | Command (`pnpm --filter @solidariaplus/desktop …`) |
@@ -59,7 +63,7 @@ $env:SOLIDARIA_ENV = "qa"; pnpm --filter @solidariaplus/desktop dev
 | Lint and types       | `lint`, `typecheck`                                |
 | Unit tests           | `test`                                             |
 | End-to-end tests     | `test:e2e`                                         |
-| QA installer         | `dist:qa` → `dist/solidariaplus-qa-v0.0.0.exe`     |
+| QA installer         | `dist:qa` (set `SOLIDARIA_PUBLIC_ORIGIN`)          |
 | Production installer | `dist:prod` (set `SOLIDARIA_PUBLIC_ORIGIN`)        |
 
 The installer is not code signed: Windows SmartScreen warns on first run ("More info" → "Run

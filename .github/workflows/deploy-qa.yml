@@ -306,8 +306,9 @@ jobs:
       - name: Smoke test
         run: .github/scripts/smoke.sh qa web
 
-  # The URL of the HTTP API belongs to the account, so its runner reads it. The APK is built on a
-  # GitHub-hosted runner, which has the Android SDK, and returns to the account runner to be stored.
+  # The URL of the HTTP API belongs to the account: it is the PUBLIC_ORIGIN variable of the qa
+  # environment, never a committed file. The APK is built on a GitHub-hosted runner, which has the
+  # Android SDK, and returns to the account runner to be stored.
   mobile-target:
     needs: affected
     if: needs.affected.outputs.mobile == 'true'
@@ -323,9 +324,11 @@ jobs:
           slot: A1
       - name: Public origin of QA
         id: target
+        env:
+          PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
         run: |
-          origin=$(aws ssm get-parameter --name /solidaria/qa/a1/platform/http-api-endpoint --query Parameter.Value --output text)
-          echo "origin=${origin%/}" >> "$GITHUB_OUTPUT"
+          [[ "$PUBLIC_ORIGIN" == https://* ]] || { echo "::error::Set the variable PUBLIC_ORIGIN of the qa environment to the https invoke URL of the HTTP API (apps/mobile/README.md)"; exit 1; }
+          echo "origin=${PUBLIC_ORIGIN%/}" >> "$GITHUB_OUTPUT"
 
   mobile-build:
     needs: mobile-target
@@ -415,7 +418,8 @@ jobs:
           aws ssm put-parameter --overwrite --type String --name /solidaria/qa/a1/deploy/mobile/version --value "$VERSION" >/dev/null
 
   # The Windows installer needs a Windows runner, and the URL and the bucket belong to the account:
-  # the account runner reads the origin and the version, and stores what the Windows runner built.
+  # the account runner checks the origin (variable PUBLIC_ORIGIN) and reads the version, and stores
+  # what the Windows runner built.
   desktop-target:
     needs: affected
     if: needs.affected.outputs.desktop == 'true'
@@ -434,11 +438,13 @@ jobs:
           slot: A1
       - name: Public origin of QA and version
         id: target
+        env:
+          PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
         run: |
           set -euo pipefail
-          origin=$(aws ssm get-parameter --name /solidaria/qa/a1/platform/http-api-endpoint --query Parameter.Value --output text)
+          [[ "$PUBLIC_ORIGIN" == https://* ]] || { echo "::error::Set the variable PUBLIC_ORIGIN of the qa environment to the https invoke URL of the HTTP API (apps/desktop/README.md)"; exit 1; }
           version=$(.github/scripts/version.sh desktop apps/desktop packages pnpm-lock.yaml)
-          echo "origin=${origin%/}" >> "$GITHUB_OUTPUT"
+          echo "origin=${PUBLIC_ORIGIN%/}" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   desktop-build:

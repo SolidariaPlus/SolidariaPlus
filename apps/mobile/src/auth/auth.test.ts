@@ -1,7 +1,6 @@
 import { createAuthClient, MemoryRefreshTokenVault } from "@solidariaplus/auth";
 import type { AuthorizationTransaction } from "@solidariaplus/auth";
 import * as WebBrowser from "expo-web-browser";
-import qa from "../../environments/qa.json";
 import { loadConfig } from "../config/runtime-config";
 import { createMobileFetch } from "./mobile-fetch";
 import { createPlatformAdapter, SignInCancelled } from "./platform-adapter";
@@ -13,6 +12,11 @@ declare const btoa: (value: string) => string;
 
 const openAuthSession = jest.mocked(WebBrowser.openAuthSessionAsync);
 const config = loadConfig({}, true);
+// What a release build receives from SOLIDARIA_PUBLIC_ORIGIN; no real environment is committed.
+const qa = {
+  issuer: "https://qa.example.test/auth",
+  apiEndpoint: "https://qa.example.test/api",
+};
 
 const crypto = {
   randomBytes: (length: number) => new Uint8Array(length).fill(7),

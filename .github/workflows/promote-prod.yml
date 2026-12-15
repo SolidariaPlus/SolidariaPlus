@@ -156,9 +156,11 @@ jobs:
           slot: A1
       - name: Public origin of Production
         id: target
+        env:
+          PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
         run: |
-          origin=$(aws ssm get-parameter --name /solidaria/prod/a1/platform/http-api-endpoint --query Parameter.Value --output text)
-          echo "origin=${origin%/}" >> "$GITHUB_OUTPUT"
+          [[ "$PUBLIC_ORIGIN" == https://* ]] || { echo "::error::Set the variable PUBLIC_ORIGIN of the production environment to the https invoke URL of the HTTP API (apps/mobile/README.md)"; exit 1; }
+          echo "origin=${PUBLIC_ORIGIN%/}" >> "$GITHUB_OUTPUT"
 
   mobile-build:
     needs: [verify, mobile-target]
@@ -250,9 +252,11 @@ jobs:
           slot: A1
       - name: Public origin of Production
         id: target
+        env:
+          PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
         run: |
-          origin=$(aws ssm get-parameter --name /solidaria/prod/a1/platform/http-api-endpoint --query Parameter.Value --output text)
-          echo "origin=${origin%/}" >> "$GITHUB_OUTPUT"
+          [[ "$PUBLIC_ORIGIN" == https://* ]] || { echo "::error::Set the variable PUBLIC_ORIGIN of the production environment to the https invoke URL of the HTTP API (apps/desktop/README.md)"; exit 1; }
+          echo "origin=${PUBLIC_ORIGIN%/}" >> "$GITHUB_OUTPUT"
 
   desktop-build:
     needs: [verify, desktop-target]

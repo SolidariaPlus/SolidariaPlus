@@ -25,15 +25,11 @@ const buildMobile = join(buildRoot, "apps/mobile");
 const MARKER = ".solidaria-build-copy";
 
 const environmentName = process.argv[2];
-const environmentFile = join(mobileDir, "environments", `${environmentName}.json`);
-// A pipeline passes the origin it read from the account, which wins over the committed file.
-const origin = process.env.SOLIDARIA_PUBLIC_ORIGIN;
-if (!environmentName || (!origin && !existsSync(environmentFile))) {
-  throw new Error(`Usage: build-apk.mjs <environment>; no file ${environmentFile}`);
-}
-const environment = origin
-  ? { issuer: `${origin}/auth`, apiEndpoint: `${origin}/api` }
-  : JSON.parse(readFileSync(environmentFile, "utf8"));
+// No URL is committed: the pipeline passes the PUBLIC_ORIGIN variable of its GitHub environment.
+const origin = process.env.SOLIDARIA_PUBLIC_ORIGIN?.replace(/\/+$/, "");
+if (!environmentName) throw new Error("Usage: build-apk.mjs <environment>");
+if (!origin) throw new Error(`The ${environmentName} build needs SOLIDARIA_PUBLIC_ORIGIN`);
+const environment = { issuer: `${origin}/auth`, apiEndpoint: `${origin}/api` };
 for (const key of ["issuer", "apiEndpoint"]) {
   if (!environment[key]?.startsWith("https://")) throw new Error(`${key} must be an https URL`);
 }
