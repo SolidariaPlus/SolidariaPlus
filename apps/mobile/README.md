@@ -13,7 +13,6 @@ Android app for members, built with Expo and React Native. Staff accounts get "a
 apps/mobile/
 ├── app.json          # Expo config: package, scheme, icons, plugins
 ├── assets/           # launcher icons
-├── environments/     # public URLs per environment (qa.json)
 ├── scripts/          # APK build and signing key
 └── src/
     ├── auth/         # session, PKCE, secure storage
@@ -76,9 +75,12 @@ apps cannot be updated.
 
 ### QA
 
-URLs come from `environments/qa.json`.
+No URL is committed: it belongs to the AWS account. The pipeline passes the `PUBLIC_ORIGIN` variable
+of the `qa` GitHub environment (set it with `gh variable set PUBLIC_ORIGIN --env qa --body <invoke URL>`;
+the value is the SSM parameter `/solidaria/qa/a1/platform/http-api-endpoint`). A local build sets it too.
 
 ```powershell
+$env:SOLIDARIA_PUBLIC_ORIGIN="https://<qa-api-host>"
 $env:SOLIDARIA_VERSION="1.0.0"   # default: 0.0.0
 pnpm --filter @solidariaplus/mobile apk:qa
 adb install -r apps\mobile\dist\solidariaplus-qa-v1.0.0.apk
