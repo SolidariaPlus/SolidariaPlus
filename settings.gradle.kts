@@ -1,8 +1,11 @@
 rootProject.name = "solidariaplus"
 
+// Google's copy of Maven Central goes first: Maven Central answers 429 to the shared runner
+// addresses of GitHub. The other repositories cover what the copy does not have.
 pluginManagement {
     includeBuild("build-logic")
     repositories {
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         gradlePluginPortal()
         mavenCentral()
     }
@@ -11,6 +14,7 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
     repositories {
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }
 }

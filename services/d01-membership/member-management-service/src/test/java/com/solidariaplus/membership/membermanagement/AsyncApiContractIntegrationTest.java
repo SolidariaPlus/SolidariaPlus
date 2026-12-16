@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -30,6 +31,7 @@ import org.springframework.kafka.core.KafkaTemplate;
  * Producers and consumers against contracts/asyncapi (ADR-050): what MS-01 puts on Kafka is
  * validated with the schemas, and what it consumes is driven by the examples of the contract.
  */
+@Tag("contract")
 class AsyncApiContractIntegrationTest extends AcceptanceTestBase {
     private static final Path CONTRACTS = Path.of(System.getProperty("contracts.dir", "../../../contracts"));
 

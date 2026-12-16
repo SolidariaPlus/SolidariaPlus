@@ -3,10 +3,16 @@
 # from AWS; the member credentials come from the environment of the job.
 #
 #   tests/load/run.sh qa <identity-access|member-eligibility|both>
+#   tests/load/run.sh prod identity-access
+#
+# Production takes only identity-access: it reads public endpoints and signs nobody in.
 set -euo pipefail
 ENVIRONMENT="$1"
 WHICH="${2:-both}"
-[ "$ENVIRONMENT" = qa ] || { echo "Load tests run in QA only"; exit 1; }
+case "$ENVIRONMENT:$WHICH" in
+  qa:* | prod:identity-access) ;;
+  *) echo "Load tests run in QA; Production takes only identity-access"; exit 1 ;;
+esac
 
 BASE_URL="$(aws ssm get-parameter --name "/solidaria/${ENVIRONMENT}/a1/platform/http-api-endpoint" \
   --query Parameter.Value --output text)"

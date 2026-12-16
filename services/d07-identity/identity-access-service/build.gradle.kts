@@ -35,7 +35,15 @@ val domainCoverage =
         description = "Requires 80 % line coverage of the domain layer (RNF-MNT-02)."
         group = LifecycleBasePlugin.VERIFICATION_GROUP
         dependsOn(tasks.named("test"))
-        executionData.setFrom(layout.buildDirectory.file("jacoco/test.exec"))
+        mustRunAfter("unitTest", "integrationTest", "contractTest")
+        executionData.setFrom(
+            layout.buildDirectory.files(
+                "jacoco/test.exec",
+                "jacoco/unitTest.exec",
+                "jacoco/integrationTest.exec",
+                "jacoco/contractTest.exec",
+            ),
+        )
         sourceDirectories.setFrom(
             sourceSets.main
                 .get()

@@ -139,6 +139,33 @@ jobs:
       - name: Smoke tests
         run: .github/scripts/smoke.sh prod "$SERVICE"
 
+  # Short k6 pass over the public read endpoints of MS-17 (discovery, JWKS and one 401), about 600
+  # requests. It runs after the deployment: a failure reports it and does not roll back.
+  load:
+    name: Load test · k6 (production)
+    needs: [verify, promote]
+    if: contains(needs.verify.outputs.services, '"identity-access-service"')
+    runs-on: [self-hosted, prod-A1]
+    environment: production
+    timeout-minutes: 15
+    env:
+      RATE: "10"
+      DURATION: 60s
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: prod
+          slot: A1
+      - name: k6 against the HTTP API of Production
+        run: bash tests/load/run.sh prod identity-access
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-summary-production
+          path: k6-report
+          if-no-files-found: ignore
+
   # The URL is compiled into the APK, so Production builds its own from the code and the version
   # released in QA (git tag mobile-v<version>).
   mobile-target:
