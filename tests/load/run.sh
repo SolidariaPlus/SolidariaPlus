@@ -2,11 +2,14 @@
 # Runs the k6 script of identity-access-service against a deployed environment (KAN-98). The URL
 # and the origin header come from AWS.
 #
-#   tests/load/run.sh qa identity-access
+#   tests/load/run.sh <qa|prod> identity-access
 set -euo pipefail
 ENVIRONMENT="$1"
 SCRIPT="${2:-identity-access}"
-[ "$ENVIRONMENT" = qa ] || { echo "Load tests run in QA only"; exit 1; }
+case "$ENVIRONMENT" in
+  qa | prod) ;;
+  *) echo "Unknown environment ${ENVIRONMENT}"; exit 1 ;;
+esac
 [ -f "tests/load/${SCRIPT}.js" ] || { echo "Unknown script ${SCRIPT}"; exit 1; }
 
 BASE_URL="$(aws ssm get-parameter --name "/solidaria/${ENVIRONMENT}/a1/platform/http-api-endpoint" \

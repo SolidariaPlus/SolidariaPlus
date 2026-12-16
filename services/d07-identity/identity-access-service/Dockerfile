@@ -11,6 +11,8 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app
 # Fixed OS packages that the base image does not carry yet (Trivy).
 RUN apt-get update && apt-get -y --no-install-recommends upgrade && rm -rf /var/lib/apt/lists/*
+# The base image brings pebble, which nothing here runs and apt cannot update (not a package).
+RUN rm -f /usr/bin/pebble
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app app
 COPY --from=builder /workspace/services/d07-identity/identity-access-service/build/libs/app.jar app.jar
 USER 10001:10001

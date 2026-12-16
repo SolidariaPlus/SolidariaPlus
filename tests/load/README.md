@@ -11,4 +11,5 @@ Sign-in is not in the load, so password hashing is not measured.
 Optional: `RATE`, `DURATION`, `VUS`, `MAX_VUS`, `P95_MS`. A quick check: `RATE=5 DURATION=1m`.
 
 - `deploy-qa` runs a short pass (see its `load` job) after the smoke test.
+- `promote-prod` runs one of 10 req/s for 60 s after promoting MS-17 (public read endpoints only).
 - The `LoadTest` workflow runs the full load by hand, in QA only, from the runner of the account.

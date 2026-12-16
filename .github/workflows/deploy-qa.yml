@@ -201,6 +201,7 @@ jobs:
   # Short k6 pass through the HTTP API (tests/load): errors under 1 % and p95 under 200 ms. The full
   # load (150 req/s for 667 s) is the LoadTest workflow, run by hand.
   load:
+    name: Load test · k6 (QA)
     needs: [affected, smoke]
     if: needs.affected.outputs.services != '[]'
     runs-on: [self-hosted, qa-A1]

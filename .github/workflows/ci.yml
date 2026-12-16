@@ -1,5 +1,5 @@
 # Checks of what main holds so far; the jobs of the other areas arrive with their code.
-#   backend / architecture   unit, integration and functional tests of MS-17, coverage gates
+#   backend / functional     one job per kind of test of MS-17, coverage gates, Postman collection
 #   contracts / k6-scripts   OpenAPI, AsyncAPI and k6 scripts; k6 runs in QA (deploy-qa.yml)
 #   helm / codeql / trivy    chart, static security analysis, image and IaC scans
 name: ci
@@ -62,7 +62,8 @@ jobs:
       - name: Scan Dockerfiles, Helm charts and Terraform
         run: trivy config --severity HIGH,CRITICAL --exit-code 1 .
 
-  backend:
+  static-analysis:
+    name: Backend · static analysis
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,18 +72,18 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Format, static analysis, build and tests with coverage
-        run: ./gradlew :identity-access-service:check :identity-access-service:jacocoTestReport -x architectureTest --continue
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: backend-reports
-          path: |
-            services/*/*/build/reports/
-            services/*/*/build/test-results/
-          if-no-files-found: ignore
+      - name: Spotless and Checkstyle
+        env:
+          PROJECTS: ":identity-access-service"
+        run: |
+          tasks=()
+          for project in $PROJECTS; do
+            tasks+=("$project:spotlessCheck" "$project:checkstyleMain" "$project:checkstyleTest")
+          done
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
 
   architecture:
+    name: Backend · architecture tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,7 +93,157 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Architecture tests
-        run: ./gradlew :identity-access-service:architectureTest
+        env:
+          PROJECTS: ":identity-access-service"
+        run: |
+          tasks=()
+          for project in $PROJECTS; do tasks+=("$project:architectureTest"); done
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
+
+  unit-tests:
+    name: Backend · unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        # Outside the default branch the cache is read only: this job saves the dependencies it
+        # downloads, so the jobs after it do not ask Maven Central for them again.
+        with:
+          cache-read-only: false
+      - name: Tests without containers
+        env:
+          PROJECTS: ":identity-access-service"
+        run: |
+          tasks=()
+          for project in $PROJECTS; do tasks+=("$project:unitTest"); done
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Unit tests" 'services/*/*/build/test-results/unitTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: unit-tests-report
+          path: |
+            services/*/*/build/reports/tests/unitTest/
+            services/*/*/build/test-results/unitTest/
+          if-no-files-found: ignore
+      # The coverage job adds up the execution data of the test jobs.
+      - name: Collect coverage data
+        run: |
+          mkdir -p coverage-data
+          find services -path '*/build/jacoco/*.exec' -exec cp --parents {} coverage-data \;
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-data-unit-tests
+          path: coverage-data/
+          if-no-files-found: ignore
+
+  integration-tests:
+    name: Backend · integration tests
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Tests with Testcontainers
+        env:
+          PROJECTS: ":identity-access-service"
+        run: |
+          tasks=()
+          for project in $PROJECTS; do tasks+=("$project:integrationTest"); done
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Integration tests" 'services/*/*/build/test-results/integrationTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: integration-tests-report
+          path: |
+            services/*/*/build/reports/tests/integrationTest/
+            services/*/*/build/test-results/integrationTest/
+          if-no-files-found: ignore
+      # The coverage job adds up the execution data of the test jobs.
+      - name: Collect coverage data
+        run: |
+          mkdir -p coverage-data
+          find services -path '*/build/jacoco/*.exec' -exec cp --parents {} coverage-data \;
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-data-integration-tests
+          path: coverage-data/
+          if-no-files-found: ignore
+
+  # The gates of `check` over the data of the test jobs.
+  coverage:
+    name: Backend · coverage gate (80 %)
+    needs: [unit-tests, integration-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-data-*
+          merge-multiple: true
+      # The gates of `check` over the data of the test jobs, without running any test again.
+      - name: Coverage report and gates
+        env:
+          PROJECTS: ":identity-access-service"
+        run: |
+          tasks=()
+          for project in $PROJECTS; do tasks+=("$project:check" "$project:jacocoTestReport"); done
+          bash .github/scripts/gradle.sh "${tasks[@]}" -x test -x architectureTest -x spotlessCheck \
+            -x checkstyleMain -x checkstyleTest --continue
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: backend-coverage
+          path: services/*/*/build/reports/jacoco/
+          if-no-files-found: ignore
+
+  # It starts the whole stack: unit and integration tests pass first.
+  functional-tests:
+    name: Functional tests · MS-17 (Postman)
+    needs: integration-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+      - name: Postman collection against the service and its stores
+        run: bash services/d07-identity/identity-access-service/postman/run.sh
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Functional tests" 'services/*/*/build/test-results/functional/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: functional-tests-report
+          path: |
+            services/*/*/build/test-results/functional/
+            services/*/*/build/functional-service.log
+          if-no-files-found: ignore
 
   trivy-image:
     runs-on: ubuntu-latest
@@ -117,6 +268,7 @@ jobs:
   # Contracts of MS-17 (KAN-15): the OpenAPI and AsyncAPI documents must be valid and the
   # Microcks artifact list must point to files that exist.
   contracts:
+    name: Contracts · documents
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -137,6 +289,7 @@ jobs:
 
   # k6 scripts must compile; the load itself runs in QA (deploy-qa.yml, LoadTest workflow).
   k6-scripts:
+    name: Load test · k6 scripts check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -206,7 +359,22 @@ jobs:
 
   ci-passed:
     if: always()
-    needs: [terraform, trivy-config, backend, architecture, trivy-image, contracts, k6-scripts, helm, codeql]
+    needs:
+      [
+        terraform,
+        trivy-config,
+        static-analysis,
+        architecture,
+        unit-tests,
+        integration-tests,
+        coverage,
+        functional-tests,
+        trivy-image,
+        contracts,
+        k6-scripts,
+        helm,
+        codeql,
+      ]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results
