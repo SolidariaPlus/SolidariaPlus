@@ -45,7 +45,7 @@ tasks.named<ProcessResources>("processResources") {
 // Contract tests read the definitions of the repository, and run again when one of them changes.
 val contracts = rootProject.layout.projectDirectory.dir("contracts")
 
-tasks.named<Test>("test") {
+tasks.withType<Test>().configureEach {
     inputs.dir(contracts).withPathSensitivity(PathSensitivity.RELATIVE)
     // The infrastructure tests read the broker and bucket definitions.
     inputs
@@ -64,7 +64,15 @@ val domainCoverage =
         description = "Requires 80 % line coverage of the domain layer (RNF-MNT-02)."
         group = LifecycleBasePlugin.VERIFICATION_GROUP
         dependsOn(tasks.named("test"))
-        executionData.setFrom(layout.buildDirectory.file("jacoco/test.exec"))
+        mustRunAfter("unitTest", "integrationTest", "contractTest")
+        executionData.setFrom(
+            layout.buildDirectory.files(
+                "jacoco/test.exec",
+                "jacoco/unitTest.exec",
+                "jacoco/integrationTest.exec",
+                "jacoco/contractTest.exec",
+            ),
+        )
         sourceDirectories.setFrom(
             sourceSets.main
                 .get()

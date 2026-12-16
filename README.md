@@ -219,20 +219,27 @@ release-please PRs are exempt, and so are promotion PRs `dev` → `qa` and `qa` 
 
 `.github/workflows/ci.yml` runs each job only for the affected packages; skipped jobs count as passing:
 
-| Job            | Runs when                             | Checks                                                                   |
-| -------------- | ------------------------------------- | ------------------------------------------------------------------------ |
-| `changes`      | always                                | Detects affected areas and Gradle services                               |
-| `format`       | always                                | `pnpm format:check` (Prettier)                                           |
-| `frontend`     | `apps/`, `packages/`, root JS files   | `turbo run lint typecheck build --affected`, unit tests with coverage    |
-| `backend`      | affected services                     | `check` (Spotless, Checkstyle, unit tests) and JaCoCo coverage           |
-| `architecture` | affected services                     | `architectureTest` (ArchUnit rules tagged `architecture`)                |
-| `codeql`       | always                                | CodeQL for Actions, Java/Kotlin and JavaScript/TypeScript                |
-| `trivy-config` | Dockerfiles, compose, Helm, Terraform | `trivy config` (HIGH, CRITICAL)                                          |
-| `trivy-image`  | affected services                     | Builds each service image and runs `trivy image` (HIGH, CRITICAL, fixed) |
-| `compose`      | `compose.yaml`                        | `docker compose config`                                                  |
-| `helm`         | `deploy/helm/`, service `helm/`       | `helm lint --strict` and `kubeconform` on the rendered manifests         |
-| `terraform`    | `infra/terraform/`                    | `terraform fmt -check`, `terraform validate`, `tflint`                   |
-| `ci-passed`    | always                                | Fails when any job above failed or was cancelled                         |
+| Job                 | Runs when                             | Checks                                                                   |
+| ------------------- | ------------------------------------- | ------------------------------------------------------------------------ |
+| `changes`           | always                                | Detects affected areas and Gradle services                               |
+| `format`            | always                                | `pnpm format:check` (Prettier)                                           |
+| `frontend`          | `apps/`, `packages/`, root JS files   | `turbo run lint typecheck build --affected`, unit tests with coverage    |
+| `static-analysis`   | affected services                     | Spotless and Checkstyle                                                  |
+| `architecture`      | affected services                     | `architectureTest` (ArchUnit rules tagged `architecture`)                |
+| `unit-tests`        | affected services                     | `unitTest`: tests without containers                                     |
+| `integration-tests` | affected services, after `unit-tests` | `integrationTest`: tests tagged `integration` (Testcontainers)           |
+| `contracts`         | `contracts/`                          | OpenAPI, AsyncAPI, GraphQL and Microcks documents                        |
+| `contract-tests`    | `contracts/` or MS-01                 | `contractTest`: producers and consumers against `contracts/`             |
+| `coverage`          | affected services, after the tests    | JaCoCo 80 % gates over the data of the test jobs                         |
+| `functional-tests`  | MS-17, into `qa` and `main`           | Postman collection with newman against the service and its stores        |
+| `k6-scripts`        | `tests/load/`                         | `k6 inspect` of the load scripts (the load itself runs after deploying)  |
+| `codeql`            | always                                | CodeQL for Actions, Java/Kotlin and JavaScript/TypeScript                |
+| `trivy-config`      | Dockerfiles, compose, Helm, Terraform | `trivy config` (HIGH, CRITICAL)                                          |
+| `trivy-image`       | affected services                     | Builds each service image and runs `trivy image` (HIGH, CRITICAL, fixed) |
+| `compose`           | `compose.yaml`                        | `docker compose config`                                                  |
+| `helm`              | `deploy/helm/`, service `helm/`       | `helm lint --strict` and `kubeconform` on the rendered manifests         |
+| `terraform`         | `infra/terraform/`                    | `terraform fmt -check`, `terraform validate`, `tflint`                   |
+| `ci-passed`         | always                                | Fails when any job above failed or was cancelled                         |
 
 Changes to `build-logic/`, `gradle/`, `libs/`, `settings.gradle.kts`, `.tool-versions` or `ci.yml` itself mark
 every service as affected. Run the backend gates locally with `./gradlew check` (it includes `architectureTest`).

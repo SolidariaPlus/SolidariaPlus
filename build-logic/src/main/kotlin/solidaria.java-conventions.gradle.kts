@@ -25,6 +25,8 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 val architectureTag = "architecture"
+val integrationTag = "integration"
+val contractTag = "contract"
 
 tasks.named<Test>("test") {
     useJUnitPlatform {
@@ -32,6 +34,44 @@ tasks.named<Test>("test") {
     }
     finalizedBy(tasks.named("jacocoTestReport"))
 }
+
+// The CI runs each kind of test in its own job; `test` still runs the three of them.
+fun registerTestSlice(
+    taskName: String,
+    summary: String,
+    included: List<String>,
+    excluded: List<String>,
+) = tasks.register<Test>(taskName) {
+    description = summary
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    // A service may have no test of one kind.
+    failOnNoDiscoveredTests = false
+    useJUnitPlatform {
+        includeTags(*included.toTypedArray())
+        excludeTags(*excluded.toTypedArray())
+    }
+}
+
+registerTestSlice(
+    "unitTest",
+    "Runs the tests that need no container.",
+    emptyList(),
+    listOf(architectureTag, integrationTag, contractTag),
+)
+registerTestSlice(
+    "integrationTest",
+    "Runs the tests that start containers.",
+    listOf(integrationTag),
+    listOf(contractTag),
+)
+registerTestSlice(
+    "contractTest",
+    "Runs the producer and consumer contract tests.",
+    listOf(contractTag),
+    emptyList(),
+)
 
 val architectureTest =
     tasks.register<Test>("architectureTest") {
@@ -51,6 +91,15 @@ tasks.named("check") {
 
 tasks.named<JacocoReport>("jacocoTestReport") {
     dependsOn(tasks.named("test"))
+    mustRunAfter("unitTest", "integrationTest", "contractTest")
+    executionData.setFrom(
+        layout.buildDirectory.files(
+            "jacoco/test.exec",
+            "jacoco/unitTest.exec",
+            "jacoco/integrationTest.exec",
+            "jacoco/contractTest.exec",
+        ),
+    )
     reports {
         xml.required = true
         html.required = true

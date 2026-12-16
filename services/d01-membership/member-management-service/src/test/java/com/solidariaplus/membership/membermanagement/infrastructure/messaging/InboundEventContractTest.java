@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.function.Consumer;
 import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.TimeoutException;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -16,6 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** The six consumed events of the AsyncAPI contract, and records that break it. */
+@Tag("contract")
 class InboundEventContractTest {
     private static final Path CONTRACT = Path.of(
             System.getProperty("contracts.dir", "../../../contracts"), "asyncapi/member-management.asyncapi.yaml");

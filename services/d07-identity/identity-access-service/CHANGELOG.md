@@ -4,6 +4,15 @@ All notable changes to identity-access-service are documented here by release-pl
 
 ## Unreleased
 
+### Testing
+
+- The pipeline shows one job per kind of test: static analysis, architecture, unit, integration, coverage
+  gate (80 %) and functional, each with its report and a summary.
+- Unit tests run without containers; the Testcontainers tests carry the tag `integration`.
+- The Postman collection runs unattended (`postman/run.sh`), locally and in CI from `qa` onwards.
+- Load: a short k6 pass also runs after promoting to Production, over the public read endpoints.
+- README: how to run each kind of test; the key rotation check uses the HTTP API URL instead of CloudFront.
+
 ### Bug Fixes
 
 - The mobile sign-in returns to the app (KAN-77): the redirect to `ec.solidariaplus.mobile:/oauth2/callback`

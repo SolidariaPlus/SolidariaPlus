@@ -1242,7 +1242,7 @@
                   "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
                   "const body = pm.response.json();",
                   "pm.test(\"returns the code and its expiry\", () => {",
-                  "  pm.expect(body.memberId).to.eql(pm.collectionVariables.get(\"memberId\"));",
+                  "  pm.expect(body.memberId).to.eql(pm.variables.get(\"memberId\"));",
                   "  pm.expect(body.code).to.be.a(\"string\");",
                   "  pm.expect(body.expiresAt).to.be.a(\"string\");",
                   "});",
@@ -1286,8 +1286,8 @@
                   "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
                   "const body = pm.response.json();",
                   "pm.test(\"returns the code for the member number\", () => {",
-                  "  pm.expect(body.memberNumber).to.eql(pm.collectionVariables.get(\"memberNumber\"));",
-                  "  pm.expect(body.memberId).to.eql(pm.collectionVariables.get(\"memberId\"));",
+                  "  pm.expect(body.memberNumber).to.eql(pm.variables.get(\"memberNumber\"));",
+                  "  pm.expect(body.memberId).to.eql(pm.variables.get(\"memberId\"));",
                   "  pm.expect(body.code).to.match(/^[A-HJ-NP-Z2-9]{8}$/);",
                   "  pm.expect(body.expiresAt).to.be.a(\"string\");",
                   "});",
@@ -2243,7 +2243,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "// Each attempt needs its own session and CSRF token from GET /login.",
-                  "pm.sendRequest({ url: pm.collectionVariables.get(\"baseUrl\") + \"/login\", method: \"GET\", header: { Accept: \"text/html\" } }, (err, res) => {",
+                  "pm.sendRequest({ url: pm.collectionVariables.get(\"baseUrl\") + \"/login?error\", method: \"GET\", header: { Accept: \"text/html\" } }, (err, res) => {",
                   "  if (err) throw err;",
                   "  const session = res.headers.filter((h) => h.key.toLowerCase() === \"set-cookie\").map((h) => h.value.match(/^JSESSIONID=([^;]+)/)).find(Boolean);",
                   "  if (session) pm.collectionVariables.set(\"sessionCookie\", session[1]);",
@@ -2730,6 +2730,9 @@
       "item": [
         {
           "name": "OpenID configuration",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
           "event": [
             {
               "listen": "test",
@@ -2752,13 +2755,14 @@
                 "value": "{{originVerify}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/.well-known/openid-configuration"
-            }
+            "url": "{{baseUrl}}/.well-known/openid-configuration"
           }
         },
         {
           "name": "JWKS",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
           "event": [
             {
               "listen": "test",
@@ -2781,13 +2785,14 @@
                 "value": "{{originVerify}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/oauth2/jwks"
-            }
+            "url": "{{baseUrl}}/oauth2/jwks"
           }
         },
         {
           "name": "Protected endpoint rejects a request without a token",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
           "event": [
             {
               "listen": "test",
@@ -2805,9 +2810,7 @@
                 "value": "{{originVerify}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/sessions/current"
-            }
+            "url": "{{baseUrl}}/sessions/current"
           }
         }
       ]

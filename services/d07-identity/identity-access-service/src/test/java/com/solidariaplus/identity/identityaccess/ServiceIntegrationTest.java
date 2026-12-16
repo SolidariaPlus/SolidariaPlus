@@ -6,6 +6,7 @@ import java.security.KeyPairGenerator;
 import java.security.SecureRandom;
 import java.security.spec.ECGenParameterSpec;
 import java.util.Base64;
+import org.junit.jupiter.api.Tag;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.test.context.ActiveProfiles;
@@ -18,6 +19,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * Base of the integration tests: one PostgreSQL and one Valkey container for every test class, so the
  * Spring context is built once and shared.
  */
+@Tag("integration")
 @SpringBootTest
 @ActiveProfiles("test")
 public abstract class ServiceIntegrationTest {

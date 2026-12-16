@@ -20,6 +20,7 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -37,6 +38,7 @@ import software.amazon.awssdk.services.s3.S3Client;
  * The service with real PostgreSQL, Valkey and Kafka. A local JWKS endpoint stands for MS-17 and
  * signs ES256 access tokens with its claims. The containers are shared by all integration tests.
  */
+@Tag("integration")
 @SpringBootTest
 abstract class IntegrationTestBase {
     static final String ISSUER = "https://identity.test/auth";
