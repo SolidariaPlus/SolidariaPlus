@@ -41,12 +41,30 @@ curl -s localhost:8097/auth/actuator/health                               # {"st
 - `V1__init.sql` is not released yet, so it is still edited. After pulling a change to it, drop the
   local database (`docker compose --profile identity down -v`, then `up` again) or Flyway refuses its
   checksum.
-- `postman/identity-access.postman_collection.json` holds the functional tests: public endpoints, sign-in
-  with PKCE and TOTP (automated, no browser), member onboarding, negative cases, refresh token rotation
-  and sessions. Run its folders in order; its description explains the setup.
-- `build` starts PostgreSQL and Valkey with Testcontainers, so Docker must be running. The integration
-  tests cover the repositories, the uniqueness rules, the column comments, the seed, the registered
-  clients and the Valkey TTLs. The domain layer needs 80 % line coverage (`domainCoverage`).
+- `build` runs the integration tests, so Docker must be running.
+
+## Tests
+
+| Kind         | What it covers                                                                                                        | Run locally                                                              | CI job                               |
+| ------------ | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------ |
+| Architecture | ArchUnit layer rules (tag `architecture`)                                                                             | `./gradlew :identity-access-service:architectureTest`                    | `Backend · architecture tests`       |
+| Unit         | Domain, application services, controllers and filters; no container                                                   | `./gradlew :identity-access-service:unitTest`                            | `Backend · unit tests`               |
+| Integration  | OAuth flows, pages, repositories, uniqueness rules, seed, clients and Valkey TTLs (tag `integration`, Testcontainers) | `./gradlew :identity-access-service:integrationTest`                     | `Backend · integration tests`        |
+| Coverage     | 80 % of the lines of the service and of the domain layer, over the unit and integration runs                          | `./gradlew :identity-access-service:check`                               | `Backend · coverage gate (80 %)`     |
+| Functional   | The Postman collection against the running service and its stores                                                     | `bash services/d07-identity/identity-access-service/postman/run.sh`      | `Functional tests · MS-17 (Postman)` |
+| Load         | Discovery, JWKS and a request without token (`tests/load`)                                                            | `k6 run -e BASE_URL=http://localhost:8097 tests/load/identity-access.js` | `Load test · k6 (QA / production)`   |
+
+- The unit, integration, coverage and architecture jobs run on every pull request into `dev`, `qa` and
+  `main` that touches the service. The functional job runs from `qa` onwards, because it starts the whole
+  stack.
+- Load runs after a deployment: in `deploy-qa.yml` and `promote-prod.yml`. The full load is the manual
+  `LoadTest` workflow, in QA only.
+- A test that needs a container extends `ServiceIntegrationTest`, which carries `@Tag("integration")`.
+- MS-17 has no contract test of its own yet; `ci.yml` validates its OpenAPI and AsyncAPI documents.
+- `postman/identity-access.postman_collection.json` covers public endpoints, sign-in with PKCE and TOTP
+  (automated, no browser), member onboarding, negative cases, refresh token rotation and sessions.
+  `postman/run.sh` needs Docker, Java 21, Node, pnpm and Bash. It uses its own Compose project, so it
+  starts from empty data and keeps the development one; stop the development stack first.
 
 ## Contracts
 
@@ -97,7 +115,7 @@ Valkey keys, under the prefix `ia:` that the ACL user of MS-17 may access (ADR-0
 | `KMS_KEY_ARN`, `SENTRY_DSN`                            | Environment variables of the Helm release                                          |
 
 - The service is published under `/auth`; `server.forward-headers-strategy=framework` makes the issuer
-  and the redirects use the public URL behind CloudFront, the HTTP API and the ALB.
+  and the redirects use the public URL behind the HTTP API and the ALB.
 - Actuator: `/auth/actuator/health/liveness`, `/auth/actuator/health/readiness` (database and Valkey) and
   `/auth/actuator/prometheus`. Logs are ECS JSON without personal data; unhandled errors go to Sentry.
 - No secret is written in a file of this repository (RNF-SEG-05).
@@ -154,10 +172,12 @@ JWKS so resource servers can verify tokens signed by either key without a forced
 
 ### Secret layout in Secrets Manager
 
-| Secret path (env = `local` | `qa` | `prod`) | Keys in secret |
-| ---------------------------------------------------------- | ------------------------------------------- |
-| `/solidaria/<env>/identity-access-service/signing-key` | `kid`, `privateKey`, `publicKey` (DER, Base64) |
-| `/solidaria/<env>/identity-access-service/signing-key-previous` | `kid`, `publicKey` (DER, Base64, public only) |
+`<env>` is `local`, `qa` or `prod`.
+
+| Secret path                                                     | Keys in secret                                 |
+| --------------------------------------------------------------- | ---------------------------------------------- |
+| `/solidaria/<env>/identity-access-service/signing-key`          | `kid`, `privateKey`, `publicKey` (DER, Base64) |
+| `/solidaria/<env>/identity-access-service/signing-key-previous` | `kid`, `publicKey` (DER, Base64, public only)  |
 
 The `signing-key-previous` secret is **absent until the first rotation**; the application starts
 without it. It is **removed after the overlap period** (90 days after the previous rotation).
@@ -179,7 +199,8 @@ without it. It is **removed after the overlap period** (90 days after the previo
 
 4. **Update `signing-key`** with the NEW key's `kid`, `privateKey`, and `publicKey`.
 
-5. **Rolling-restart the service** (ECS rolling update). Every new pod picks up the new signing key.
+5. **Rolling-restart the service** (`kubectl rollout restart deployment/identity-access-service` in its
+   namespace). Every new pod picks up the new signing key.
    The JWKS endpoint now returns both keys. Consumers re-fetch JWKS within 24 h (Cache-Control max-age).
 
 6. **Wait 90 days** (longer than the longest refresh-token TTL, which is 30 d for mobile). After that,
@@ -191,8 +212,9 @@ without it. It is **removed after the overlap period** (90 days after the previo
 ### Verifying the rotation
 
 ```bash
-curl -s https://<cloudfront-domain>/auth/oauth2/jwks | jq '.keys | length'   # 2 during overlap, 1 otherwise
-curl -s https://<cloudfront-domain>/auth/.well-known/oauth-authorization-server | jq .issuer
+# <api-invoke-url>: the HTTP API of the environment (SSM /solidaria/<env>/a1/platform/http-api-endpoint)
+curl -s <api-invoke-url>/auth/oauth2/jwks | jq '.keys | length'   # 2 during overlap, 1 otherwise
+curl -s <api-invoke-url>/auth/.well-known/oauth-authorization-server | jq .issuer
 ```
 
 A token minted by the new key validates on a resource server that last fetched the JWKS up to 24 h ago,

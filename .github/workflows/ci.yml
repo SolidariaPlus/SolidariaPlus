@@ -250,7 +250,11 @@ jobs:
             apps/web/playwright-report/
           if-no-files-found: ignore
 
-  backend:
+  # Backend tests, one job per kind, in this order: static analysis and architecture, unit,
+  # integration and contract, coverage gate, functional. Load runs after a deployment (deploy-qa.yml,
+  # promote-prod.yml).
+  static-analysis:
+    name: Backend · static analysis
     needs: changes
     if: needs.changes.outputs.projects != ''
     runs-on: ubuntu-latest
@@ -261,21 +265,104 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Format, static analysis, build and unit tests with coverage
+      - name: Spotless and Checkstyle
         env:
           PROJECTS: ${{ needs.changes.outputs.projects }}
         run: |
           tasks=()
-          for project in $PROJECTS; do tasks+=("$project:check" "$project:jacocoTestReport"); done
-          ./gradlew "${tasks[@]}" -x architectureTest --continue
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+          for project in $PROJECTS; do
+            tasks+=("$project:spotlessCheck" "$project:checkstyleMain" "$project:checkstyleTest")
+          done
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
+
+  unit-tests:
+    name: Backend · unit tests
+    needs: changes
+    if: needs.changes.outputs.projects != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          name: backend-coverage
-          path: services/*/*/build/reports/jacoco/
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        # Outside the default branch the cache is read only: this job saves the dependencies it
+        # downloads, so the jobs after it do not ask Maven Central for them again.
+        with:
+          cache-read-only: false
+      - name: Tests without containers
+        env:
+          PROJECTS: ${{ needs.changes.outputs.projects }}
+        run: |
+          tasks=()
+          for project in $PROJECTS; do tasks+=("$project:unitTest"); done
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Unit tests" 'services/*/*/build/test-results/unitTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: unit-tests-report
+          path: |
+            services/*/*/build/reports/tests/unitTest/
+            services/*/*/build/test-results/unitTest/
+          if-no-files-found: ignore
+      # The coverage job adds up the execution data of the test jobs.
+      - name: Collect coverage data
+        run: |
+          mkdir -p coverage-data
+          find services -path '*/build/jacoco/*.exec' -exec cp --parents {} coverage-data \;
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-data-unit-tests
+          path: coverage-data/
+          if-no-files-found: ignore
+
+  integration-tests:
+    name: Backend · integration tests
+    needs: [changes, unit-tests]
+    if: needs.changes.outputs.projects != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Tests with Testcontainers
+        env:
+          PROJECTS: ${{ needs.changes.outputs.projects }}
+        run: |
+          tasks=()
+          for project in $PROJECTS; do tasks+=("$project:integrationTest"); done
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Integration tests" 'services/*/*/build/test-results/integrationTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: integration-tests-report
+          path: |
+            services/*/*/build/reports/tests/integrationTest/
+            services/*/*/build/test-results/integrationTest/
+          if-no-files-found: ignore
+      # The coverage job adds up the execution data of the test jobs.
+      - name: Collect coverage data
+        run: |
+          mkdir -p coverage-data
+          find services -path '*/build/jacoco/*.exec' -exec cp --parents {} coverage-data \;
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-data-integration-tests
+          path: coverage-data/
           if-no-files-found: ignore
 
   architecture:
+    name: Backend · architecture tests
     needs: changes
     if: needs.changes.outputs.projects != ''
     runs-on: ubuntu-latest
@@ -292,9 +379,10 @@ jobs:
         run: |
           tasks=()
           for project in $PROJECTS; do tasks+=("$project:architectureTest"); done
-          ./gradlew "${tasks[@]}" --continue
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
 
   contracts:
+    name: Contracts · documents
     needs: changes
     if: needs.changes.outputs.contracts == 'true'
     runs-on: ubuntu-latest
@@ -344,8 +432,117 @@ jobs:
           done
           exit $status
 
+  # Run by name in every project that has them; unit-tests is skipped when only contracts/ changed.
+  contract-tests:
+    name: Contracts · consumer and producer tests
+    needs: [changes, unit-tests]
+    if: >-
+      !cancelled() && needs.changes.result == 'success' && needs.unit-tests.result != 'failure' &&
+      (needs.changes.outputs.contracts == 'true' ||
+      contains(needs.changes.outputs.projects, ':member-management-service'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Contract tests
+        run: bash .github/scripts/gradle.sh contractTest --continue
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Contract tests" 'services/*/*/build/test-results/contractTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: contract-tests-report
+          path: |
+            services/*/*/build/reports/tests/contractTest/
+            services/*/*/build/test-results/contractTest/
+          if-no-files-found: ignore
+      # The coverage job adds up the execution data of the test jobs.
+      - name: Collect coverage data
+        run: |
+          mkdir -p coverage-data
+          find services -path '*/build/jacoco/*.exec' -exec cp --parents {} coverage-data \;
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-data-contract-tests
+          path: coverage-data/
+          if-no-files-found: ignore
+
+  coverage:
+    name: Backend · coverage gate (80 %)
+    needs: [changes, unit-tests, integration-tests, contract-tests]
+    if: >-
+      !cancelled() && needs.unit-tests.result == 'success' &&
+      needs.integration-tests.result == 'success' && needs.contract-tests.result != 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-data-*
+          merge-multiple: true
+      # The gates of `check` over the data of the test jobs, without running any test again.
+      - name: Coverage report and gates
+        env:
+          PROJECTS: ${{ needs.changes.outputs.projects }}
+        run: |
+          tasks=()
+          for project in $PROJECTS; do tasks+=("$project:check" "$project:jacocoTestReport"); done
+          bash .github/scripts/gradle.sh "${tasks[@]}" -x test -x architectureTest -x spotlessCheck \
+            -x checkstyleMain -x checkstyleTest --continue
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: backend-coverage
+          path: services/*/*/build/reports/jacoco/
+          if-no-files-found: ignore
+
+  # From qa onwards (pull requests to qa and main, pushes to qa and main): it starts the whole stack.
+  functional-tests:
+    name: Functional tests · MS-17 (Postman)
+    needs: [changes, integration-tests]
+    if: contains(needs.changes.outputs.projects, ':identity-access-service') && github.base_ref != 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Postman collection against the service and its stores
+        run: bash services/d07-identity/identity-access-service/postman/run.sh
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Functional tests" 'services/*/*/build/test-results/functional/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: functional-tests-report
+          path: |
+            services/*/*/build/test-results/functional/
+            services/*/*/build/functional-service.log
+          if-no-files-found: ignore
+
   # The k6 scripts must compile; the load itself runs in QA (deploy-qa.yml, LoadTest workflow).
   k6-scripts:
+    name: Load test · k6 scripts check
     needs: changes
     if: needs.changes.outputs.load == 'true'
     runs-on: ubuntu-latest
@@ -551,9 +748,14 @@ jobs:
       - changes
       - format
       - frontend
-      - backend
+      - static-analysis
       - architecture
+      - unit-tests
+      - integration-tests
       - contracts
+      - contract-tests
+      - coverage
+      - functional-tests
       - k6-scripts
       - codeql
       - trivy-config
