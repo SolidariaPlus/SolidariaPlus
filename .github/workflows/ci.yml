@@ -273,7 +273,7 @@ jobs:
           for project in $PROJECTS; do
             tasks+=("$project:spotlessCheck" "$project:checkstyleMain" "$project:checkstyleTest")
           done
-          ./gradlew "${tasks[@]}" --continue
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
 
   unit-tests:
     name: Backend · unit tests
@@ -287,13 +287,17 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        # Outside the default branch the cache is read only: this job saves the dependencies it
+        # downloads, so the jobs after it do not ask Maven Central for them again.
+        with:
+          cache-read-only: false
       - name: Tests without containers
         env:
           PROJECTS: ${{ needs.changes.outputs.projects }}
         run: |
           tasks=()
           for project in $PROJECTS; do tasks+=("$project:unitTest"); done
-          ./gradlew "${tasks[@]}" --continue
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
       - name: Summary
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/test-summary.py "Unit tests" 'services/*/*/build/test-results/unitTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
@@ -334,7 +338,7 @@ jobs:
         run: |
           tasks=()
           for project in $PROJECTS; do tasks+=("$project:integrationTest"); done
-          ./gradlew "${tasks[@]}" --continue
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
       - name: Summary
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/test-summary.py "Integration tests" 'services/*/*/build/test-results/integrationTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
@@ -375,7 +379,7 @@ jobs:
         run: |
           tasks=()
           for project in $PROJECTS; do tasks+=("$project:architectureTest"); done
-          ./gradlew "${tasks[@]}" --continue
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
 
   contracts:
     name: Contracts · documents
@@ -445,7 +449,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Contract tests
-        run: ./gradlew contractTest --continue
+        run: bash .github/scripts/gradle.sh contractTest --continue
       - name: Summary
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/test-summary.py "Contract tests" 'services/*/*/build/test-results/contractTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
@@ -493,7 +497,7 @@ jobs:
         run: |
           tasks=()
           for project in $PROJECTS; do tasks+=("$project:check" "$project:jacocoTestReport"); done
-          ./gradlew "${tasks[@]}" -x test -x architectureTest -x spotlessCheck \
+          bash .github/scripts/gradle.sh "${tasks[@]}" -x test -x architectureTest -x spotlessCheck \
             -x checkstyleMain -x checkstyleTest --continue
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

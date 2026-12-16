@@ -47,7 +47,7 @@ if ! is_java21 "$java"; then
 fi
 
 [ -f apps/auth-portal/dist/index.html ] || pnpm exec turbo run build --filter=@solidariaplus/auth-portal
-./gradlew :identity-access-service:bootJar --console=plain
+bash .github/scripts/gradle.sh :identity-access-service:bootJar --console=plain
 
 mkdir -p "$REPORTS"
 trap cleanup EXIT
