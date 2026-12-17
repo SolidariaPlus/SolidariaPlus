@@ -32,9 +32,7 @@
                 "value": "{{originVerify}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
-            },
+            "url": "{{baseUrl}}/api/membership/member-management/graphql",
             "body": {
               "mode": "raw",
               "raw": "{}"
@@ -68,9 +66,7 @@
                 "value": "Bearer not-a-token"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
-            },
+            "url": "{{baseUrl}}/api/membership/member-management/graphql",
             "body": {
               "mode": "raw",
               "raw": "{\"query\": \"{ me { memberId } }\"}"
@@ -117,9 +113,7 @@
                 "value": "Bearer {{tellerAccessToken}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
-            },
+            "url": "{{baseUrl}}/api/membership/member-management/graphql",
             "body": {
               "mode": "raw",
               "raw": "{\"query\": \"query($p: PaginationInput){ members(pagination:$p){ edges{ node{ memberId memberNumber status } } } }\", \"variables\": {\"p\": {\"first\": 5}}}"
@@ -158,9 +152,7 @@
                 "value": "Bearer {{tellerAccessToken}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
-            },
+            "url": "{{baseUrl}}/api/membership/member-management/graphql",
             "body": {
               "mode": "raw",
               "raw": "{\"query\": \"query($id: UUID!){ eligibility(memberId:$id){ canTransact canApplyForCredit canVote } }\", \"variables\": {\"id\": \"{{memberId}}\"}}"
@@ -198,9 +190,7 @@
                 "value": "Bearer {{tellerAccessToken}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
-            },
+            "url": "{{baseUrl}}/api/membership/member-management/graphql",
             "body": {
               "mode": "raw",
               "raw": "{\"query\": \"query($id: UUID!){ member(memberId:$id){ memberId } }\", \"variables\": {\"id\": \"{{unknownMemberId}}\"}}"
@@ -244,9 +234,7 @@
                 "value": "Bearer {{memberAccessToken}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
-            },
+            "url": "{{baseUrl}}/api/membership/member-management/graphql",
             "body": {
               "mode": "raw",
               "raw": "{\"query\": \"query{ members{ edges{ node{ memberId } } } }\", \"variables\": {}}"
@@ -284,9 +272,7 @@
                 "value": "Bearer {{tellerAccessToken}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
-            },
+            "url": "{{baseUrl}}/api/membership/member-management/graphql",
             "body": {
               "mode": "raw",
               "raw": "{\"query\": \"query{ me{ memberId } }\", \"variables\": {}}"
@@ -323,9 +309,7 @@
                 "value": "Bearer {{tellerAccessToken}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/membership/member-management/graphql"
-            },
+            "url": "{{baseUrl}}/api/membership/member-management/graphql",
             "body": {
               "mode": "raw",
               "raw": "{\"query\": \"query($id: UUID!){ member(memberId:$id){ memberId } }\", \"variables\": {\"id\": \"not-a-uuid\"}}"

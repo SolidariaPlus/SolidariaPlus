@@ -284,6 +284,8 @@ topics and ACLs of `infra/messaging/kafka`.
 
 ```bash
 ./gradlew :member-management-service:check   # unit, integration (Docker), architecture, style
+bash services/d01-membership/member-management-service/postman/run.sh        # functional (Postman)
+bash services/d01-membership/member-management-service/postman/run.sh load   # load (k6)
 ```
 
 What each acceptance criterion is tested by, the quality gates and the evidence are in

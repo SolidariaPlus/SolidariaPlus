@@ -15,6 +15,10 @@ Optional: `RATE`, `DURATION`, `VUS`, `MAX_VUS`, `P95_MS`, `CLIENT_ID`, `REDIRECT
 (20 req/s for 60 s) after each smoke test. `promote-prod.yml` runs one of 10 req/s for 60 s after promoting
 MS-17; `member-eligibility.js` never runs in Production.
 
+For MS-01, `ci.yml` also runs `member-eligibility.js` against a local stack
+(`services/d01-membership/member-management-service/postman/run.sh load`), and `deploy-qa.yml` runs a
+short pass (20 req/s for 60 s) after deploying it, when the load member below is configured.
+
 The `LoadTest` workflow runs the full load in QA only, from the runner of the account. It needs the secrets
 `LOAD_MEMBER_NUMBER` and `LOAD_MEMBER_PASSWORD` and the variable `LOAD_MEMBER_ID` in the `qa` environment: an
 activated member of QA.

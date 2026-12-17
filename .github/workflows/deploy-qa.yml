@@ -257,6 +257,42 @@ jobs:
           path: k6-report
           if-no-files-found: ignore
 
+  # Eligibility query of MS-01 against the deployed service. It signs in as an activated member of QA
+  # (secrets LOAD_MEMBER_NUMBER and LOAD_MEMBER_PASSWORD, variable LOAD_MEMBER_ID of the qa
+  # environment); without them it warns and does not run.
+  load-members:
+    name: Load test · k6 MS-01 (QA)
+    needs: [affected, smoke]
+    if: contains(needs.affected.outputs.services, '"member-management-service"')
+    runs-on: [self-hosted, qa-A1]
+    environment: qa
+    timeout-minutes: 15
+    env:
+      RATE: "20"
+      DURATION: 60s
+      MEMBER_NUMBER: ${{ secrets.LOAD_MEMBER_NUMBER }}
+      MEMBER_PASSWORD: ${{ secrets.LOAD_MEMBER_PASSWORD }}
+      MEMBER_ID: ${{ vars.LOAD_MEMBER_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: A1
+      - name: k6 against the HTTP API of QA
+        run: |
+          if [ -z "$MEMBER_NUMBER" ] || [ -z "$MEMBER_PASSWORD" ] || [ -z "$MEMBER_ID" ]; then
+            echo "::warning::Load test of MS-01 NOT run: set LOAD_MEMBER_NUMBER, LOAD_MEMBER_PASSWORD and LOAD_MEMBER_ID in the qa environment"
+            exit 0
+          fi
+          bash tests/load/run.sh qa member-eligibility
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-summary-deploy-ms01
+          path: k6-report
+          if-no-files-found: ignore
+
   # The web client is a pod behind the HTTP API (same origin as /auth and /api), so it is built,
   # pushed and deployed by digest like a service. The entry job wires the HTTP API to the ALB first.
   web:
@@ -524,6 +560,7 @@ jobs:
       [
         smoke,
         load,
+        load-members,
         web,
         mobile-target,
         mobile-build,
