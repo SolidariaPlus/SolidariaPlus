@@ -557,19 +557,22 @@ jobs:
             manifest=$(echo "$manifest" | jq -c --arg n "$name" --arg s "$slot" --arg d "$digest" \
               '.services += [{name: $n, slot: $s, digest: $d}]')
           done
+          # A release slice may not carry every client yet: QA keeps the digests of earlier
+          # deployments, and the manifest must only list what this commit has.
+          web_digest="" mobile="" desktop=""
           # The web client is not under services/: it is promoted by digest like a service.
-          web_digest=$(aws ssm get-parameter --name /solidaria/qa/a1/deploy/web/digest \
+          [ ! -d apps/web ] || web_digest=$(aws ssm get-parameter --name /solidaria/qa/a1/deploy/web/digest \
             --query Parameter.Value --output text 2>/dev/null || true)
           if [ -n "$web_digest" ]; then
             manifest=$(echo "$manifest" | jq -c --arg d "$web_digest" '.services += [{name: "web", slot: "A1", digest: $d}]')
           fi
           # Production builds its APK from the tag of the version released in QA.
-          mobile=$(aws ssm get-parameter --name /solidaria/qa/a1/deploy/mobile/version \
+          [ ! -d apps/mobile ] || mobile=$(aws ssm get-parameter --name /solidaria/qa/a1/deploy/mobile/version \
             --query Parameter.Value --output text 2>/dev/null || true)
           if [ -n "$mobile" ]; then
             manifest=$(echo "$manifest" | jq -c --arg v "$mobile" '.mobile = $v')
           fi
-          desktop=$(aws ssm get-parameter --name /solidaria/qa/a1/deploy/desktop/version \
+          [ ! -d apps/desktop ] || desktop=$(aws ssm get-parameter --name /solidaria/qa/a1/deploy/desktop/version \
             --query Parameter.Value --output text 2>/dev/null || true)
           if [ -n "$desktop" ]; then
             manifest=$(echo "$manifest" | jq -c --arg v "$desktop" '.desktop = $v')

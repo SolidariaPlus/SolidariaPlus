@@ -48,6 +48,8 @@ tasks.named<Jar>("jar") {
 }
 
 // 80 % line coverage of the whole service, without configuration classes (KAN-96).
+// -PcoverageMinimum lowers it only for release slices that do not carry their integration tests yet.
+val coverageMinimum = providers.gradleProperty("coverageMinimum").orElse("0.80")
 val overallCoverage =
     tasks.register<JacocoCoverageVerification>("overallCoverage") {
         description = "Requires 80 % line coverage of the service, excluding configuration."
@@ -72,7 +74,7 @@ val overallCoverage =
             rule {
                 limit {
                     counter = "LINE"
-                    minimum = "0.80".toBigDecimal()
+                    minimum = coverageMinimum.get().toBigDecimal()
                 }
             }
         }
