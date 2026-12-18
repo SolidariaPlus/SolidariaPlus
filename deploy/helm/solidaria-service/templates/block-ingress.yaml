@@ -1,0 +1,40 @@
+{{- if and .Values.enabled .Values.ingress.block.enabled }}
+{{- $name := printf "%s-block" (include "solidaria.name" .) }}
+# Paths that the public entry must never serve (Actuator of the services). The ALB answers them
+# itself with a fixed 404 and never reaches a pod. Evaluated before the Ingresses of the services
+# through group.order (lower first); the HTTP API sends everything to this one ALB.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "solidaria.labels" . | nindent 4 }}
+  annotations:
+    alb.ingress.kubernetes.io/scheme: {{ .Values.ingress.scheme }}
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/group.order: {{ .Values.ingress.block.groupOrder | quote }}
+    {{- with .Values.ingress.groupName }}
+    alb.ingress.kubernetes.io/group.name: {{ . }}
+    {{- end }}
+    {{- with .Values.ingress.securityGroupId }}
+    alb.ingress.kubernetes.io/security-groups: {{ . }}
+    alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
+    {{- end }}
+    alb.ingress.kubernetes.io/actions.blocked: >-
+      {"type":"fixed-response","fixedResponseConfig":{"contentType":"application/json","statusCode":"404","messageBody":"{\"status\":404}"}}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - http:
+        paths:
+          {{- range .Values.ingress.block.paths }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: blocked
+                port:
+                  name: use-annotation
+          {{- end }}
+{{- end }}
