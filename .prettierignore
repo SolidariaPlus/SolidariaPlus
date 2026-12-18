@@ -1,0 +1,16 @@
+node_modules/
+pnpm-lock.yaml
+**/dist/
+**/out/
+**/build/
+**/coverage/
+**/.expo/
+.turbo/
+.gradle/
+**/CHANGELOG.md
+.release-please-manifest.json
+# Helm templates are Go templates, not plain YAML
+**/templates/*.yaml
+**/templates/*.tpl
+# Terraform working directories
+**/.terraform/

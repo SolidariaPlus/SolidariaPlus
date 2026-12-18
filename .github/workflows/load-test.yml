@@ -1,0 +1,51 @@
+name: LoadTest
+
+# k6 against QA only (KAN-98): 150 req/s for 667 s is about 100 000 requests per script.
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: Script
+        type: choice
+        options: [identity-access, member-eligibility, both]
+        default: both
+      rate:
+        description: Requests per second
+        default: "150"
+      duration:
+        description: Duration of each script
+        default: 667s
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-test-qa
+  cancel-in-progress: false
+
+jobs:
+  k6:
+    runs-on: [self-hosted, qa-A1]
+    environment: qa
+    timeout-minutes: 45
+    env:
+      RATE: ${{ inputs.rate }}
+      DURATION: ${{ inputs.duration }}
+      SCRIPT: ${{ inputs.script }}
+      MEMBER_NUMBER: ${{ secrets.LOAD_MEMBER_NUMBER }}
+      MEMBER_PASSWORD: ${{ secrets.LOAD_MEMBER_PASSWORD }}
+      MEMBER_ID: ${{ vars.LOAD_MEMBER_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: A1
+      - name: Run k6
+        run: bash tests/load/run.sh qa "$SCRIPT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-summary
+          path: k6-report
+          if-no-files-found: ignore

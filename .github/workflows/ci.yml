@@ -1,9 +1,10 @@
-# Infrastructure checks only; the jobs of the other areas arrive with their code.
 name: ci
 
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, qa, main]
+  push:
+    branches: [qa, main]
 
 permissions:
   contents: read
@@ -15,9 +16,721 @@ concurrency:
 env:
   # Tried in order: the next mirror is used when one is rate limited (TOOMANYREQUESTS).
   TRIVY_DB_REPOSITORY: mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2
-
+  TRIVY_JAVA_DB_REPOSITORY: mirror.gcr.io/aquasec/trivy-java-db:1,ghcr.io/aquasecurity/trivy-java-db:1,public.ecr.aws/aquasecurity/trivy-java-db:1
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      backend: ${{ steps.filter.outputs.backend }}
+      contracts: ${{ steps.filter.outputs.contracts }}
+      load: ${{ steps.filter.outputs.load }}
+      iac: ${{ steps.filter.outputs.iac }}
+      compose: ${{ steps.filter.outputs.compose }}
+      helm: ${{ steps.filter.outputs.helm }}
+      terraform: ${{ steps.filter.outputs.terraform }}
+      services: ${{ steps.services.outputs.services }}
+      projects: ${{ steps.services.outputs.projects }}
+      base: ${{ steps.base.outputs.sha }}
+      languages: ${{ steps.languages.outputs.languages }}
+      format: ${{ steps.format.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Resolve base commit
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            base=$(git merge-base "$PR_BASE" HEAD)
+          elif [ -n "$PUSH_BEFORE" ] && ! [[ "$PUSH_BEFORE" =~ ^0+$ ]] && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            base="$PUSH_BEFORE"
+          elif git rev-parse --verify -q HEAD^ >/dev/null; then
+            base=$(git rev-parse HEAD^)
+          else
+            base=$(git hash-object -t tree /dev/null)
+          fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          base: ${{ steps.base.outputs.sha }}
+          filters: |
+            shared: &shared
+              - .github/workflows/ci.yml
+              - .tool-versions
+            frontend:
+              - *shared
+              - apps/**
+              - packages/**
+              - package.json
+              - pnpm-lock.yaml
+              - pnpm-workspace.yaml
+              - turbo.json
+              - .npmrc
+            contracts:
+              - *shared
+              - contracts/**
+            load:
+              - *shared
+              - tests/load/**
+            backend:
+              - *shared
+              - contracts/**
+              - services/**
+              - libs/**
+              - build-logic/**
+              - gradle/**
+              - config/checkstyle/**
+              - settings.gradle.kts
+              - gradle.properties
+              - gradlew
+            iac:
+              - *shared
+              - "**/Dockerfile"
+              - compose.yaml
+              - deploy/**
+              - infra/**
+              - services/*/*/helm/**
+            compose:
+              - *shared
+              - compose.yaml
+              - infra/local/**
+              - infra/messaging/**
+            helm:
+              - *shared
+              - deploy/helm/**
+              - services/*/*/helm/**
+            terraform:
+              - *shared
+              - infra/terraform/**
+              - .tflint.hcl
+
+      # CodeQL only analyses a language when its files changed; codeql-weekly.yml scans everything.
+      - name: Languages to analyse with CodeQL
+        id: languages
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE" HEAD)
+          shared='^(\.github/workflows/ci\.yml|\.tool-versions)$'
+          langs=()
+          if grep -Eq "$shared|^\.github/(workflows|actions)/" <<< "$changed"; then langs+=('"actions"'); fi
+          if [ -n "$(git ls-files 'services/*.java' 'libs/*.java' | head -1)" ] \
+            && grep -Eq "$shared|^(services|libs|build-logic|gradle)/" <<< "$changed"; then langs+=('"java-kotlin"'); fi
+          if [ -n "$(git ls-files 'apps/*.ts' 'apps/*.tsx' 'packages/*.ts' 'packages/*.tsx' | head -1)" ] \
+            && grep -Eq "$shared|^(apps|packages)/" <<< "$changed"; then langs+=('"javascript-typescript"'); fi
+          json="[$(IFS=,; echo "${langs[*]}")]"
+          echo "languages=$json" >> "$GITHUB_OUTPUT"
+          echo "CodeQL languages: $json"
+
+      # Prettier checks only the files of the change, or everything when its own setup changes.
+      - name: Files to format
+        id: format
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE" HEAD)
+          if grep -Eq '^(\.prettierrc\.json|\.prettierignore|package\.json|pnpm-lock\.yaml|\.github/workflows/ci\.yml)$' <<< "$changed"; then
+            mode=all
+          elif git diff --name-only --diff-filter=ACMR "$BASE" HEAD | grep -Eq '\.(ts|tsx|js|mjs|cjs|json|md|ya?ml|css|html)$'; then
+            mode=changed
+          else
+            mode=none
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Format check: $mode"
+
+      - name: Compute affected services
+        id: services
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          # services: chart with "enabled: true" (image, scan, deploy). projects: those plus services
+          # without a chart yet that already have tests, so a release slice before the chart is still
+          # tested. Scaffolds have a chart with "enabled: false" and are left out.
+          for values in services/*/*/helm/values.yaml; do
+            [ -f "$values" ] || continue
+            grep -q '^enabled: true' "$values" || continue
+            dir="${values%/helm/values.yaml}"
+            if [ ! -f "$dir/build.gradle.kts" ]; then
+              echo "::error::$dir is enabled but has no build.gradle.kts"
+              exit 1
+            fi
+          done
+          all=()
+          tested=()
+          for gradle in services/*/*/build.gradle.kts; do
+            [ -f "$gradle" ] || continue
+            dir="${gradle%/build.gradle.kts}"
+            values="$dir/helm/values.yaml"
+            if [ -f "$values" ] && grep -q '^enabled: true' "$values"; then
+              all+=("$dir")
+              tested+=("$dir")
+            elif [ ! -f "$values" ] && [ -d "$dir/src/test" ]; then
+              tested+=("$dir")
+            fi
+          done
+          changed=$(git diff --name-only "$BASE" HEAD)
+          shared='^(\.github/workflows/ci\.yml|\.tool-versions|build-logic/|gradle/|libs/|config/checkstyle/|settings\.gradle\.kts|gradle\.properties|gradlew)'
+          affected_of() {
+            local dir name
+            if grep -Eq "$shared" <<< "$changed"; then printf '%s\n' "$@"; return; fi
+            for dir in "$@"; do
+              # A service is also affected by its own contracts (contracts/<kind>/<name>.*).
+              name="${dir##*/}"
+              if grep -Eq "^$dir/|^contracts/[a-z]+/${name%-service}\." <<< "$changed"; then echo "$dir"; fi
+            done
+          }
+          to_json() { jq -R -s -c 'split("\n") | map(select(length > 0)) | map({path: ., name: (split("/") | last)})'; }
+          services=$(affected_of "${all[@]}" | to_json)
+          projects=$(affected_of "${tested[@]}" | to_json | jq -r 'map(":" + .name) | join(" ")')
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "projects=$projects" >> "$GITHUB_OUTPUT"
+          echo "Affected services: $services"
+
+  format:
+    needs: changes
+    if: needs.changes.outputs.format != 'none'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+      # Prettier is a dependency of the root project only.
+      - run: pnpm install --frozen-lockfile --filter .
+      - name: Prettier
+        env:
+          MODE: ${{ needs.changes.outputs.format }}
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          if [ "$MODE" = all ]; then
+            pnpm format:check
+          else
+            git diff --name-only --diff-filter=ACMR "$BASE" HEAD > "$RUNNER_TEMP/files.txt"
+            xargs -a "$RUNNER_TEMP/files.txt" pnpm exec prettier --check --ignore-unknown
+          fi
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    env:
+      TURBO_SCM_BASE: ${{ needs.changes.outputs.base }}
+      TURBO_SCM_HEAD: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The desktop client has its own Windows workflow (desktop-ci.yml). A release slice may not
+      # carry it yet, and turbo fails on a filter for a package that does not exist.
+      - name: Exclude the desktop client
+        run: |
+          if [ -d apps/desktop ]; then echo "TURBO_EXCLUDE=--filter=!@solidariaplus/desktop" >> "$GITHUB_ENV"; fi
+      - name: Lint, typecheck and build
+        run: pnpm exec turbo run lint typecheck build --affected $TURBO_EXCLUDE
+      - name: Unit tests with coverage
+        run: pnpm exec turbo run test --affected $TURBO_EXCLUDE -- --coverage
+      # The web end-to-end tests run only when the web or one of its dependencies changed.
+      - name: Web end-to-end tests (fake gateway)
+        run: |
+          if [ "$(pnpm exec turbo run e2e --affected --dry=json | jq '[.tasks[] | select(.command != "<NONEXISTENT>")] | length')" = "0" ]; then
+            echo "The web is not affected, end-to-end tests skipped"
+            exit 0
+          fi
+          (cd apps/web && pnpm exec playwright install --with-deps chromium)
+          pnpm exec turbo run e2e --affected
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: frontend-coverage
+          path: |
+            apps/*/coverage/
+            packages/*/coverage/
+            apps/web/playwright-report/
+          if-no-files-found: ignore
+
+  # Backend tests, one job per kind, in this order: static analysis and architecture, unit,
+  # integration and contract, coverage gate, functional. Load runs after a deployment (deploy-qa.yml,
+  # promote-prod.yml).
+  static-analysis:
+    name: Backend · static analysis
+    needs: changes
+    if: needs.changes.outputs.projects != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Spotless and Checkstyle
+        env:
+          PROJECTS: ${{ needs.changes.outputs.projects }}
+        run: |
+          tasks=()
+          for project in $PROJECTS; do
+            tasks+=("$project:spotlessCheck" "$project:checkstyleMain" "$project:checkstyleTest")
+          done
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
+
+  unit-tests:
+    name: Backend · unit tests
+    needs: changes
+    if: needs.changes.outputs.projects != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        # Outside the default branch the cache is read only: this job saves the dependencies it
+        # downloads, so the jobs after it do not ask Maven Central for them again.
+        with:
+          cache-read-only: false
+      - name: Tests without containers
+        env:
+          PROJECTS: ${{ needs.changes.outputs.projects }}
+        run: |
+          tasks=()
+          for project in $PROJECTS; do tasks+=("$project:unitTest"); done
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Unit tests" 'services/*/*/build/test-results/unitTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: unit-tests-report
+          path: |
+            services/*/*/build/reports/tests/unitTest/
+            services/*/*/build/test-results/unitTest/
+          if-no-files-found: ignore
+      # The coverage job adds up the execution data of the test jobs.
+      - name: Collect coverage data
+        run: |
+          mkdir -p coverage-data
+          find services -path '*/build/jacoco/*.exec' -exec cp --parents {} coverage-data \;
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-data-unit-tests
+          path: coverage-data/
+          if-no-files-found: ignore
+
+  integration-tests:
+    name: Backend · integration tests
+    needs: [changes, unit-tests]
+    if: needs.changes.outputs.projects != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Tests with Testcontainers
+        env:
+          PROJECTS: ${{ needs.changes.outputs.projects }}
+        run: |
+          tasks=()
+          for project in $PROJECTS; do tasks+=("$project:integrationTest"); done
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Integration tests" 'services/*/*/build/test-results/integrationTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: integration-tests-report
+          path: |
+            services/*/*/build/reports/tests/integrationTest/
+            services/*/*/build/test-results/integrationTest/
+          if-no-files-found: ignore
+      # The coverage job adds up the execution data of the test jobs.
+      - name: Collect coverage data
+        run: |
+          mkdir -p coverage-data
+          find services -path '*/build/jacoco/*.exec' -exec cp --parents {} coverage-data \;
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-data-integration-tests
+          path: coverage-data/
+          if-no-files-found: ignore
+
+  architecture:
+    name: Backend · architecture tests
+    needs: changes
+    if: needs.changes.outputs.projects != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Architecture tests
+        env:
+          PROJECTS: ${{ needs.changes.outputs.projects }}
+        run: |
+          tasks=()
+          for project in $PROJECTS; do tasks+=("$project:architectureTest"); done
+          bash .github/scripts/gradle.sh "${tasks[@]}" --continue
+
+  contracts:
+    name: Contracts · documents
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # AsyncAPI messages are also checked by the JUnit contract tests of each service (ADR-050);
+      # here the documents themselves must be valid.
+      - name: OpenAPI documents are valid
+        run: |
+          status=0
+          for spec in contracts/openapi/*.yaml; do
+            npx --yes @redocly/cli@1 lint --extends minimal "$spec" || status=1
+          done
+          exit $status
+      - name: AsyncAPI documents are valid
+        run: |
+          status=0
+          for spec in contracts/asyncapi/*.yaml; do
+            npx --yes @asyncapi/cli@3 validate "$spec" || status=1
+          done
+          exit $status
+      - name: Microcks artifacts exist
+        run: |
+          status=0
+          for path in $(awk '$1 == "-" && $2 == "path:" {print $3}' contracts/microcks/artifacts.yaml); do
+            [ -f "$path" ] || { echo "::error::$path is listed in contracts/microcks/artifacts.yaml but does not exist"; status=1; }
+          done
+          exit $status
+      - name: No breaking change in the GraphQL schemas
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          status=0
+          for schema in contracts/graphql/*.graphql; do
+            previous="$RUNNER_TEMP/$(basename "$schema")"
+            if ! git show "$BASE:$schema" > "$previous" 2>/dev/null; then
+              echo "$schema is new"
+              continue
+            fi
+            npx --yes -p @graphql-inspector/cli@6.0.6 -p graphql@16.11.0 \
+              graphql-inspector diff "$previous" "$schema" || status=1
+          done
+          exit $status
+
+  # Run by name in every project that has them; unit-tests is skipped when only contracts/ changed.
+  contract-tests:
+    name: Contracts · consumer and producer tests
+    needs: [changes, unit-tests]
+    if: >-
+      !cancelled() && needs.changes.result == 'success' && needs.unit-tests.result != 'failure' &&
+      (needs.changes.outputs.contracts == 'true' ||
+      contains(needs.changes.outputs.projects, ':member-management-service'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Contract tests
+        run: bash .github/scripts/gradle.sh contractTest --continue
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Contract tests" 'services/*/*/build/test-results/contractTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: contract-tests-report
+          path: |
+            services/*/*/build/reports/tests/contractTest/
+            services/*/*/build/test-results/contractTest/
+          if-no-files-found: ignore
+      # The coverage job adds up the execution data of the test jobs.
+      - name: Collect coverage data
+        run: |
+          mkdir -p coverage-data
+          find services -path '*/build/jacoco/*.exec' -exec cp --parents {} coverage-data \;
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-data-contract-tests
+          path: coverage-data/
+          if-no-files-found: ignore
+
+  coverage:
+    name: Backend · coverage gate (80 %)
+    needs: [changes, unit-tests, integration-tests, contract-tests]
+    if: >-
+      !cancelled() && needs.unit-tests.result == 'success' &&
+      needs.integration-tests.result == 'success' && needs.contract-tests.result != 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-data-*
+          merge-multiple: true
+      # The gates of `check` over the data of the test jobs, without running any test again.
+      - name: Coverage report and gates
+        env:
+          PROJECTS: ${{ needs.changes.outputs.projects }}
+        run: |
+          tasks=()
+          for project in $PROJECTS; do tasks+=("$project:check" "$project:jacocoTestReport"); done
+          # Slices without their integration tests yet: 60 %. The full 80 % applies from ms17-c.
+          minimum=0.80
+          if [ -f .release/SOURCE ]; then
+            case "$(awk '{print $2}' .release/SOURCE)" in ms17-a | ms17-b) minimum=0.60 ;; esac
+          fi
+          bash .github/scripts/gradle.sh "${tasks[@]}" -PcoverageMinimum="$minimum" \
+            -x test -x architectureTest -x spotlessCheck -x checkstyleMain -x checkstyleTest --continue
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: backend-coverage
+          path: services/*/*/build/reports/jacoco/
+          if-no-files-found: ignore
+
+  # From qa onwards (pull requests to qa and main, pushes to qa and main): it starts the whole stack.
+  functional-tests:
+    name: Functional tests · MS-17 (Postman)
+    needs: [changes, integration-tests]
+    if: contains(needs.changes.outputs.services, '"identity-access-service"') && github.base_ref != 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Postman collection against the service and its stores
+        run: bash services/d07-identity/identity-access-service/postman/run.sh
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Functional tests" 'services/*/*/build/test-results/functional/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: functional-tests-report
+          path: |
+            services/*/*/build/test-results/functional/
+            services/*/*/build/functional-service.log
+          if-no-files-found: ignore
+
+  # The k6 scripts must compile; the load itself runs in QA (deploy-qa.yml, LoadTest workflow).
+  k6-scripts:
+    name: Load test · k6 scripts check
+    needs: changes
+    if: needs.changes.outputs.load == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The binary comes from GitHub Releases, not from Docker Hub, which times out now and then.
+      - name: Install k6
+        env:
+          K6_VERSION: v1.0.0
+        run: |
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+            "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz" \
+            | tar -xz --strip-components=1 -C /usr/local/bin "k6-${K6_VERSION}-linux-amd64/k6"
+          k6 version
+      # inspect does not read the system environment: the values go in as k6 flags.
+      - name: k6 inspect
+        run: |
+          for script in tests/load/*.js; do
+            k6 inspect -e BASE_URL=https://example.invalid -e MEMBER_ID=00000000-0000-0000-0000-000000000000 "$script"
+          done
+
+  codeql:
+    needs: changes
+    if: needs.changes.outputs.languages != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(needs.changes.outputs.languages) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          category: /language:${{ matrix.language }}
+
+  trivy-config:
+    needs: changes
+    if: needs.changes.outputs.iac == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.76.2
+          cache: true
+      - name: Scan Dockerfiles, Helm charts and Terraform
+        run: trivy config --severity HIGH,CRITICAL --exit-code 1 --skip-dirs node_modules .
+
+  # Images are built from qa onwards (pull requests to qa and main, pushes to qa and main), not for dev.
+  trivy-image:
+    needs: changes
+    if: needs.changes.outputs.services != '[]' && github.base_ref != 'dev'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Maven Central answers 429 to the shared runner addresses now and then: retry the build.
+      - name: Build image
+        env:
+          SERVICE_PATH: ${{ matrix.service.path }}
+          SERVICE_NAME: ${{ matrix.service.name }}
+        run: |
+          for attempt in 1 2 3; do
+            docker build -f "$SERVICE_PATH/Dockerfile" -t "solidariaplus/$SERVICE_NAME:ci" . && exit 0
+            echo "Build attempt $attempt failed"
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 60))
+          done
+          exit 1
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.76.2
+          cache: true
+      - name: Scan image
+        env:
+          SERVICE_NAME: ${{ matrix.service.name }}
+        run: trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "solidariaplus/$SERVICE_NAME:ci"
+
+  compose:
+    needs: changes
+    if: needs.changes.outputs.compose == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate compose.yaml
+        run: |
+          if [ ! -s compose.yaml ]; then
+            echo "compose.yaml is empty, nothing to validate"
+            exit 0
+          fi
+          # Obsolete top-level "version" key (Compose Specification, KAN-11 section 6.4)
+          if grep -Eq '^version:' compose.yaml; then
+            echo "::error file=compose.yaml::Remove the obsolete top-level 'version' key"
+            exit 1
+          fi
+          docker compose -f compose.yaml --profile '*' config --quiet
+          # Every container needs a health check
+          missing=$(docker compose -f compose.yaml --profile '*' config --format json \
+            | jq -r '.services | to_entries[] | select(.value.healthcheck == null or .value.healthcheck.disable == true) | .key')
+          if [ -n "$missing" ]; then
+            echo "::error file=compose.yaml::Services without a health check: $(echo "$missing" | tr '\n' ' ')"
+            exit 1
+          fi
+          # Every depends_on waits for a healthy dependency
+          loose=$(docker compose -f compose.yaml --profile '*' config --format json \
+            | jq -r '.services | to_entries[] | .key as $s | (.value.depends_on // {}) | to_entries[] | select(.value.condition != "service_healthy") | "\($s) -> \(.key)"')
+          if [ -n "$loose" ]; then
+            echo "::error file=compose.yaml::depends_on without condition service_healthy: $(echo "$loose" | tr '\n' ' ')"
+            exit 1
+          fi
+
+  helm:
+    needs: changes
+    if: needs.changes.outputs.helm == 'true'
+    runs-on: ubuntu-latest
+    env:
+      KUBECONFORM_VERSION: v0.8.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read Helm version
+        id: versions
+        run: echo "helm=v$(awk '$1 == "helm" {print $2}' .tool-versions)" >> "$GITHUB_OUTPUT"
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ steps.versions.outputs.helm }}
+      - name: Install kubeconform
+        run: |
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar -xz -C /usr/local/bin kubeconform
+      - name: Helm lint and kubeconform
+        run: |
+          mapfile -t charts < <(find deploy/helm -name Chart.yaml -printf '%h\n' | sort)
+          if [ ${#charts[@]} -eq 0 ]; then
+            echo "No Helm charts found, nothing to validate"
+            exit 0
+          fi
+          mapfile -t services < <(find services -mindepth 3 -maxdepth 3 -type d -name helm | sort)
+          for chart in "${charts[@]}"; do
+            helm dependency build "$chart" >/dev/null 2>&1 || true
+            helm lint --strict "$chart"
+            helm template ci "$chart" | kubeconform -strict -summary -ignore-missing-schemas
+            for values_dir in "${services[@]}"; do
+              for env in qa prod; do
+                args=(-f "$values_dir/values.yaml")
+                [ -f "$values_dir/values-$env.yaml" ] && args+=(-f "$values_dir/values-$env.yaml")
+                echo "::group::$chart with $values_dir ($env)"
+                helm lint --strict "$chart" "${args[@]}"
+                helm template ci "$chart" "${args[@]}" | kubeconform -strict -summary -ignore-missing-schemas
+                echo "::endgroup::"
+              done
+            done
+          done
+
   terraform:
+    needs: changes
+    if: needs.changes.outputs.terraform == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,6 +751,10 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           mapfile -t dirs < <(find infra/terraform -name '*.tf' -not -path '*/.terraform/*' -printf '%h\n' | sort -u)
+          if [ ${#dirs[@]} -eq 0 ]; then
+            echo "No Terraform configurations found, nothing to validate"
+            exit 0
+          fi
           tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
           for dir in "${dirs[@]}"; do
             echo "::group::$dir"
@@ -47,20 +764,27 @@ jobs:
             echo "::endgroup::"
           done
 
-  trivy-config:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
-        with:
-          version: v0.76.2
-          cache: true
-      - name: Scan Terraform
-        run: trivy config --severity HIGH,CRITICAL --exit-code 1 infra
-
   ci-passed:
     if: always()
-    needs: [terraform, trivy-config]
+    needs:
+      - changes
+      - format
+      - frontend
+      - static-analysis
+      - architecture
+      - unit-tests
+      - integration-tests
+      - contracts
+      - contract-tests
+      - coverage
+      - functional-tests
+      - k6-scripts
+      - codeql
+      - trivy-config
+      - trivy-image
+      - compose
+      - helm
+      - terraform
     runs-on: ubuntu-latest
     steps:
       - name: Check job results
@@ -69,7 +793,7 @@ jobs:
         run: |
           echo "Job results: $RESULTS"
           for result in $RESULTS; do
-            if [ "$result" != "success" ]; then
+            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
               echo "::error::At least one CI job did not succeed"
               exit 1
             fi
