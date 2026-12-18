@@ -43,6 +43,8 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule HEXAGONAL_LAYERS = layeredArchitecture()
             .consideringOnlyDependenciesInLayers()
+            // Release slices add the layers one by one.
+            .withOptionalLayers(true)
             .layer("Domain")
             .definedBy("..domain..")
             .layer("Application")

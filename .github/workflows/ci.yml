@@ -152,8 +152,9 @@ jobs:
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: |
-          # In scope: services whose chart has "enabled: true"; the rest are scaffolds.
-          all=()
+          # services: chart with "enabled: true" (image, scan, deploy). projects: those plus services
+          # without a chart yet that already have tests, so a release slice before the chart is still
+          # tested. Scaffolds have a chart with "enabled: false" and are left out.
           for values in services/*/*/helm/values.yaml; do
             [ -f "$values" ] || continue
             grep -q '^enabled: true' "$values" || continue
@@ -162,22 +163,34 @@ jobs:
               echo "::error::$dir is enabled but has no build.gradle.kts"
               exit 1
             fi
-            all+=("$dir")
+          done
+          all=()
+          tested=()
+          for gradle in services/*/*/build.gradle.kts; do
+            [ -f "$gradle" ] || continue
+            dir="${gradle%/build.gradle.kts}"
+            values="$dir/helm/values.yaml"
+            if [ -f "$values" ] && grep -q '^enabled: true' "$values"; then
+              all+=("$dir")
+              tested+=("$dir")
+            elif [ ! -f "$values" ] && [ -d "$dir/src/test" ]; then
+              tested+=("$dir")
+            fi
           done
           changed=$(git diff --name-only "$BASE" HEAD)
           shared='^(\.github/workflows/ci\.yml|\.tool-versions|build-logic/|gradle/|libs/|config/checkstyle/|settings\.gradle\.kts|gradle\.properties|gradlew)'
-          affected=()
-          if grep -Eq "$shared" <<< "$changed"; then
-            affected=("${all[@]}")
-          else
-            for dir in "${all[@]}"; do
+          affected_of() {
+            local dir name
+            if grep -Eq "$shared" <<< "$changed"; then printf '%s\n' "$@"; return; fi
+            for dir in "$@"; do
               # A service is also affected by its own contracts (contracts/<kind>/<name>.*).
               name="${dir##*/}"
-              if grep -Eq "^$dir/|^contracts/[a-z]+/${name%-service}\." <<< "$changed"; then affected+=("$dir"); fi
+              if grep -Eq "^$dir/|^contracts/[a-z]+/${name%-service}\." <<< "$changed"; then echo "$dir"; fi
             done
-          fi
-          services=$(printf '%s\n' "${affected[@]}" | jq -R -s -c 'split("\n") | map(select(length > 0)) | map({path: ., name: (split("/") | last)})')
-          projects=$(jq -r 'map(":" + .name) | join(" ")' <<< "$services")
+          }
+          to_json() { jq -R -s -c 'split("\n") | map(select(length > 0)) | map({path: ., name: (split("/") | last)})'; }
+          services=$(affected_of "${all[@]}" | to_json)
+          projects=$(affected_of "${tested[@]}" | to_json | jq -r 'map(":" + .name) | join(" ")')
           echo "services=$services" >> "$GITHUB_OUTPUT"
           echo "projects=$projects" >> "$GITHUB_OUTPUT"
           echo "Affected services: $services"
@@ -497,8 +510,13 @@ jobs:
         run: |
           tasks=()
           for project in $PROJECTS; do tasks+=("$project:check" "$project:jacocoTestReport"); done
-          bash .github/scripts/gradle.sh "${tasks[@]}" -x test -x architectureTest -x spotlessCheck \
-            -x checkstyleMain -x checkstyleTest --continue
+          # Slices without their integration tests yet: 60 %. The full 80 % applies from ms17-c.
+          minimum=0.80
+          if [ -f .release/SOURCE ]; then
+            case "$(awk '{print $2}' .release/SOURCE)" in ms17-a | ms17-b) minimum=0.60 ;; esac
+          fi
+          bash .github/scripts/gradle.sh "${tasks[@]}" -PcoverageMinimum="$minimum" \
+            -x test -x architectureTest -x spotlessCheck -x checkstyleMain -x checkstyleTest --continue
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -510,7 +528,7 @@ jobs:
   functional-tests:
     name: Functional tests · MS-17 (Postman)
     needs: [changes, integration-tests]
-    if: contains(needs.changes.outputs.projects, ':identity-access-service') && github.base_ref != 'dev'
+    if: contains(needs.changes.outputs.services, '"identity-access-service"') && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
