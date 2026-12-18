@@ -414,6 +414,7 @@ jobs:
       # here the documents themselves must be valid.
       - name: OpenAPI documents are valid
         run: |
+          shopt -s nullglob
           status=0
           for spec in contracts/openapi/*.yaml; do
             npx --yes @redocly/cli@1 lint --extends minimal "$spec" || status=1
@@ -421,6 +422,7 @@ jobs:
           exit $status
       - name: AsyncAPI documents are valid
         run: |
+          shopt -s nullglob
           status=0
           for spec in contracts/asyncapi/*.yaml; do
             npx --yes @asyncapi/cli@3 validate "$spec" || status=1
@@ -428,6 +430,7 @@ jobs:
           exit $status
       - name: Microcks artifacts exist
         run: |
+          [ -f contracts/microcks/artifacts.yaml ] || { echo "No Microcks artifacts in this tree"; exit 0; }
           status=0
           for path in $(awk '$1 == "-" && $2 == "path:" {print $3}' contracts/microcks/artifacts.yaml); do
             [ -f "$path" ] || { echo "::error::$path is listed in contracts/microcks/artifacts.yaml but does not exist"; status=1; }
@@ -437,6 +440,7 @@ jobs:
         env:
           BASE: ${{ needs.changes.outputs.base }}
         run: |
+          shopt -s nullglob
           status=0
           for schema in contracts/graphql/*.graphql; do
             previous="$RUNNER_TEMP/$(basename "$schema")"
@@ -460,15 +464,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A release slice may not carry the Gradle build yet.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: ${{ hashFiles('gradlew') != '' }}
         with:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        if: ${{ hashFiles('gradlew') != '' }}
       - name: Contract tests
+        if: ${{ hashFiles('gradlew') != '' }}
         run: bash .github/scripts/gradle.sh contractTest --continue
       - name: Summary
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('gradlew') != '' }}
         run: python3 .github/scripts/test-summary.py "Contract tests" 'services/*/*/build/test-results/contractTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
@@ -480,6 +488,7 @@ jobs:
           if-no-files-found: ignore
       # The coverage job adds up the execution data of the test jobs.
       - name: Collect coverage data
+        if: ${{ hashFiles('gradlew') != '' }}
         run: |
           mkdir -p coverage-data
           find services -path '*/build/jacoco/*.exec' -exec cp --parents {} coverage-data \;
