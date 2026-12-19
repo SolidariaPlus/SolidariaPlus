@@ -16,10 +16,11 @@ import com.solidaria.savings.application.MovementRecordedDto;
 import com.solidaria.savings.application.OutboxEvent;
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
-import com.solidaria.savings.application.port.output.AccountEventStorePort;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
-import com.solidaria.savings.application.port.output.EligibilityReplicaPort;
-import com.solidaria.savings.application.port.output.OutboxPort;
+import com.solidaria.savings.application.port.out.AccountEventStorePort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.EligibilityReplicaPort;
+import com.solidaria.savings.application.port.out.OutboxPort;
+import com.solidaria.savings.application.port.out.TotalDepositsControlPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.service.EligibilityPolicy;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
@@ -39,6 +40,7 @@ class DebitAccountUseCaseTest {
     private AccountProjectionPort projection;
     private OutboxPort outbox;
     private EligibilityReplicaPort replica;
+    private TotalDepositsControlPort totalDeposits;
     private DebitAccountUseCase useCase;
 
     @BeforeEach
@@ -48,6 +50,7 @@ class DebitAccountUseCaseTest {
         projection = mock(AccountProjectionPort.class);
         outbox = mock(OutboxPort.class);
         replica = mock(EligibilityReplicaPort.class);
+        totalDeposits = mock(TotalDepositsControlPort.class);
         when(eventStore.loadEvents(ACCOUNT)).thenReturn(ApplicationFixtures.history(5_000));
         when(replica.readSnapshot(MEMBER)).thenReturn(ApplicationFixtures.eligible());
         when(replica.lastHeartbeat(MEMBER)).thenReturn(Optional.of(Instant.now()));
@@ -58,7 +61,9 @@ class DebitAccountUseCaseTest {
                 outbox,
                 new EligibilityPolicy(),
                 replica,
-                new EventReplayRebuilder());
+                new EventReplayRebuilder(),
+                totalDeposits,
+                ApplicationFixtures.parameters());
     }
 
     private static DebitAccountUseCase.DebitAccountCommand debit(String key, long cents) {
@@ -126,5 +131,33 @@ class DebitAccountUseCaseTest {
                 .thenReturn(new com.solidaria.savings.domain.MemberEligibilitySnapshot(MEMBER, false, 2));
 
         assertThatThrownBy(() -> useCase.execute(debit("key-1", 100))).isInstanceOf(SavingsApplicationException.class);
+    }
+
+    @Test
+    void aDebitSubtractsItsAmountFromTheTotalDeposits() {
+        useCase.execute(debit("key-total", 1_000));
+
+        verify(totalDeposits).add(-1_000);
+    }
+
+    @Test
+    void aDebitBelowTheMinimumBalanceIsRejected() {
+        var params = new com.solidaria.savings.domain.RegulatoryParameterSet(1, 1_000_000, 5, 0, 4_500);
+        var strict = new DebitAccountUseCase(
+                idempotency,
+                eventStore,
+                projection,
+                outbox,
+                new EligibilityPolicy(),
+                replica,
+                new EventReplayRebuilder(),
+                totalDeposits,
+                () -> params);
+
+        assertThatThrownBy(() -> strict.execute(debit("key-min", 1_000)))
+                .isInstanceOfSatisfying(
+                        SavingsApplicationException.class,
+                        e -> assertThat(e.kind()).isEqualTo(Kind.INSUFFICIENT_FUNDS));
+        verify(totalDeposits, never()).add(org.mockito.ArgumentMatchers.anyLong());
     }
 }

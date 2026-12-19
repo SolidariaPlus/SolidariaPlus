@@ -7,11 +7,13 @@ import com.solidaria.savings.application.OutboxEvent;
 import com.solidaria.savings.application.StoredResponse;
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
-import com.solidaria.savings.application.port.output.AccountEventStorePort;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
-import com.solidaria.savings.application.port.output.EligibilityReplicaPort;
-import com.solidaria.savings.application.port.output.IdempotencyStorePort;
-import com.solidaria.savings.application.port.output.OutboxPort;
+import com.solidaria.savings.application.port.out.AccountEventStorePort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.EligibilityReplicaPort;
+import com.solidaria.savings.application.port.out.IdempotencyStorePort;
+import com.solidaria.savings.application.port.out.OutboxPort;
+import com.solidaria.savings.application.port.out.RegulatoryParameterPort;
+import com.solidaria.savings.application.port.out.TotalDepositsControlPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.event.AccountDebitedEvent;
@@ -39,6 +41,8 @@ public class DebitAccountUseCase {
     private final EligibilityPolicy eligibility;
     private final EligibilityReplicaPort eligibilityReplica;
     private final EventReplayRebuilder replay;
+    private final TotalDepositsControlPort totalDeposits;
+    private final RegulatoryParameterPort parameters;
 
     public DebitAccountUseCase(
             IdempotencyStorePort idempotencyStore,
@@ -47,7 +51,9 @@ public class DebitAccountUseCase {
             OutboxPort outbox,
             EligibilityPolicy eligibility,
             EligibilityReplicaPort eligibilityReplica,
-            EventReplayRebuilder replay) {
+            EventReplayRebuilder replay,
+            TotalDepositsControlPort totalDeposits,
+            RegulatoryParameterPort parameters) {
         this.idempotencyStore = idempotencyStore;
         this.eventStore = eventStore;
         this.projection = projection;
@@ -55,6 +61,8 @@ public class DebitAccountUseCase {
         this.eligibility = eligibility;
         this.eligibilityReplica = eligibilityReplica;
         this.replay = replay;
+        this.totalDeposits = totalDeposits;
+        this.parameters = parameters;
     }
 
     public record DebitAccountCommand(
@@ -97,6 +105,13 @@ public class DebitAccountUseCase {
                     Kind.MEMBER_NOT_ELIGIBLE, "Member is not eligible to transact: " + command.memberId());
         }
 
+        // RN-02-06: the available balance must stay at or above the minimum balance
+        if (account.getAvailableCents().cents() - command.amount().cents()
+                < parameters.current().minBalanceCents()) {
+            throw new SavingsApplicationException(
+                    Kind.INSUFFICIENT_FUNDS, "Debit would leave the account below the minimum balance");
+        }
+
         String movementId = CommandSupport.movementId(command.idempotencyKey());
 
         AccountDebitedEvent event =
@@ -112,6 +127,7 @@ public class DebitAccountUseCase {
 
         eventStore.append(List.of(event));
         projection.saveProjection(account);
+        totalDeposits.add(-command.amount().cents());
 
         StoredResponse response = new StoredResponse(
                 movementId,

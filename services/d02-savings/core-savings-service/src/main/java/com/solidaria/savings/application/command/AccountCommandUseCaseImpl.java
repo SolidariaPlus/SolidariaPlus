@@ -5,7 +5,7 @@ import com.solidaria.savings.application.CommandSupport;
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
 import com.solidaria.savings.application.port.in.AccountCommandUseCase;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
 import com.solidaria.savings.application.query.GetMovementStatusUseCase;
 import com.solidaria.savings.domain.HoldType;
 import com.solidaria.savings.domain.MoneyCents;

@@ -1,7 +1,7 @@
 package com.solidaria.savings.application.command;
 
-import com.solidaria.savings.application.port.output.AccountEventStorePort;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.AccountEventStorePort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.event.DomainEvent;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;

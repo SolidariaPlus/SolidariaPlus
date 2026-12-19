@@ -81,13 +81,13 @@ class HexagonalArchitectureTest {
             .resideInAPackage("com.solidaria.savings.adapter.in..")
             .should()
             .dependOnClassesThat()
-            .resideInAPackage("com.solidaria.savings.adapter.output..")
+            .resideInAPackage("com.solidaria.savings.adapter.out..")
             .allowEmptyShould(true);
 
     @ArchTest
     static final ArchRule OUTBOUND_ADAPTERS_DO_NOT_REACH_INBOUND_ADAPTERS = noClasses()
             .that()
-            .resideInAPackage("com.solidaria.savings.adapter.output..")
+            .resideInAPackage("com.solidaria.savings.adapter.out..")
             .should()
             .dependOnClassesThat()
             .resideInAPackage("com.solidaria.savings.adapter.in..")
@@ -96,7 +96,7 @@ class HexagonalArchitectureTest {
     @ArchTest
     static final ArchRule OUTBOUND_PORTS_ARE_INTERFACES = classes()
             .that()
-            .resideInAPackage("..application.port.output..")
+            .resideInAPackage("..application.port.out..")
             .should()
             .beInterfaces()
             .allowEmptyShould(true);
@@ -104,9 +104,9 @@ class HexagonalArchitectureTest {
     @ArchTest
     static final ArchRule OUTBOUND_PORTS_HAVE_PORT_NAMES = classes()
             .that()
-            .resideInAPackage("..application.port.output..")
+            .resideInAPackage("..application.port.out..")
             .should()
-            .haveNameMatching(".*(Port|Repository|Publisher)")
+            .haveNameMatching(".*Port")
             .allowEmptyShould(true);
 
     @ArchTest
@@ -125,12 +125,12 @@ class HexagonalArchitectureTest {
     @ArchTest
     static final ArchRule OUTBOUND_ADAPTERS_IMPLEMENT_A_PORT = classes()
             .that()
-            .resideInAPackage("..adapter.output..")
+            .resideInAPackage("..adapter.out..")
             .and()
             .haveSimpleNameStartingWith("Jdbc")
             .should()
             .implement(com.tngtech.archunit.base.DescribedPredicate.describe(
-                    "an outbound port", clazz -> clazz.getPackageName().endsWith("application.port.output")))
+                    "an outbound port", clazz -> clazz.getPackageName().endsWith("application.port.out")))
             .allowEmptyShould(true);
 
     @ArchTest
@@ -141,7 +141,7 @@ class HexagonalArchitectureTest {
 
     @ArchTest
     static final ArchRule OUTBOUND_ADAPTER_PACKAGES_ARE_FREE_OF_CYCLES = slices().matching(
-                    "com.solidaria.savings.adapter.output.(*)..")
+                    "com.solidaria.savings.adapter.out.(*)..")
             .should()
             .beFreeOfCycles()
             .allowEmptyShould(true);

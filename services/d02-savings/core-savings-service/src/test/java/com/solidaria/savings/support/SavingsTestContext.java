@@ -125,7 +125,7 @@ public final class SavingsTestContext implements AutoCloseable {
     @EnableTransactionManagement(proxyTargetClass = true)
     // The test classes live in the same packages; their nested configurations must not be picked up
     @ComponentScan(
-            basePackages = {"com.solidaria.savings.adapter.output", "com.solidaria.savings.application"},
+            basePackages = {"com.solidaria.savings.adapter.out", "com.solidaria.savings.application"},
             excludeFilters =
                     @org.springframework.context.annotation.ComponentScan.Filter(
                             type = org.springframework.context.annotation.FilterType.REGEX,

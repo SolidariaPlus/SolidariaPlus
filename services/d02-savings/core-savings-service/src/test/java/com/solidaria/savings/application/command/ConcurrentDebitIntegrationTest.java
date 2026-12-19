@@ -3,8 +3,8 @@ package com.solidaria.savings.application.command;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.solidaria.savings.application.AccountProjectionView;
-import com.solidaria.savings.application.port.output.AccountEventStorePort;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.AccountEventStorePort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
@@ -57,7 +57,7 @@ class ConcurrentDebitIntegrationTest {
         Account account = new Account(OpenSavingsAccountUseCase.accountIdOf(memberId), memberId);
         open.execute(new OpenSavingsAccountUseCase.OpenAccountCommand(key(), memberId, "USD", Instant.now()));
         // A debit fails closed without a fresh eligibility record
-        ctx.bean(com.solidaria.savings.application.port.output.EligibilityReplicaPort.class)
+        ctx.bean(com.solidaria.savings.application.port.out.EligibilityReplicaPort.class)
                 .upsert(new com.solidaria.savings.domain.MemberEligibilitySnapshot(memberId, true, 1), Instant.now());
         if (cents > 0) {
             credit.execute(new CreditAccountUseCase.CreditAccountCommand(

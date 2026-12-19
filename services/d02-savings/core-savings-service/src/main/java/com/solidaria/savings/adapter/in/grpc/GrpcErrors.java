@@ -67,7 +67,7 @@ final class GrpcErrors {
     private static Status.Code codeOf(SavingsApplicationException exception) {
         return switch (exception.kind()) {
             case ACCOUNT_NOT_FOUND, HOLD_NOT_FOUND -> Status.Code.NOT_FOUND;
-            case ACCOUNT_CLOSED, INSUFFICIENT_FUNDS -> Status.Code.FAILED_PRECONDITION;
+            case ACCOUNT_CLOSED, INSUFFICIENT_FUNDS, LIMIT_BREACH -> Status.Code.FAILED_PRECONDITION;
             case MEMBER_NOT_ELIGIBLE -> Status.Code.PERMISSION_DENIED;
             case VALIDATION_FAILED -> Status.Code.INVALID_ARGUMENT;
             case IDEMPOTENCY_KEY_REUSED -> Status.Code.ALREADY_EXISTS;
@@ -80,6 +80,7 @@ final class GrpcErrors {
             case ACCOUNT_CLOSED -> ErrorCode.ERROR_CODE_ACCOUNT_CLOSED;
             case INSUFFICIENT_FUNDS -> ErrorCode.ERROR_CODE_INSUFFICIENT_FUNDS;
             case HOLD_NOT_FOUND -> ErrorCode.ERROR_CODE_HOLD_NOT_FOUND;
+            case LIMIT_BREACH -> ErrorCode.ERROR_CODE_LIMIT_BREACH;
             case MEMBER_NOT_ELIGIBLE -> ErrorCode.ERROR_CODE_FORBIDDEN;
             case VALIDATION_FAILED -> ErrorCode.ERROR_CODE_VALIDATION_FAILED;
             case IDEMPOTENCY_KEY_REUSED -> ErrorCode.ERROR_CODE_IDEMPOTENCY_KEY_REUSED;

@@ -25,7 +25,13 @@ ORIGIN_VERIFY="$(aws secretsmanager get-secret-value --secret-id "/solidaria/${E
   --query SecretString --output text 2>/dev/null || true)"
 export BASE_URL ORIGIN_VERIFY
 
+case "$WHICH" in
+  core-savings-* | savings) SLOT=a2 ;;
+  *) SLOT=a1 ;;
+esac
+
 if [ "$SLOT" = a2 ]; then
+  : "${ACCOUNT_ID:?ACCOUNT_ID (savings account with funds) is required}"
   : "${AUTH_ORIGIN:?AUTH_ORIGIN (public origin of MS-17 in A1) is required}"
   # Credentials of the M2M client, copied by hand into the secret of the service (see envs/<env>/a2).
   m2m="$(aws secretsmanager get-secret-value --secret-id "/solidaria/${ENVIRONMENT}/core-savings-service/m2m-client" \
@@ -49,10 +55,8 @@ for script in "${scripts[@]}"; do
   fi
   # Values are passed by name so that they never appear in the command line.
   docker run --rm -v "$PWD:/w" -w /w \
-    -e BASE_URL -e ORIGIN_VERIFY -e RATE -e DURATION -e MEMBER_NUMBER -e MEMBER_PASSWORD -e MEMBER_ID \
-    grafana/k6:1.0.0 run --include-system-env-vars --summary-export "k6-report/${script}.json" "tests/load/${script}.js" || status=1
     -e BASE_URL -e ORIGIN_VERIFY -e RATE -e DURATION -e PROFILE -e MEMBER_NUMBER -e MEMBER_PASSWORD -e MEMBER_ID \
     -e AUTH_ORIGIN -e M2M_CLIENT_ID -e M2M_CLIENT_SECRET -e ACCOUNT_ID -e GRPC_ADDR \
-    grafana/k6:1.0.0 run --summary-export "k6-report/${script}.json" "tests/load/${script}.js" || status=1
+    grafana/k6:1.0.0 run --include-system-env-vars --summary-export "k6-report/${script}.json" "tests/load/${script}.js" || status=1
 done
 exit "$status"

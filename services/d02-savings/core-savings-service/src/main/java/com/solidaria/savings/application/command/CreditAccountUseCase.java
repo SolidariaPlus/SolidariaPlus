@@ -2,19 +2,24 @@ package com.solidaria.savings.application.command;
 
 import com.solidaria.savings.application.AuditRecordDto;
 import com.solidaria.savings.application.CommandSupport;
+import com.solidaria.savings.application.LimitBreachPreventedDto;
 import com.solidaria.savings.application.MovementRecordedDto;
 import com.solidaria.savings.application.OutboxEvent;
 import com.solidaria.savings.application.StoredResponse;
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
-import com.solidaria.savings.application.port.output.AccountEventStorePort;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
-import com.solidaria.savings.application.port.output.IdempotencyStorePort;
-import com.solidaria.savings.application.port.output.OutboxPort;
+import com.solidaria.savings.application.port.out.AccountEventStorePort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.IdempotencyStorePort;
+import com.solidaria.savings.application.port.out.OutboxPort;
+import com.solidaria.savings.application.port.out.RegulatoryParameterPort;
+import com.solidaria.savings.application.port.out.TotalDepositsControlPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.event.AccountCreditedEvent;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
+import com.solidaria.savings.domain.service.PrudentialLimitEvaluator;
+import com.solidaria.savings.domain.service.PrudentialLimitEvaluator.LimitBreachDetected;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -24,7 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Credits an account in one transaction: idempotency record, event, projection and outbox.
  *
- * <p>RF-03-02, ADR-023.
+ * <p>Checks N-03 and N-04 first; a breach commits only its LimitBreachPrevented event and rejects the credit.
+ * RF-03-02, RF-03-04, ADR-023.
  */
 @Service
 public class CreditAccountUseCase {
@@ -34,18 +40,27 @@ public class CreditAccountUseCase {
     private final AccountProjectionPort projection;
     private final OutboxPort outbox;
     private final EventReplayRebuilder replay;
+    private final TotalDepositsControlPort totalDeposits;
+    private final RegulatoryParameterPort parameters;
+    private final PrudentialLimitEvaluator limits;
 
     public CreditAccountUseCase(
             IdempotencyStorePort idempotencyStore,
             AccountEventStorePort eventStore,
             AccountProjectionPort projection,
             OutboxPort outbox,
-            EventReplayRebuilder replay) {
+            EventReplayRebuilder replay,
+            TotalDepositsControlPort totalDeposits,
+            RegulatoryParameterPort parameters,
+            PrudentialLimitEvaluator limits) {
         this.idempotencyStore = idempotencyStore;
         this.eventStore = eventStore;
         this.projection = projection;
         this.outbox = outbox;
         this.replay = replay;
+        this.totalDeposits = totalDeposits;
+        this.parameters = parameters;
+        this.limits = limits;
     }
 
     public record CreditAccountCommand(
@@ -59,7 +74,8 @@ public class CreditAccountUseCase {
 
     public record CreditAccountResult(String movementId, String accountId, String status, String message) {}
 
-    @Transactional
+    // The rejection must still commit its LimitBreachPrevented event
+    @Transactional(noRollbackFor = SavingsApplicationException.class)
     public CreditAccountResult execute(CreditAccountCommand command) {
         Instant now = Instant.now();
         // Serialize concurrent writers of the same account (ADR-008) before reading anything
@@ -80,6 +96,14 @@ public class CreditAccountUseCase {
             throw new SavingsApplicationException(Kind.VALIDATION_FAILED, "Account does not belong to the member");
         }
 
+        long total = totalDeposits.lockAndGetTotalCents();
+        Optional<LimitBreachDetected> breach = limits.evaluateCredit(
+                        account.getBalanceCents().cents(), command.amount().cents(), total, parameters.current())
+                .breach();
+        if (breach.isPresent()) {
+            rejectBreach(command, breach.get(), now);
+        }
+
         String movementId = CommandSupport.movementId(command.idempotencyKey());
 
         AccountCreditedEvent event = CommandSupport.domain(
@@ -95,6 +119,7 @@ public class CreditAccountUseCase {
 
         eventStore.append(List.of(event));
         projection.saveProjection(account);
+        totalDeposits.add(command.amount().cents());
 
         StoredResponse response = new StoredResponse(
                 movementId,
@@ -123,6 +148,18 @@ public class CreditAccountUseCase {
                         command.idempotencyKey())));
 
         return toResult(response);
+    }
+
+    private void rejectBreach(CreditAccountCommand command, LimitBreachDetected breach, Instant now) {
+        outbox.publish(new LimitBreachPreventedDto(
+                command.accountId(),
+                breach.limit().name(),
+                breach.attemptedBalanceCents(),
+                breach.limitCents(),
+                command.idempotencyKey(),
+                now));
+        throw new SavingsApplicationException(
+                Kind.LIMIT_BREACH, "Credit rejected: " + breach.limit() + " limit would be exceeded");
     }
 
     private static CreditAccountResult toResult(StoredResponse stored) {

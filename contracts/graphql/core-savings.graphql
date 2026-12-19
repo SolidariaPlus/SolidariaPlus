@@ -39,6 +39,7 @@ enum SavingsErrorCode {
   ACCOUNT_CLOSED
   INSUFFICIENT_FUNDS
   HOLD_NOT_FOUND
+  LIMIT_BREACH
 }
 
 type SavingsError {

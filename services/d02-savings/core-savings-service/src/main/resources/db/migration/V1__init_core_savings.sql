@@ -125,6 +125,35 @@ CREATE TABLE eligibility_heartbeat (
     CONSTRAINT ck_eligibility_heartbeat_single_row CHECK (id = 1)
 );
 
+-- Global ledger of all deposits (ADR-010): the single row is locked by every credit to enforce N-03.
+CREATE TABLE total_deposits_control (
+    id          INTEGER PRIMARY KEY,
+    total_cents BIGINT      NOT NULL DEFAULT 0,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_total_deposits_control_single_row CHECK (id = 1),
+    CONSTRAINT ck_total_deposits_control_non_negative CHECK (total_cents >= 0)
+);
+
+INSERT INTO total_deposits_control (id, total_cents) VALUES (1, 0);
+
+-- Versioned regulatory limits (RES-02-01, ADR-066). The newest version applies.
+-- Initial values: RESU threshold 10,000.00, N-03 cap 5 %; cap floor 100,000.00 (N-03 is off below it), minimum balance 0.
+CREATE TABLE regulatory_parameters (
+    version                INTEGER PRIMARY KEY,
+    resu_threshold_cents   BIGINT      NOT NULL,
+    deposit_cap_percent    INTEGER     NOT NULL,
+    deposit_cap_floor_cents BIGINT     NOT NULL,
+    min_balance_cents      BIGINT      NOT NULL,
+    effective_from         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_regulatory_parameters_percent CHECK (deposit_cap_percent BETWEEN 1 AND 100),
+    CONSTRAINT ck_regulatory_parameters_amounts CHECK (
+        resu_threshold_cents > 0 AND deposit_cap_floor_cents >= 0 AND min_balance_cents >= 0)
+);
+
+INSERT INTO regulatory_parameters (
+    version, resu_threshold_cents, deposit_cap_percent, deposit_cap_floor_cents, min_balance_cents)
+VALUES (1, 1000000, 5, 10000000, 0);
+
 -- Daily closing balances, cut at 23:59:59.999 America/Guayaquil (ADR-067).
 CREATE TABLE closing_balance_snapshots (
     account_id    UUID        NOT NULL,

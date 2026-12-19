@@ -1,10 +1,12 @@
 package com.solidaria.savings.support;
 
 import com.solidaria.savings.application.IdempotencyRecord;
-import com.solidaria.savings.application.port.output.IdempotencyStorePort;
+import com.solidaria.savings.application.port.out.IdempotencyStorePort;
+import com.solidaria.savings.application.port.out.RegulatoryParameterPort;
 import com.solidaria.savings.domain.AccountStatus;
 import com.solidaria.savings.domain.MemberEligibilitySnapshot;
 import com.solidaria.savings.domain.MoneyCents;
+import com.solidaria.savings.domain.RegulatoryParameterSet;
 import com.solidaria.savings.domain.event.AccountOpenedEvent;
 import com.solidaria.savings.domain.event.DomainEvent;
 import java.time.Instant;
@@ -20,7 +22,14 @@ public final class ApplicationFixtures {
     public static final String MEMBER = "22222222-2222-2222-2222-222222222222";
     public static final Instant NOW = Instant.parse("2026-12-11T15:00:00Z");
 
+    /** RESU 10,000.00, 5 % cap that starts at 100,000.00 of deposits, no minimum balance. */
+    public static final RegulatoryParameterSet PARAMETERS = new RegulatoryParameterSet(1, 1_000_000, 5, 10_000_000, 0);
+
     private ApplicationFixtures() {}
+
+    public static RegulatoryParameterPort parameters() {
+        return () -> PARAMETERS;
+    }
 
     /** History of an account that was opened with the given balance. */
     public static List<DomainEvent> history(long openingCents) {

@@ -667,7 +667,9 @@ jobs:
       - name: k6 inspect
         run: |
           for script in tests/load/*.js; do
-            k6 inspect -e BASE_URL=https://example.invalid -e MEMBER_ID=00000000-0000-0000-0000-000000000000 "$script"
+            k6 inspect -e BASE_URL=https://example.invalid -e MEMBER_ID=00000000-0000-0000-0000-000000000000 \
+              -e ACCOUNT_ID=00000000-0000-0000-0000-000000000000 -e AUTH_ORIGIN=https://example.invalid \
+              -e GRPC_ADDR=example.invalid:9090 -e M2M_CLIENT_ID=inspect -e M2M_CLIENT_SECRET=inspect "$script"
           done
 
   codeql:

@@ -1,9 +1,10 @@
 package com.solidaria.savings.application.batch;
 
 import com.solidaria.savings.application.AccountProjectionView;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
-import com.solidaria.savings.application.port.output.ReconciliationAlertPort;
-import com.solidaria.savings.application.port.output.StatementQueryPort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.ReconciliationAlertPort;
+import com.solidaria.savings.application.port.out.StatementQueryPort;
+import com.solidaria.savings.application.port.out.TotalDepositsControlPort;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,7 +13,8 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Daily check that every account projection equals the sum of its ledger (RNF-03-05). A mismatch raises a critical
+ * Daily check that every account projection equals the sum of its ledger and that all balances add up to the total
+ * deposits control (RNF-03-05). A mismatch raises a critical
  * alert; it never corrects anything, because deciding which side is right is a human decision.
  */
 @Service
@@ -23,15 +25,20 @@ public class RunDailyReconciliationUseCase {
     private final AccountProjectionPort projection;
     private final StatementQueryPort statementQuery;
     private final ReconciliationAlertPort alert;
+    private final TotalDepositsControlPort totalDeposits;
 
     public RunDailyReconciliationUseCase(
-            AccountProjectionPort projection, StatementQueryPort statementQuery, ReconciliationAlertPort alert) {
+            AccountProjectionPort projection,
+            StatementQueryPort statementQuery,
+            ReconciliationAlertPort alert,
+            TotalDepositsControlPort totalDeposits) {
         this.projection = projection;
         this.statementQuery = statementQuery;
         this.alert = alert;
+        this.totalDeposits = totalDeposits;
     }
 
-    public record ReconciliationResult(boolean balanced, List<String> mismatchedAccounts) {}
+    public record ReconciliationResult(boolean balanced, List<String> mismatchedAccounts, boolean totalDepositsMatch) {}
 
     // One snapshot for the whole pass, so a movement committed meanwhile cannot look like a mismatch
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -56,10 +63,16 @@ public class RunDailyReconciliationUseCase {
             }
         }
 
-        boolean balanced = mismatched.isEmpty();
-        if (!balanced) {
+        long sum = projection.sumBalanceCents();
+        long control = totalDeposits.totalCents();
+        boolean totalMatches = sum == control;
+        if (!totalMatches) {
+            alert.criticalTotalMismatch(sum, control);
+        }
+        boolean balanced = mismatched.isEmpty() && totalMatches;
+        if (!mismatched.isEmpty()) {
             alert.criticalMismatch(List.copyOf(mismatched));
         }
-        return new ReconciliationResult(balanced, List.copyOf(mismatched));
+        return new ReconciliationResult(balanced, List.copyOf(mismatched), totalMatches);
     }
 }

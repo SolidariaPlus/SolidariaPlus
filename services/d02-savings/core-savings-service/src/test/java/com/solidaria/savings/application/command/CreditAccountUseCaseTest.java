@@ -7,20 +7,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.solidaria.savings.application.LimitBreachPreventedDto;
 import com.solidaria.savings.application.MovementRecordedDto;
 import com.solidaria.savings.application.OutboxEvent;
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
-import com.solidaria.savings.application.port.output.AccountEventStorePort;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
-import com.solidaria.savings.application.port.output.OutboxPort;
+import com.solidaria.savings.application.port.out.AccountEventStorePort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.OutboxPort;
+import com.solidaria.savings.application.port.out.TotalDepositsControlPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
+import com.solidaria.savings.domain.service.PrudentialLimitEvaluator;
 import com.solidaria.savings.support.ApplicationFixtures;
 import com.solidaria.savings.support.ApplicationFixtures.InMemoryIdempotencyStore;
 import java.util.List;
@@ -34,6 +38,7 @@ class CreditAccountUseCaseTest {
     private AccountEventStorePort eventStore;
     private AccountProjectionPort projection;
     private OutboxPort outbox;
+    private TotalDepositsControlPort totalDeposits;
     private CreditAccountUseCase useCase;
 
     @BeforeEach
@@ -43,7 +48,16 @@ class CreditAccountUseCaseTest {
         projection = mock(AccountProjectionPort.class);
         outbox = mock(OutboxPort.class);
         when(eventStore.loadEvents(ACCOUNT)).thenReturn(ApplicationFixtures.history(5_000));
-        useCase = new CreditAccountUseCase(idempotency, eventStore, projection, outbox, new EventReplayRebuilder());
+        totalDeposits = mock(TotalDepositsControlPort.class);
+        useCase = new CreditAccountUseCase(
+                idempotency,
+                eventStore,
+                projection,
+                outbox,
+                new EventReplayRebuilder(),
+                totalDeposits,
+                ApplicationFixtures.parameters(),
+                new PrudentialLimitEvaluator());
     }
 
     private static CreditAccountUseCase.CreditAccountCommand credit(String key, long cents) {
@@ -115,9 +129,32 @@ class CreditAccountUseCaseTest {
     }
 
     @Test
-    void anyAmountIsAccepted() {
-        var result = useCase.execute(credit("key-1", 100_000_000_000L));
+    void aCreditUpToTheResuThresholdIsAccepted() {
+        var result = useCase.execute(credit("key-1", 995_000));
 
         assertThat(result.status()).isEqualTo("CREDITED");
+    }
+
+    @Test
+    void aCreditOverTheResuThresholdIsRejectedAndOnlyTheBreachEventIsStaged() {
+        when(totalDeposits.lockAndGetTotalCents()).thenReturn(100_000_000L);
+
+        assertThatThrownBy(() -> useCase.execute(credit("key-resu", 1_000_000)))
+                .isInstanceOfSatisfying(
+                        SavingsApplicationException.class,
+                        e -> assertThat(e.kind()).isEqualTo(Kind.LIMIT_BREACH));
+
+        verify(outbox).publish(any(LimitBreachPreventedDto.class));
+        verify(eventStore, never()).append(anyList());
+        verify(projection, never()).saveProjection(any());
+        verify(totalDeposits, never()).add(anyLong());
+        assertThat(idempotency.size()).isZero();
+    }
+
+    @Test
+    void aSuccessfulCreditAddsItsAmountToTheTotalDeposits() {
+        useCase.execute(credit("key-total", 1_000));
+
+        verify(totalDeposits).add(1_000);
     }
 }

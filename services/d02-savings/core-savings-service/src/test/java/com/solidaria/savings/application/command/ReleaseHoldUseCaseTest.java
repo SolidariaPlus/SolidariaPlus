@@ -14,10 +14,10 @@ import static org.mockito.Mockito.when;
 
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
-import com.solidaria.savings.application.port.output.AccountEventStorePort;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
-import com.solidaria.savings.application.port.output.HoldRepository;
-import com.solidaria.savings.application.port.output.OutboxPort;
+import com.solidaria.savings.application.port.out.AccountEventStorePort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.HoldPort;
+import com.solidaria.savings.application.port.out.OutboxPort;
 import com.solidaria.savings.domain.Hold;
 import com.solidaria.savings.domain.HoldType;
 import com.solidaria.savings.domain.MoneyCents;
@@ -41,7 +41,7 @@ class ReleaseHoldUseCaseTest {
     private AccountEventStorePort eventStore;
     private AccountProjectionPort projection;
     private OutboxPort outbox;
-    private HoldRepository holds;
+    private HoldPort holds;
     private ReleaseHoldUseCase useCase;
 
     @BeforeEach
@@ -50,7 +50,7 @@ class ReleaseHoldUseCaseTest {
         eventStore = mock(AccountEventStorePort.class);
         projection = mock(AccountProjectionPort.class);
         outbox = mock(OutboxPort.class);
-        holds = mock(HoldRepository.class);
+        holds = mock(HoldPort.class);
         List<DomainEvent> history = new ArrayList<>(ApplicationFixtures.history(5_000));
         history.add(new HoldPlacedEvent(
                 ACCOUNT,

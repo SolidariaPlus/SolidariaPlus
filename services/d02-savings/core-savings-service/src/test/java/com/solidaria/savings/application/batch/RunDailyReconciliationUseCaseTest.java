@@ -11,9 +11,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.solidaria.savings.application.AccountProjectionView;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
-import com.solidaria.savings.application.port.output.ReconciliationAlertPort;
-import com.solidaria.savings.application.port.output.StatementQueryPort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.ReconciliationAlertPort;
+import com.solidaria.savings.application.port.out.StatementQueryPort;
+import com.solidaria.savings.application.port.out.TotalDepositsControlPort;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +25,7 @@ class RunDailyReconciliationUseCaseTest {
     private AccountProjectionPort projection;
     private StatementQueryPort statementQuery;
     private ReconciliationAlertPort alert;
+    private TotalDepositsControlPort totalDeposits;
     private RunDailyReconciliationUseCase useCase;
 
     @BeforeEach
@@ -31,7 +33,8 @@ class RunDailyReconciliationUseCaseTest {
         projection = mock(AccountProjectionPort.class);
         statementQuery = mock(StatementQueryPort.class);
         alert = mock(ReconciliationAlertPort.class);
-        useCase = new RunDailyReconciliationUseCase(projection, statementQuery, alert);
+        totalDeposits = mock(TotalDepositsControlPort.class);
+        useCase = new RunDailyReconciliationUseCase(projection, statementQuery, alert, totalDeposits);
     }
 
     private static AccountProjectionView account(String id, long balance) {
@@ -71,5 +74,20 @@ class RunDailyReconciliationUseCaseTest {
         assertThat(result.balanced()).isFalse();
         assertThat(result.mismatchedAccounts()).containsExactly("b");
         verify(alert).criticalMismatch(List.of("b"));
+    }
+
+    @Test
+    void raisesTheAlertWhenTheBalancesDoNotAddUpToTheTotalDepositsControl() {
+        when(projection.findPage(any(), anyInt())).thenReturn(List.of(account("a", 100)));
+        when(statementQuery.balanceBefore(eq("a"), any())).thenReturn(100L);
+        when(projection.sumBalanceCents()).thenReturn(100L);
+        when(totalDeposits.totalCents()).thenReturn(90L);
+
+        var result = useCase.execute();
+
+        assertThat(result.balanced()).isFalse();
+        assertThat(result.totalDepositsMatch()).isFalse();
+        assertThat(result.mismatchedAccounts()).isEmpty();
+        verify(alert).criticalTotalMismatch(100L, 90L);
     }
 }

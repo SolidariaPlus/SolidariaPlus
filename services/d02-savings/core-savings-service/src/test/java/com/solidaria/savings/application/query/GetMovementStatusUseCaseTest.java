@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.solidaria.savings.application.IdempotencyRecord;
-import com.solidaria.savings.application.port.output.IdempotencyStorePort;
+import com.solidaria.savings.application.port.out.IdempotencyStorePort;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;

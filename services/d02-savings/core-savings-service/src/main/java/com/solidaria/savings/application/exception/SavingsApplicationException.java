@@ -16,7 +16,8 @@ public class SavingsApplicationException extends RuntimeException {
         HOLD_NOT_FOUND,
         MEMBER_NOT_ELIGIBLE,
         VALIDATION_FAILED,
-        IDEMPOTENCY_KEY_REUSED
+        IDEMPOTENCY_KEY_REUSED,
+        LIMIT_BREACH
     }
 
     private final Kind kind;

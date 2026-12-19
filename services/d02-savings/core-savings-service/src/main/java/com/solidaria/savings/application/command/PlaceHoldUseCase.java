@@ -6,11 +6,11 @@ import com.solidaria.savings.application.OutboxEvent;
 import com.solidaria.savings.application.StoredResponse;
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
-import com.solidaria.savings.application.port.output.AccountEventStorePort;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
-import com.solidaria.savings.application.port.output.HoldRepository;
-import com.solidaria.savings.application.port.output.IdempotencyStorePort;
-import com.solidaria.savings.application.port.output.OutboxPort;
+import com.solidaria.savings.application.port.out.AccountEventStorePort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.HoldPort;
+import com.solidaria.savings.application.port.out.IdempotencyStorePort;
+import com.solidaria.savings.application.port.out.OutboxPort;
 import com.solidaria.savings.domain.Hold;
 import com.solidaria.savings.domain.HoldType;
 import com.solidaria.savings.domain.MoneyCents;
@@ -35,7 +35,7 @@ public class PlaceHoldUseCase {
     private final AccountEventStorePort eventStore;
     private final AccountProjectionPort projection;
     private final OutboxPort outbox;
-    private final HoldRepository holdRepository;
+    private final HoldPort holdRepository;
     private final EventReplayRebuilder replay;
 
     public PlaceHoldUseCase(
@@ -43,7 +43,7 @@ public class PlaceHoldUseCase {
             AccountEventStorePort eventStore,
             AccountProjectionPort projection,
             OutboxPort outbox,
-            HoldRepository holdRepository,
+            HoldPort holdRepository,
             EventReplayRebuilder replay) {
         this.idempotencyStore = idempotencyStore;
         this.eventStore = eventStore;

@@ -24,6 +24,7 @@ enum ErrorCode {
   ERROR_CODE_ACCOUNT_CLOSED = 11;
   ERROR_CODE_INSUFFICIENT_FUNDS = 12;
   ERROR_CODE_HOLD_NOT_FOUND = 13;
+  ERROR_CODE_LIMIT_BREACH = 14;
 }
 
 // Machine-readable error detail; implementations map its code to the gRPC status details.

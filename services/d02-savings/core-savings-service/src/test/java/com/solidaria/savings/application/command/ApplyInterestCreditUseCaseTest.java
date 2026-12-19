@@ -13,9 +13,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.solidaria.savings.application.exception.SavingsApplicationException;
-import com.solidaria.savings.application.port.output.AccountEventStorePort;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
-import com.solidaria.savings.application.port.output.OutboxPort;
+import com.solidaria.savings.application.port.out.AccountEventStorePort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.OutboxPort;
+import com.solidaria.savings.application.port.out.TotalDepositsControlPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
 import com.solidaria.savings.support.ApplicationFixtures;
@@ -30,6 +31,7 @@ class ApplyInterestCreditUseCaseTest {
     private AccountEventStorePort eventStore;
     private AccountProjectionPort projection;
     private OutboxPort outbox;
+    private TotalDepositsControlPort totalDeposits;
     private ApplyInterestCreditUseCase useCase;
 
     @BeforeEach
@@ -39,8 +41,9 @@ class ApplyInterestCreditUseCaseTest {
         projection = mock(AccountProjectionPort.class);
         outbox = mock(OutboxPort.class);
         when(eventStore.loadEvents(ACCOUNT)).thenReturn(ApplicationFixtures.history(5_000));
-        useCase =
-                new ApplyInterestCreditUseCase(idempotency, eventStore, projection, outbox, new EventReplayRebuilder());
+        totalDeposits = mock(TotalDepositsControlPort.class);
+        useCase = new ApplyInterestCreditUseCase(
+                idempotency, eventStore, projection, outbox, new EventReplayRebuilder(), totalDeposits);
     }
 
     private static ApplyInterestCreditUseCase.ApplyInterestCommand command(String id, long cents) {
@@ -78,5 +81,12 @@ class ApplyInterestCreditUseCaseTest {
                         SavingsApplicationException.class,
                         e -> assertThat(e.kind()).isEqualTo(SavingsApplicationException.Kind.ACCOUNT_NOT_FOUND));
         verify(eventStore, never()).append(anyList());
+    }
+
+    @Test
+    void interestIsAddedToTheTotalDeposits() {
+        useCase.execute(command("cmd-total", 250));
+
+        verify(totalDeposits).add(250);
     }
 }

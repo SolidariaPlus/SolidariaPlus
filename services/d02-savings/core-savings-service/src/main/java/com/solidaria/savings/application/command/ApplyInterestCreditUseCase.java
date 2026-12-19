@@ -5,10 +5,11 @@ import com.solidaria.savings.application.CommandSupport;
 import com.solidaria.savings.application.MovementRecordedDto;
 import com.solidaria.savings.application.OutboxEvent;
 import com.solidaria.savings.application.StoredResponse;
-import com.solidaria.savings.application.port.output.AccountEventStorePort;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
-import com.solidaria.savings.application.port.output.IdempotencyStorePort;
-import com.solidaria.savings.application.port.output.OutboxPort;
+import com.solidaria.savings.application.port.out.AccountEventStorePort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.IdempotencyStorePort;
+import com.solidaria.savings.application.port.out.OutboxPort;
+import com.solidaria.savings.application.port.out.TotalDepositsControlPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.event.InterestCreditedEvent;
@@ -31,18 +32,21 @@ public class ApplyInterestCreditUseCase {
     private final AccountProjectionPort projection;
     private final OutboxPort outbox;
     private final EventReplayRebuilder replay;
+    private final TotalDepositsControlPort totalDeposits;
 
     public ApplyInterestCreditUseCase(
             IdempotencyStorePort idempotencyStore,
             AccountEventStorePort eventStore,
             AccountProjectionPort projection,
             OutboxPort outbox,
-            EventReplayRebuilder replay) {
+            EventReplayRebuilder replay,
+            TotalDepositsControlPort totalDeposits) {
         this.idempotencyStore = idempotencyStore;
         this.eventStore = eventStore;
         this.projection = projection;
         this.outbox = outbox;
         this.replay = replay;
+        this.totalDeposits = totalDeposits;
     }
 
     public record ApplyInterestCommand(
@@ -88,6 +92,7 @@ public class ApplyInterestCreditUseCase {
 
         eventStore.append(List.of(event));
         projection.saveProjection(account);
+        totalDeposits.add(command.interestAmount().cents());
 
         StoredResponse response = new StoredResponse(
                 CommandSupport.movementId(command.commandId()),

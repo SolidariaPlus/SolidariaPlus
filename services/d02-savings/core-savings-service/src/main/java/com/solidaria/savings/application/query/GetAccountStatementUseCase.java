@@ -1,8 +1,8 @@
 package com.solidaria.savings.application.query;
 
 import com.solidaria.savings.application.AccountProjectionView;
-import com.solidaria.savings.application.port.output.AccountProjectionPort;
-import com.solidaria.savings.application.port.output.StatementQueryPort;
+import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.out.StatementQueryPort;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Service;

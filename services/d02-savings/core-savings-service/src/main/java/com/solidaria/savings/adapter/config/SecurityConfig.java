@@ -1,7 +1,7 @@
 package com.solidaria.savings.adapter.config;
 
 import com.solidaria.savings.adapter.in.grpc.DualTokenServerInterceptor;
-import com.solidaria.savings.application.port.output.RevokedSessionPort;
+import com.solidaria.savings.application.port.out.RevokedSessionPort;
 import com.solidariaplus.security.SolidariaJwtAuthenticationConverter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,8 +28,7 @@ public class SecurityConfig {
             throws Exception {
         JwtDecoder jwtDecoder = jwtDecoderProvider.getIfAvailable();
         RevokedSessionPort revoked = revokedSessions.getIfAvailable();
-        http.csrf(csrf -> csrf.disable())
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests.requestMatchers(
                                 "/actuator/health/**", "/actuator/info", "/actuator/prometheus")
                         .permitAll()

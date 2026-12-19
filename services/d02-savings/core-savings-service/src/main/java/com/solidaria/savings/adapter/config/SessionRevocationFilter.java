@@ -1,6 +1,6 @@
 package com.solidaria.savings.adapter.config;
 
-import com.solidaria.savings.application.port.output.RevokedSessionPort;
+import com.solidaria.savings.application.port.out.RevokedSessionPort;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

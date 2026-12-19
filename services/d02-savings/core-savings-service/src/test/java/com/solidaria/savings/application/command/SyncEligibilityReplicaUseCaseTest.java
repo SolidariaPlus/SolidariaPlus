@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.solidaria.savings.application.port.output.EligibilityReplicaPort;
+import com.solidaria.savings.application.port.out.EligibilityReplicaPort;
 import com.solidaria.savings.domain.MemberEligibilitySnapshot;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;

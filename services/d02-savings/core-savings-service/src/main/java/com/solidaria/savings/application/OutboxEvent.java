@@ -6,7 +6,8 @@ import java.time.Instant;
  * Marker interface for outbox events staged for reliable messaging.
  * Outbox events are DTOs managed by the use case layer, not domain events.
  */
-public sealed interface OutboxEvent permits AccountOpenedDto, MovementRecordedDto, AuditRecordDto {
+public sealed interface OutboxEvent
+        permits AccountOpenedDto, MovementRecordedDto, AuditRecordDto, LimitBreachPreventedDto {
 
     String eventType();
 
