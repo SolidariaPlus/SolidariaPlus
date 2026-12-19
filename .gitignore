@@ -39,6 +39,9 @@ node_modules/
 # Turborepo
 .turbo/
 
+# jqwik property-test database
+.jqwik-database
+
 # Build outputs
 dist/
 build/

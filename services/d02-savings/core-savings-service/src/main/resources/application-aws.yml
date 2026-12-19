@@ -1,0 +1,45 @@
+# Shared by the qa and prod profiles. The service runs in account A2 of its environment: the database is its own
+# Aurora cluster, while the brokers and MS-17 live in account A1 and are reached through their public listeners
+# (the values arrive in Parameter Store, written by the A2 root of Terraform).
+spring:
+  graphql:
+    http:
+      # The ingress forwards this prefix of the HTTP API (helm/values.yaml)
+      path: /api/savings/core-savings/graphql
+    graphiql:
+      enabled: false
+    schema:
+      introspection:
+        enabled: false
+  datasource:
+    url: jdbc:postgresql://${db.host}:${db.port}/${db.dbname}?sslmode=require
+    username: ${db.username}
+    password: ${db.password}
+  kafka:
+    bootstrap-servers: ${kafka.bootstrap-servers}
+    security:
+      protocol: SASL_SSL
+    properties:
+      "[sasl.mechanism]": SCRAM-SHA-512
+      "[sasl.jaas.config]": org.apache.kafka.common.security.scram.ScramLoginModule required username="core-savings-service" password="${kafka.core-savings-service}";
+
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+
+solidaria:
+  security:
+    # Tokens are issued by MS-17 in account A1; its public origin is the issuer
+    issuer-uri: ${identity.origin}/auth
+    jwk-set-uri: ${identity.origin}/auth/oauth2/jwks
+
+savings:
+  amqp:
+    # amqps://<host>:5671/solidaria; the broker accepts the access tokens of MS-17 (client credentials)
+    endpoint: ${rabbitmq.endpoint}
+    auth: oauth2
+    oauth2:
+      token-uri: ${identity.origin}/auth/oauth2/token
+      client-id: ${m2m.clientId}
+      client-secret: ${m2m.clientSecret}

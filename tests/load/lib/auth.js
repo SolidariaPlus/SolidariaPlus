@@ -12,10 +12,15 @@ function base64url(bytes) {
   return encoding.b64encode(bytes, "rawurl");
 }
 
+// MS-17 runs in account A1. Scripts of other slots (MS-03 in A2) set AUTH_ORIGIN to the public origin of A1.
+function authOrigin() {
+  return env("AUTH_ORIGIN", env("BASE_URL"));
+}
+
 function signIn() {
-  const base = `${env("BASE_URL")}/auth`;
+  const base = `${authOrigin()}/auth`;
   const clientId = env("CLIENT_ID", "solidaria-web");
-  const redirectUri = env("REDIRECT_URI", `${env("BASE_URL")}/callback`);
+  const redirectUri = env("REDIRECT_URI", `${authOrigin()}/callback`);
   const verifier = base64url(crypto.randomBytes(32));
   const challenge = base64url(crypto.sha256(verifier, "binary"));
   const state = base64url(crypto.randomBytes(16));
@@ -44,7 +49,7 @@ function signIn() {
   if (!next.includes("/oauth2/authorize")) {
     throw new Error(`Sign-in rejected: ${next || login.status}`);
   }
-  const resumed = http.get(next.startsWith("/") ? `${env("BASE_URL")}${next}` : next, opts());
+  const resumed = http.get(next.startsWith("/") ? `${authOrigin()}${next}` : next, opts());
   const code = (resumed.headers.Location || "").match(/[?&]code=([^&#]+)/);
   if (!code) {
     throw new Error("No authorization code");
@@ -75,4 +80,30 @@ export function accessToken() {
     cached = { token: signIn(), at: Date.now() };
   }
   return cached.token;
+}
+
+let cachedService = { token: "", at: 0 };
+
+// Token of a calling service (client credentials of the M2M client). SERVICE_TOKEN overrides it.
+export function serviceToken(scope) {
+  if (__ENV.SERVICE_TOKEN) {
+    return __ENV.SERVICE_TOKEN;
+  }
+  if (!cachedService.token || Date.now() - cachedService.at > REFRESH_AFTER_MS) {
+    const response = http.post(
+      `${authOrigin()}/auth/oauth2/token`,
+      { grant_type: "client_credentials", scope },
+      {
+        headers: edgeHeaders({
+          Authorization: `Basic ${encoding.b64encode(`${env("M2M_CLIENT_ID")}:${env("M2M_CLIENT_SECRET")}`)}`,
+        }),
+        tags: { endpoint: "service-token" },
+      },
+    );
+    if (response.status !== 200) {
+      throw new Error(`Service token request failed: ${response.status}`);
+    }
+    cachedService = { token: response.json("access_token"), at: Date.now() };
+  }
+  return cachedService.token;
 }

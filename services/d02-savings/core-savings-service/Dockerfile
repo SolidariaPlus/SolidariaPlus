@@ -5,9 +5,11 @@
 FROM eclipse-temurin:21-jdk AS builder
 WORKDIR /workspace
 COPY gradlew settings.gradle.kts gradle.properties ./
+COPY build.gradle.kts ./
 COPY gradle gradle
 COPY build-logic build-logic
 COPY libs libs
+COPY contracts contracts
 COPY services/d02-savings/core-savings-service services/d02-savings/core-savings-service
 RUN chmod +x gradlew && ./gradlew :core-savings-service:bootJar --no-daemon
 

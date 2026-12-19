@@ -1,5 +1,6 @@
 plugins {
     id("org.sonarqube") version "7.5.0.8588"
+    id("com.google.protobuf") version "0.9.5" apply false
 }
 
 sonar {
