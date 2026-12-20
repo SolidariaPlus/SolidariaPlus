@@ -2,7 +2,7 @@
 # Build context: repository root
 #   docker build -f services/d02-savings/core-savings-service/Dockerfile -t solidariaplus/core-savings-service .
 
-FROM eclipse-temurin:21-jdk AS builder
+FROM eclipse-temurin:25-jdk AS builder
 WORKDIR /workspace
 COPY gradlew settings.gradle.kts gradle.properties ./
 COPY build.gradle.kts ./
@@ -13,7 +13,7 @@ COPY contracts contracts
 COPY services/d02-savings/core-savings-service services/d02-savings/core-savings-service
 RUN chmod +x gradlew && ./gradlew :core-savings-service:bootJar --no-daemon
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app app
 COPY --from=builder /workspace/services/d02-savings/core-savings-service/build/libs/app.jar app.jar

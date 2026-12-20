@@ -2,7 +2,7 @@
 # Build context: repository root
 #   docker build -f services/d06-aml-audit/immutable-audit-ledger-service/Dockerfile -t solidariaplus/immutable-audit-ledger-service .
 
-FROM eclipse-temurin:21-jdk AS builder
+FROM eclipse-temurin:25-jdk AS builder
 WORKDIR /workspace
 COPY gradlew settings.gradle.kts gradle.properties ./
 COPY gradle gradle
@@ -11,7 +11,7 @@ COPY libs libs
 COPY services/d06-aml-audit/immutable-audit-ledger-service services/d06-aml-audit/immutable-audit-ledger-service
 RUN chmod +x gradlew && ./gradlew :immutable-audit-ledger-service:bootJar --no-daemon
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app app
 COPY --from=builder /workspace/services/d06-aml-audit/immutable-audit-ledger-service/build/libs/app.jar app.jar
