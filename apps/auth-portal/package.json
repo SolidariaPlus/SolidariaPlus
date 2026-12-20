@@ -14,8 +14,8 @@
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
-    "@fontsource/inter": "^5.3.0",
-    "@fontsource/plus-jakarta-sans": "^5.3.0",
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
     "@mui/material": "^9.6.0",
     "@solidariaplus/auth": "workspace:*",
     "@solidariaplus/identity-api": "workspace:*",
@@ -30,13 +30,13 @@
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/qrcode": "^1.5.6",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
-    "eslint": "^10.15.0",
-    "jsdom": "^31.0.1",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.17.0",
+    "jsdom": "^31.3.0",
     "typescript": "~6.0.3",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1"
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   }
 }
