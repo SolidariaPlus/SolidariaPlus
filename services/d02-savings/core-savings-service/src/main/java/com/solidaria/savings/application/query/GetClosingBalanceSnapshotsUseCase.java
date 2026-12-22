@@ -1,7 +1,7 @@
 package com.solidaria.savings.application.query;
 
 import com.solidaria.savings.application.ClosingSnapshotView;
-import com.solidaria.savings.application.port.out.ClosingSnapshotPort;
+import com.solidaria.savings.application.port.output.ClosingSnapshotPort;
 import com.solidaria.savings.domain.BusinessDate;
 import java.time.Instant;
 import java.time.LocalDate;

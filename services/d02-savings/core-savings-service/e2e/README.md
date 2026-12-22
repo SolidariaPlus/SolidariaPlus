@@ -5,14 +5,27 @@
 | Unit (domain, application, ports mocked) | `src/test/java/.../domain`, `.../application`                             | `./gradlew :core-savings-service:test`             |
 | Property (jqwik, RNF-03-06)              | `domain/SavingsAccountPropertyTest`                                       | same                                               |
 | Architecture (ArchUnit, RNF-MNT-01)      | `ArchitectureTest`, `HexagonalArchitectureTest`                           | `./gradlew :core-savings-service:architectureTest` |
-| Adapters on real PostgreSQL              | `adapter/out/jdbc/*IntegrationTest`                                       | `test` (needs Docker)                              |
-| Outbox relay on PostgreSQL + Kafka       | `adapter/out/outbox/OutboxRelayIntegrationTest`                           | `test` (needs Docker)                              |
+| Adapters on real PostgreSQL              | `adapter/output/jdbc/*IntegrationTest`                                    | `test` (needs Docker)                              |
+| Outbox relay on PostgreSQL + Kafka       | `adapter/output/outbox/OutboxRelayIntegrationTest`                        | `test` (needs Docker)                              |
 | Concurrency (20 threads, ADR-008)        | `application/command/ConcurrentDebitIntegrationTest`                      | `test` (needs Docker)                              |
 | Backend end to end (use cases + schema)  | `e2e/SavingsLifecycleIntegrationTest`                                     | `test` (needs Docker)                              |
 | Functional (Postman)                     | `postman/core-savings.postman_collection.json`                            | see below                                          |
 | Load (k6)                                | `tests/load/core-savings-grpc.js`, `tests/load/core-savings-statement.js` | see below                                          |
 
 Coverage gate: `./gradlew :core-savings-service:check` requires 85 % of lines and branches in `domain` and `application`.
+
+## Full local run
+
+`postman/run.sh` starts the stores and brokers of `compose.yaml`, MS-01, this service and a token issuer that stands
+for MS-17. It runs the gRPC checks, the Postman collection and the event checks (MemberAdmitted, interest command,
+LoanClosed, EligibilityChanged, SessionRevoked). CI runs the same script.
+
+```
+bash services/d02-savings/core-savings-service/postman/run.sh        # functional and integration
+bash services/d02-savings/core-savings-service/postman/run.sh load   # k6, RATE and DURATION override
+```
+
+Event contract tests: `./gradlew :core-savings-service:contractTest`.
 
 ## Postman
 

@@ -2,11 +2,13 @@ package com.solidaria.savings.adapter.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
 
+@Tag("integration")
 @SpringBootTest(
         properties = {
             "solidaria.security.jwk-set-uri=http://localhost:8080/oauth2/jwks",

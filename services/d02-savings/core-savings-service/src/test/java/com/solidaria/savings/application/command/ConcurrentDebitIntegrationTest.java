@@ -3,8 +3,8 @@ package com.solidaria.savings.application.command;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.solidaria.savings.application.AccountProjectionView;
-import com.solidaria.savings.application.port.out.AccountEventStorePort;
-import com.solidaria.savings.application.port.out.AccountProjectionPort;
+import com.solidaria.savings.application.port.output.AccountEventStorePort;
+import com.solidaria.savings.application.port.output.AccountProjectionPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
@@ -20,6 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.TestInstance;
  * RF-03-11 / ADR-008: parallel writers of one account are serialized by the row lock of the projection.
  * Real PostgreSQL, real adapters, real use cases and real transactions.
  */
+@Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ConcurrentDebitIntegrationTest {
 
@@ -57,7 +59,7 @@ class ConcurrentDebitIntegrationTest {
         Account account = new Account(OpenSavingsAccountUseCase.accountIdOf(memberId), memberId);
         open.execute(new OpenSavingsAccountUseCase.OpenAccountCommand(key(), memberId, "USD", Instant.now()));
         // A debit fails closed without a fresh eligibility record
-        ctx.bean(com.solidaria.savings.application.port.out.EligibilityReplicaPort.class)
+        ctx.bean(com.solidaria.savings.application.port.output.EligibilityReplicaPort.class)
                 .upsert(new com.solidaria.savings.domain.MemberEligibilitySnapshot(memberId, true, 1), Instant.now());
         if (cents > 0) {
             credit.execute(new CreditAccountUseCase.CreditAccountCommand(

@@ -1,10 +1,10 @@
 package com.solidaria.savings.application.batch;
 
 import com.solidaria.savings.application.AccountProjectionView;
-import com.solidaria.savings.application.port.out.AccountProjectionPort;
-import com.solidaria.savings.application.port.out.ReconciliationAlertPort;
-import com.solidaria.savings.application.port.out.StatementQueryPort;
-import com.solidaria.savings.application.port.out.TotalDepositsControlPort;
+import com.solidaria.savings.application.port.output.AccountProjectionPort;
+import com.solidaria.savings.application.port.output.ReconciliationAlertPort;
+import com.solidaria.savings.application.port.output.StatementQueryPort;
+import com.solidaria.savings.application.port.output.TotalDepositsControlPort;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

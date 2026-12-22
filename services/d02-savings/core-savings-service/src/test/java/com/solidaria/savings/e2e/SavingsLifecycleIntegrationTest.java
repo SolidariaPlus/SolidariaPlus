@@ -12,9 +12,9 @@ import com.solidaria.savings.application.command.PlaceHoldUseCase;
 import com.solidaria.savings.application.command.RebuildAccountUseCase;
 import com.solidaria.savings.application.command.ReleaseHoldUseCase;
 import com.solidaria.savings.application.exception.SavingsApplicationException;
-import com.solidaria.savings.application.port.out.AccountEventStorePort;
-import com.solidaria.savings.application.port.out.AccountProjectionPort;
-import com.solidaria.savings.application.port.out.EligibilityReplicaPort;
+import com.solidaria.savings.application.port.output.AccountEventStorePort;
+import com.solidaria.savings.application.port.output.AccountProjectionPort;
+import com.solidaria.savings.application.port.output.EligibilityReplicaPort;
 import com.solidaria.savings.application.query.GetAccountStatementUseCase;
 import com.solidaria.savings.domain.BusinessDate;
 import com.solidaria.savings.domain.HoldType;
@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.TestInstance;
  * Backend end-to-end lifecycle of a savings account through the real use cases, adapters and PostgreSQL schema:
  * provisioning, movements, holds, interest, statement, snapshot, replay and reconciliation parity.
  */
+@Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SavingsLifecycleIntegrationTest {
 

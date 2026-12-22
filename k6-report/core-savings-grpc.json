@@ -1,0 +1,105 @@
+{
+  "metrics": {
+    "vus": {
+      "value": 18,
+      "min": 18,
+      "max": 600
+    },
+    "checks": {
+      "fails": 0,
+      "passes": 6226,
+      "thresholds": {
+        "rate>0.99": false
+      },
+      "value": 1
+    },
+    "grpc_req_duration": {
+      "max": 38076.271225,
+      "p(90)": 18397.77917,
+      "p(95)": 20810.868992099997,
+      "avg": 11420.749411424838,
+      "min": 31.359297,
+      "med": 11148.759893
+    },
+    "vus_max": {
+      "value": 600,
+      "min": 100,
+      "max": 600
+    },
+    "unexpected_errors": {
+      "count": 0,
+      "rate": 0,
+      "thresholds": {
+        "count==0": false
+      }
+    },
+    "grpc_req_duration{rpc:credit}": {
+      "min": 67.647389,
+      "med": 10436.688165,
+      "max": 29619.579306,
+      "p(90)": 18206.091352000003,
+      "p(95)": 20580.730045499997,
+      "avg": 10956.753264054489,
+      "thresholds": {
+        "p(95)<=150": true
+      }
+    },
+    "grpc_req_duration{rpc:debit}": {
+      "avg": 12032.614118176378,
+      "min": 956.668283,
+      "med": 11605.807454000002,
+      "max": 38076.271225,
+      "p(90)": 18599.9654225,
+      "p(95)": 21196.83264175,
+      "thresholds": {
+        "p(95)<=150": true
+      }
+    },
+    "data_received": {
+      "count": 560427,
+      "rate": 6985.572070591595
+    },
+    "iteration_duration": {
+      "avg": 11446.639660845165,
+      "min": 81.089161,
+      "med": 11165.051252,
+      "max": 38076.841903,
+      "p(90)": 18400.4485348,
+      "p(95)": 20822.856100399986
+    },
+    "dropped_iterations": {
+      "count": 5888,
+      "rate": 73.39233896947026
+    },
+    "data_sent": {
+      "count": 1152882,
+      "rate": 14370.364561107475
+    },
+    "iterations": {
+      "count": 3113,
+      "rate": 38.80270910529227
+    }
+  },
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {},
+    "checks": {
+      "status OK": {
+        "passes": 3113,
+        "fails": 0,
+        "name": "status OK",
+        "path": "::status OK",
+        "id": "8f59c0efd244e6b5c27a2bbb17f839cf"
+      },
+      "movement recorded": {
+        "name": "movement recorded",
+        "path": "::movement recorded",
+        "id": "a90522fbd94a5ecd5eea8bea528c9026",
+        "passes": 3113,
+        "fails": 0
+      }
+    }
+  }
+}

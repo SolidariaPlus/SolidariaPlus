@@ -43,6 +43,7 @@ dependencies {
     testImplementation(libs.testcontainers.rabbitmq)
     testImplementation(libs.jqwik)
     testImplementation("org.awaitility:awaitility")
+    testImplementation(libs.json.schema.validator)
 }
 
 // The protobuf plugin does not support the configuration cache yet

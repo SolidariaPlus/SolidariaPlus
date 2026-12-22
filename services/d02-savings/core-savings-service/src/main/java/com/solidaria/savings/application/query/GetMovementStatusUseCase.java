@@ -2,7 +2,7 @@ package com.solidaria.savings.application.query;
 
 import com.solidaria.savings.application.IdempotencyRecord;
 import com.solidaria.savings.application.StoredResponse;
-import com.solidaria.savings.application.port.out.IdempotencyStorePort;
+import com.solidaria.savings.application.port.output.IdempotencyStorePort;
 import java.time.Instant;
 import java.util.Optional;
 import org.springframework.stereotype.Service;

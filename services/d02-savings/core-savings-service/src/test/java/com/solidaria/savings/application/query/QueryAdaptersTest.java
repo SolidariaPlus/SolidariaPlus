@@ -15,10 +15,10 @@ import com.solidaria.savings.application.IdempotencyRecord;
 import com.solidaria.savings.application.StoredResponse;
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
-import com.solidaria.savings.application.port.out.AccountEventStorePort;
-import com.solidaria.savings.application.port.out.AccountProjectionPort;
-import com.solidaria.savings.application.port.out.ClosingSnapshotPort;
-import com.solidaria.savings.application.port.out.StatementQueryPort;
+import com.solidaria.savings.application.port.output.AccountEventStorePort;
+import com.solidaria.savings.application.port.output.AccountProjectionPort;
+import com.solidaria.savings.application.port.output.ClosingSnapshotPort;
+import com.solidaria.savings.application.port.output.StatementQueryPort;
 import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.exception.HoldNotFoundException;
 import com.solidaria.savings.domain.exception.InsufficientAvailableBalanceException;
@@ -54,7 +54,8 @@ class QueryAdaptersTest {
 
     @Test
     void theLivePositionUsesTheProjection() {
-        var position = new GetSettlementPositionUseCase(projection, snapshots, statementQuery)
+        var position = new GetSettlementPositionUseCase(
+                        projection, snapshots, statementQuery, eventStore, new EventReplayRebuilder())
                 .execute(new GetSettlementPositionUseCase.GetSettlementPositionQuery(ACCOUNT, null));
 
         assertThat(position.availableBalance().minorUnits()).isEqualTo(7_000);

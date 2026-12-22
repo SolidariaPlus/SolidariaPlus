@@ -28,6 +28,7 @@ function token(query) {
     roles: query.getAll("role"),
     ...(query.has("fn") && { fn: query.getAll("fn") }),
     ...(query.has("mid") && { mid: query.get("mid") }),
+    ...(query.has("scope") && { scope: query.get("scope") }),
   };
   const content = `${encode({ alg: "ES256", kid: "test", typ: "JWT" })}.${encode(claims)}`;
   const signature = sign("sha256", Buffer.from(content), {
