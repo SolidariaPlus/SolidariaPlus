@@ -18,7 +18,7 @@ environments:
       A2:
         enabled: false
         runner: qa-A2
-        account_id: ""
+        account_id: "499198886314"
         vpc_cidr: 10.11.0.0/16
         contents: D-02 savings, D-04 teller and treasury
         services:

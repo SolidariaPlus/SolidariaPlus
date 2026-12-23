@@ -1,7 +1,6 @@
-environment   = "prod"
-slot          = "A2"
-region        = "us-east-1"
-platform_slot = false
+environment = "prod"
+slot        = "A2"
+region      = "us-east-1"
 
 node_instance_types = ["t3.large"]
 node_desired_size   = 2
@@ -9,14 +8,17 @@ node_min_size       = 2
 node_max_size       = 3
 nat_gateway_count   = 2
 
-services = ["core-savings-service"]
+services = ["core-savings-service", "interest-and-contributions-service"]
 
 database_services = {
-  "core-savings-service" = "core_savings"
+  "core-savings-service"               = "core_savings"
+  "interest-and-contributions-service" = "interest_contributions"
 }
 
-# MS-03 keeps its revoked sessions in PostgreSQL, so it has no Valkey user.
-cache_services = {}
+# SAD 6.5: the Valkey cache of A2 serves MS-08 only. MS-03 keeps its revoked sessions in PostgreSQL and MS-04 has no cache.
+cache_services = {
+  "teller-transactions-service" = "tt"
+}
 
 aurora_instance_class = "db.t4g.medium"
 aurora_reader_count   = 1
