@@ -7,8 +7,8 @@ import static org.mockito.Mockito.when;
 
 import com.solidaria.savings.application.AccountProjectionView;
 import com.solidaria.savings.application.StatementEntry;
-import com.solidaria.savings.application.port.out.AccountProjectionPort;
-import com.solidaria.savings.application.port.out.StatementQueryPort;
+import com.solidaria.savings.application.port.output.AccountProjectionPort;
+import com.solidaria.savings.application.port.output.StatementQueryPort;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

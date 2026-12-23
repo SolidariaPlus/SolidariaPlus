@@ -48,7 +48,8 @@ const unexpectedErrors = new Counter("unexpected_errors");
 const client = new grpc.Client();
 client.load(["../../contracts/proto"], "core_savings.proto");
 
-const accountId = env("ACCOUNT_ID");
+// ACCOUNT_IDS spreads the load: writes of one account are serialized, so 150 req/s need several accounts.
+const accountIds = env("ACCOUNT_IDS", env("ACCOUNT_ID")).split(",");
 const actor = env("ACTOR_REF", "k6-load");
 const amountCents = Number(env("AMOUNT_CENTS", "100"));
 const plaintext = env("PLAINTEXT", "false") === "true";
@@ -69,7 +70,7 @@ const params = (rpc) => ({
   tags: { rpc },
 });
 
-function request(cents) {
+function request(cents, accountId) {
   return {
     metadata: { account_id: accountId, idempotency_key: uuid(), actor_ref: actor },
     amount: { currency_code: "USD", minor_units: cents },
@@ -80,17 +81,20 @@ function request(cents) {
 // Fails before the load starts if the credentials or the account do not work.
 export function setup() {
   client.connect(env("GRPC_ADDR"), { plaintext });
-  const response = client.invoke(
-    "solidaria.savings.v1.CoreSavingsCommandService/CreditAccount",
-    request(Number(env("OPENING_CREDIT_CENTS", "100000000"))),
-    params("setup"),
-  );
-  client.close();
-  if (response.status !== grpc.StatusOK) {
-    throw new Error(
-      `setup credit failed with status ${response.status}: ${JSON.stringify(response.error)}`,
+  for (const accountId of accountIds) {
+    const response = client.invoke(
+      "solidaria.savings.v1.CoreSavingsCommandService/CreditAccount",
+      request(Number(env("OPENING_CREDIT_CENTS", "500000")), accountId),
+      params("setup"),
     );
+    if (response.status !== grpc.StatusOK) {
+      client.close();
+      throw new Error(
+        `setup credit failed with status ${response.status}: ${JSON.stringify(response.error)}`,
+      );
+    }
   }
+  client.close();
 }
 
 let connected = false;
@@ -105,7 +109,7 @@ export default function () {
   const method = isCredit ? "CreditAccount" : "DebitAccount";
   const response = client.invoke(
     `solidaria.savings.v1.CoreSavingsCommandService/${method}`,
-    request(amountCents),
+    request(amountCents, accountIds[Math.floor(__ITER / 2) % accountIds.length]),
     params(rpc),
   );
   if (UNEXPECTED.includes(response.status)) {

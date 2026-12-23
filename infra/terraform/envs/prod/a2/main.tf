@@ -1,20 +1,21 @@
-# Account slot A1 of one environment (KAN-29 to KAN-33).
+# Account slot A2 of one environment: savings domain (MS-03 core-savings-service, MS-04
+# interest-and-contributions-service).
 #
-# Applied by the self-hosted runner of the account:
+# Applied by the self-hosted runner of the account (bootstrap/ creates the state bucket, the VPC and the runner):
 #   infra.yml    on a push to qa (QA) or main (Production), with the current session value
 #   session.yml  session=on (twice: the second pass wires the HTTP API to the ALB) or session=off
 #
-# Resources with an hourly price depend on var.session: NAT gateways, SSM endpoints, EKS cluster
-# and node group, Valkey, the Elastic IP of the broker. Aurora, the broker instance and the domain
-# controller are stopped, not deleted. The rest (VPC, ECR, S3, CloudFront, HTTP API, secrets,
-# parameters, SNS, log groups) has no hourly price and stays.
+# Holds only: NAT gateway, EKS, ECR, ALB (created by the Ingress), HTTP API, bastion, Aurora, Valkey
+# and the secrets and parameters of its services. The CA, brokers, directory, n8n and the MS-01 and
+# MS-17 resources live in account A1 only.
+#
+# Resources with an hourly price depend on var.session: NAT gateways, EKS cluster and node group,
+# Valkey. Aurora is stopped, not deleted. The rest has no hourly price and stays.
 
 locals {
   environment_tag = var.environment == "prod" ? "production" : "qa"
   name            = "solidaria-${var.environment}-${lower(var.slot)}"
   session_on      = var.session == "on"
-  messaging_dir   = "${path.root}/../../../../messaging"
-  ad_dir          = "${path.root}/../../../../ad"
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -136,7 +137,7 @@ module "network" {
   public_subnet_ids    = local.public_subnet_ids
   session_on           = local.session_on
   nat_gateway_count    = var.nat_gateway_count
-  enable_ssm_endpoints = var.platform_slot
+  enable_ssm_endpoints = false
   cluster_name         = local.name
 }
 
@@ -148,8 +149,6 @@ module "alerting" {
   slot                      = var.slot
   alert_email               = var.alert_email
   log_retention_days        = var.log_retention_days
-  broker_instance_id        = var.platform_slot ? module.messaging[0].instance_id : ""
-  create_broker_alarm       = var.platform_slot
   aurora_cluster_identifier = length(var.database_services) > 0 ? module.aurora[0].cluster_identifier : ""
   create_aurora_alarm       = length(var.database_services) > 0
 }
@@ -181,7 +180,7 @@ module "eks" {
 module "ecr" {
   source = "../../../modules/ecr"
 
-  repositories     = toset(concat(var.services, ["web"])) # "web" is the image of the web client (apps/web)
+  repositories     = toset(var.services)
   pull_account_ids = var.promotion_pull_account_ids
 }
 
@@ -227,65 +226,6 @@ module "valkey" {
 }
 
 # ---------------------------------------------------------------------------------------------
-# Environment CA, directory and brokers (KAN-31, A1 only)
-# ---------------------------------------------------------------------------------------------
-module "pki" {
-  source = "../../../modules/pki"
-  count  = var.platform_slot ? 1 : 0
-
-  environment = var.environment
-}
-
-module "messaging" {
-  source = "../../../modules/messaging"
-  count  = var.platform_slot ? 1 : 0
-
-  name                      = local.name
-  environment               = var.environment
-  session_on                = local.session_on
-  vpc_id                    = data.aws_vpc.this.id
-  vpc_cidr                  = data.aws_vpc.this.cidr_block
-  subnet_id                 = local.public_subnet_ids[0]
-  client_security_group_ids = local.store_clients
-  public_client_cidrs       = var.broker_public_client_cidrs
-  rabbitmq_jwks_url         = "${module.http_api.api_endpoint}/auth/oauth2/jwks"
-  messaging_dir             = local.messaging_dir
-  ca_cert_pem               = module.pki[0].ca_cert_pem
-  ca_private_key_pem        = module.pki[0].ca_private_key_pem
-}
-
-module "directory" {
-  source = "../../../modules/directory"
-  count  = var.platform_slot ? 1 : 0
-
-  name                            = local.name
-  environment                     = var.environment
-  session_on                      = local.session_on
-  vpc_id                          = data.aws_vpc.this.id
-  vpc_cidr                        = data.aws_vpc.this.cidr_block
-  subnet_id                       = module.network.private_data_subnet_ids[0]
-  ldaps_client_security_group_ids = { nodes = aws_security_group.nodes.id }
-  ad_dir                          = local.ad_dir
-  ca_cert_pem                     = module.pki[0].ca_cert_pem
-  ca_private_key_pem              = module.pki[0].ca_private_key_pem
-}
-
-module "n8n" {
-  source = "../../../modules/n8n"
-  count  = var.platform_slot ? 1 : 0
-
-  name        = local.name
-  environment = var.environment
-  session_on  = local.session_on
-  vpc_id      = data.aws_vpc.this.id
-  subnet_id   = module.network.private_app_subnet_ids[0]
-  client_security_group_ids = {
-    nodes   = aws_security_group.nodes.id
-    bastion = module.bastion.security_group_id
-  }
-}
-
-# ---------------------------------------------------------------------------------------------
 # Client entry (KAN-32). The ALB is created by the Ingress of the shared Helm chart; the second
 # pass of session-start finds it by the tags of the AWS Load Balancer Controller.
 # ---------------------------------------------------------------------------------------------
@@ -320,230 +260,63 @@ module "http_api" {
 }
 
 # ---------------------------------------------------------------------------------------------
-# Contribution certificates of MS-01 (KAN-67): private bucket encrypted with its own KMS key, read
-# only through presigned URLs that the service signs with the node role. The documents carry the
-# holder's name, hence a customer managed key.
-#
-# Learner Lab SCP denies the call that aws_s3_bucket makes on refresh (see modules/s3-bucket), so
-# the bucket is created once with the CLI before the first apply:
-#   aws s3api create-bucket --bucket solidaria-<env>-a1-certificates-<account-id> --region <region> \
-#     --create-bucket-configuration LocationConstraint=<region>   # omit this line in us-east-1
-# ---------------------------------------------------------------------------------------------
-data "aws_caller_identity" "certificates" {}
-
-resource "aws_kms_key" "certificates" {
-  count = local.ms01 ? 1 : 0
-
-  description             = "Contribution certificates of member-management-service (${var.environment})"
-  enable_key_rotation     = true
-  deletion_window_in_days = 7
-}
-
-resource "aws_kms_alias" "certificates" {
-  count = local.ms01 ? 1 : 0
-
-  name          = "alias/solidaria-${var.environment}-member-management-certificates"
-  target_key_id = aws_kms_key.certificates[0].key_id
-}
-
-module "certificates_bucket" {
-  source = "../../../modules/s3-bucket"
-  count  = local.ms01 ? 1 : 0
-
-  name        = "${local.name}-certificates-${data.aws_caller_identity.certificates.account_id}"
-  kms_key_arn = aws_kms_key.certificates[0].arn
-}
-
-# ---------------------------------------------------------------------------------------------
-# Restricted lists of MS-01 (KAN-69, ADR-081): private bucket with its own KMS key, written through a
-# presigned PUT and read only by MS-01. Create it once before the first apply:
-#   aws s3api create-bucket --bucket solidaria-<env>-a1-restricted-lists-<account-id> --region <region> \
-#     --create-bucket-configuration LocationConstraint=<region>   # omit this line in us-east-1
-# ---------------------------------------------------------------------------------------------
-resource "aws_kms_key" "restricted_lists" {
-  count = local.ms01 ? 1 : 0
-
-  description             = "Restricted lists of member-management-service (${var.environment})"
-  enable_key_rotation     = true
-  deletion_window_in_days = 7
-}
-
-resource "aws_kms_alias" "restricted_lists" {
-  count = local.ms01 ? 1 : 0
-
-  name          = "alias/solidaria-${var.environment}-member-management-restricted-lists"
-  target_key_id = aws_kms_key.restricted_lists[0].key_id
-}
-
-module "restricted_lists_bucket" {
-  source = "../../../modules/s3-bucket"
-  count  = local.ms01 ? 1 : 0
-
-  name        = "${local.name}-restricted-lists-${data.aws_caller_identity.certificates.account_id}"
-  kms_key_arn = aws_kms_key.restricted_lists[0].arn
-}
-
-# ---------------------------------------------------------------------------------------------
-# Android APK of the mobile client (KAN-77): private bucket written by promote-prod.yml. The APK holds
-# only public URLs, so SSE-S3 is enough. .github/scripts/releases-bucket.sh creates the bucket (see
-# modules/s3-bucket).
-# ---------------------------------------------------------------------------------------------
-module "mobile_releases_bucket" {
-  source = "../../../modules/s3-bucket"
-  count  = var.platform_slot ? 1 : 0
-
-  name = "${local.name}-mobile-releases-${data.aws_caller_identity.certificates.account_id}"
-}
-
-# ---------------------------------------------------------------------------------------------
 # Settings read by the services and the pipelines (/solidaria/<env>/<service>/...)
 # ---------------------------------------------------------------------------------------------
 module "service_settings" {
   source = "../../../modules/service-settings"
 
   environment = var.environment
+  # The brokers and MS-17 live in account A1 and are reached through their public endpoints.
   parameters = merge(
-    var.platform_slot ? {
-      for service in var.services : "${service}/kafka/bootstrap-servers" => "${module.messaging[0].private_ip}:9092"
-    } : {},
-    var.platform_slot ? {
-      for service in var.services : "${service}/rabbitmq/endpoint" => "amqps://${module.messaging[0].private_ip}:5671/solidaria"
-    } : {},
-    var.platform_slot && contains(var.services, "identity-access-service") ? {
-      "identity-access-service/ldap/url"         = module.directory[0].ldaps_url
-      "identity-access-service/ldap/domain-name" = module.directory[0].domain_name
-    } : {},
-    local.ms17 ? {
-      "identity-access-service/kms/key-arn" = aws_kms_key.ms17[0].arn
-    } : {},
-    # Slots without the broker reach it through its public listeners (account A1), see var.broker_external_*.
-    !var.platform_slot && var.broker_external_kafka_bootstrap != "" ? {
+    var.broker_external_kafka_bootstrap != "" ? {
       for service in var.services : "${service}/kafka/bootstrap-servers" => var.broker_external_kafka_bootstrap
     } : {},
-    !var.platform_slot && var.broker_external_amqps_endpoint != "" ? {
+    var.broker_external_amqps_endpoint != "" ? {
       for service in var.services : "${service}/rabbitmq/endpoint" => var.broker_external_amqps_endpoint
     } : {},
-    !var.platform_slot && var.identity_origin != "" ? {
+    var.identity_origin != "" ? {
       for service in var.services : "${service}/identity/origin" => var.identity_origin
     } : {},
-    local.ms01 ? {
-      "member-management-service/certificates/bucket"     = module.certificates_bucket[0].id
-      "member-management-service/restricted-lists/bucket" = module.restricted_lists_bucket[0].id
-    } : {},
   )
-  # MS-17 secrets that no other module writes (db: aurora, cache: valkey, kafka/users: messaging).
-  secrets = merge(local.ms01 ? {
-    "member-management-service/field-encryption-key" = "Keys of MS-01: aesKey (personal data fields) and blindIndexKey, 32 bytes in Base64"
-    } : {}, local.ms17 ? {
-    "identity-access-service/signing-key" = "ES256 signing key of the authorization server: kid, privateKey (PKCS#8 DER, Base64), publicKey (SPKI DER, Base64)"
-    "identity-access-service/clients"     = "Credentials of the M2M client solidaria-services as read by MS-17: services-secret = {bcrypt}<hash>"
-    "identity-access-service/m2m-client"  = "Plain credentials of the M2M client solidaria-services for the calling services: clientId, clientSecret"
-    "identity-access-service/ldap"        = "Bind account of MS-17 in the staff directory: username, password (set by hand)"
-    }
-    : {}, local.ms03 ? {
-      "core-savings-service/m2m-client" = "Credentials of the M2M client solidaria-services of account A1 (copy of identity-access-service/m2m-client there, set by hand): clientId, clientSecret"
-      # The SCRAM password is created in A1 by the messaging module (kafka/users); copy the same value here by hand
-      "kafka/users/core-savings-service" = "SCRAM-SHA-512 password of the Kafka user core-savings-service (copy of the secret of account A1, set by hand)"
-  } : {})
-  initial_values = merge(local.ms01 ? {
-    "member-management-service/field-encryption-key" = jsonencode({
-      aesKey        = base64encode(random_password.ms01_field_key[0].result)
-      blindIndexKey = base64encode(random_password.ms01_blind_index_key[0].result)
-    })
-    } : {}, local.ms17 ? {
-    "identity-access-service/signing-key" = local.ms17_signing_key
-    "identity-access-service/clients"     = jsonencode({ "services-secret" = "{bcrypt}${bcrypt(random_password.ms17_services_client[0].result, 10)}" })
-    "identity-access-service/m2m-client"  = jsonencode({ clientId = "solidaria-services", clientSecret = random_password.ms17_services_client[0].result })
-    "identity-access-service/ldap"        = jsonencode({ username = "PENDING", password = "PENDING" })
-    }
-    : {}, local.ms03 ? {
-      "core-savings-service/m2m-client" = jsonencode({ clientId = "solidaria-services", clientSecret = "PENDING" })
-  } : {})
+  # Secrets that no other module writes (db: aurora, cache: valkey).
+  secrets = local.ms03 ? {
+    "core-savings-service/m2m-client" = "Credentials of the M2M client solidaria-services of account A1 (copy of identity-access-service/m2m-client there, set by hand): clientId, clientSecret"
+    # The SCRAM password is created in A1 by the messaging module (kafka/users); copy the same value here by hand
+    "kafka/users/core-savings-service" = "SCRAM-SHA-512 password of the Kafka user core-savings-service (copy of the secret of account A1, set by hand)"
+  } : {}
+  initial_values = local.ms03 ? {
+    "core-savings-service/m2m-client" = jsonencode({ clientId = "solidaria-services", clientSecret = "PENDING" })
+  } : {}
 }
 
-# ---------------------------------------------------------------------------------------------
-# Generated MS-01 keys. Written once through service_settings.initial_values; changing them makes
-# the stored personal data unreadable, so they are never rotated without re-encrypting it.
-# 32 characters each, which is a 256-bit key.
-# ---------------------------------------------------------------------------------------------
 locals {
-  ms01 = contains(var.services, "member-management-service")
   ms03 = contains(var.services, "core-savings-service")
-}
-
-resource "random_password" "ms01_field_key" {
-  count = local.ms01 ? 1 : 0
-
-  length  = 32
-  special = false
-}
-
-resource "random_password" "ms01_blind_index_key" {
-  count = local.ms01 ? 1 : 0
-
-  length  = 32
-  special = false
-}
-
-# ---------------------------------------------------------------------------------------------
-# Generated MS-17 secrets (KAN-51). Written once through service_settings.initial_values; later
-# rotations are done by hand (MS-17 README) and Terraform keeps them (ignore_changes).
-# The values live in the encrypted, private state bucket, like the Aurora and Valkey passwords.
-# ---------------------------------------------------------------------------------------------
-locals {
-  ms17 = contains(var.services, "identity-access-service")
-  ms17_signing_key = local.ms17 ? jsonencode({
-    kid = "${var.environment}-${substr(sha256(tls_private_key.ms17_signing[0].public_key_pem), 0, 8)}"
-    # PEM body without the BEGIN/END lines and the line breaks = DER in Base64.
-    privateKey = replace(tls_private_key.ms17_signing[0].private_key_pem_pkcs8, "/-----[A-Z ]+-----|\\s/", "")
-    publicKey  = replace(tls_private_key.ms17_signing[0].public_key_pem, "/-----[A-Z ]+-----|\\s/", "")
-  }) : ""
-}
-
-resource "tls_private_key" "ms17_signing" {
-  count = local.ms17 ? 1 : 0
-
-  algorithm   = "ECDSA"
-  ecdsa_curve = "P256"
-}
-
-# Envelope key of the personal data that MS-17 encrypts field by field (TOTP secrets).
-resource "aws_kms_key" "ms17" {
-  count = local.ms17 ? 1 : 0
-
-  description             = "Field encryption of identity-access-service (${var.environment})"
-  enable_key_rotation     = true
-  deletion_window_in_days = 7
-}
-
-resource "aws_kms_alias" "ms17" {
-  count = local.ms17 ? 1 : 0
-
-  name          = "alias/solidaria-${var.environment}-identity-access-service"
-  target_key_id = aws_kms_key.ms17[0].key_id
-}
-
-resource "random_password" "ms17_services_client" {
-  count = local.ms17 ? 1 : 0
-
-  length  = 48
-  special = false
 }
 
 # Values that the workflows and the platform root read (no account ids in workflows).
 resource "aws_ssm_parameter" "platform" {
-  for_each = merge(var.platform_slot ? { "mobile-releases-bucket" = module.mobile_releases_bucket[0].id } : {}, {
+  for_each = {
     "cluster-name"           = local.name
     "alb-security-group-id"  = aws_security_group.alb.id
     "node-security-group-id" = aws_security_group.nodes.id
     "vpc-id"                 = data.aws_vpc.this.id
     "http-api-endpoint"      = module.http_api.api_endpoint
     "apps-log-group"         = module.alerting.apps_log_group
-  })
+  }
 
   name  = "/solidaria/${var.environment}/${lower(var.slot)}/platform/${each.key}"
   type  = "String"
   value = each.value
+}
+
+# CA of A1: the services validate the TLS certificate of the broker with it.
+resource "aws_ssm_parameter" "ca_certificate" {
+  count = var.ca_certificate_pem != "" ? 1 : 0
+
+  name  = "/solidaria/${var.environment}/pki/ca-certificate"
+  type  = "String"
+  tier  = "Advanced"
+  value = var.ca_certificate_pem
 }
 
 resource "aws_ssm_parameter" "session_state" {

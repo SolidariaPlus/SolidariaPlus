@@ -1,8 +1,8 @@
 package com.solidaria.savings.support;
 
 import com.solidaria.savings.application.IdempotencyRecord;
-import com.solidaria.savings.application.port.out.IdempotencyStorePort;
-import com.solidaria.savings.application.port.out.RegulatoryParameterPort;
+import com.solidaria.savings.application.port.output.IdempotencyStorePort;
+import com.solidaria.savings.application.port.output.RegulatoryParameterPort;
 import com.solidaria.savings.domain.AccountStatus;
 import com.solidaria.savings.domain.MemberEligibilitySnapshot;
 import com.solidaria.savings.domain.MoneyCents;

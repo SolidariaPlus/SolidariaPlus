@@ -110,19 +110,6 @@ variable "valkey_replicas" {
   default     = 0
 }
 
-# --- Platform components of A1 -----------------------------------------------------------------
-variable "platform_slot" {
-  description = "True in A1: environment CA, broker instance, directory, client entry and SSM endpoints."
-  type        = bool
-  default     = false
-}
-
-variable "broker_public_client_cidrs" {
-  description = "CIDRs allowed on the public Kafka and AMQPS listeners. Empty: only the VPC reaches the broker."
-  type        = list(string)
-  default     = []
-}
-
 variable "cors_allow_origins" {
   description = "CORS allow-list of the HTTP API."
   type        = list(string)
@@ -175,6 +162,12 @@ variable "broker_external_amqps_endpoint" {
 
 variable "identity_origin" {
   description = "Public origin of the HTTP API of A1 (https://...), which serves MS-17 under /auth: issuer, JWKS and token endpoint."
+  type        = string
+  default     = ""
+}
+
+variable "ca_certificate_pem" {
+  description = "Public certificate of the environment CA of A1 (SSM /solidaria/<env>/pki/ca-certificate there); the services trust it to reach the broker. Pass it with TF_VAR_ca_certificate_pem."
   type        = string
   default     = ""
 }

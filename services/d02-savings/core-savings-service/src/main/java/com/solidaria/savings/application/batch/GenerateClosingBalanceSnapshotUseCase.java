@@ -2,9 +2,9 @@ package com.solidaria.savings.application.batch;
 
 import com.solidaria.savings.application.AccountProjectionView;
 import com.solidaria.savings.application.ClosingSnapshotView;
-import com.solidaria.savings.application.port.out.AccountProjectionPort;
-import com.solidaria.savings.application.port.out.ClosingSnapshotPort;
-import com.solidaria.savings.application.port.out.StatementQueryPort;
+import com.solidaria.savings.application.port.output.AccountProjectionPort;
+import com.solidaria.savings.application.port.output.ClosingSnapshotPort;
+import com.solidaria.savings.application.port.output.StatementQueryPort;
 import com.solidaria.savings.domain.BusinessDate;
 import java.time.Instant;
 import java.util.List;

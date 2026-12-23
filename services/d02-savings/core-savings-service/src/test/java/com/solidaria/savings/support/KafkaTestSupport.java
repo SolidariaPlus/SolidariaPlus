@@ -20,7 +20,8 @@ import org.testcontainers.kafka.KafkaContainer;
 /** A real Kafka broker (Testcontainers) shared by the test JVM, with a producer configured like the service. */
 public final class KafkaTestSupport {
 
-    private static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.0");
+    // The image sometimes exits with code 126 on a loaded runner; a new attempt starts clean.
+    private static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.0").withStartupAttempts(3);
 
     static {
         KAFKA.start();

@@ -3,8 +3,8 @@ package com.solidaria.savings.application.batch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import com.solidaria.savings.application.port.out.AccountProjectionPort;
-import com.solidaria.savings.application.port.out.ClosingSnapshotPort;
+import com.solidaria.savings.application.port.output.AccountProjectionPort;
+import com.solidaria.savings.application.port.output.ClosingSnapshotPort;
 import com.solidaria.savings.domain.BusinessDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

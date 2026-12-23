@@ -486,7 +486,8 @@ jobs:
     if: >-
       !cancelled() && needs.changes.result == 'success' && needs.unit-tests.result != 'failure' &&
       (needs.changes.outputs.contracts == 'true' ||
-      contains(needs.changes.outputs.projects, ':member-management-service'))
+      contains(needs.changes.outputs.projects, ':member-management-service') ||
+      contains(needs.changes.outputs.projects, ':core-savings-service'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -644,6 +645,66 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: k6-summary-ms01
+          path: k6-report
+          if-no-files-found: ignore
+
+  functional-tests-ms03:
+    name: Functional tests · MS-03 (Postman)
+    needs: [changes, integration-tests]
+    if: contains(needs.changes.outputs.projects, ':core-savings-service') && github.base_ref != 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          # pnpm is the package manager of the repository, but this job installs nothing with it.
+          package-manager-cache: false
+      - name: Postman, gRPC and event checks with MS-01
+        run: bash services/d02-savings/core-savings-service/postman/run.sh
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Functional tests MS-03" 'services/*/*/build/test-results/functional/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: functional-tests-ms03-report
+          path: |
+            services/*/*/build/test-results/functional/
+            services/*/*/build/functional-service.log
+          if-no-files-found: ignore
+
+  # gRPC writes and statement of MS-03 with k6 against the service and its stores.
+  # The load against the deployed service runs in QA (deploy-qa.yml).
+  load-ms03:
+    name: Load test · k6 (MS-03, local stack)
+    needs: [changes, functional-tests-ms03]
+    if: contains(needs.changes.outputs.projects, ':core-savings-service') && github.base_ref != 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: k6 against the service and its stores
+        run: bash services/d02-savings/core-savings-service/postman/run.sh load
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-summary-ms03
           path: k6-report
           if-no-files-found: ignore
 
@@ -867,6 +928,8 @@ jobs:
       - functional-tests
       - functional-tests-ms01
       - load-ms01
+      - functional-tests-ms03
+      - load-ms03
       - k6-scripts
       - turborepo-service
       - codeql

@@ -3,7 +3,7 @@ package com.solidaria.savings.application.query;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import com.solidaria.savings.application.port.out.ClosingSnapshotPort;
+import com.solidaria.savings.application.port.output.ClosingSnapshotPort;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

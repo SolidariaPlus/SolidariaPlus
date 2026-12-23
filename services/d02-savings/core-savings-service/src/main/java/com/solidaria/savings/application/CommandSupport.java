@@ -2,8 +2,8 @@ package com.solidaria.savings.application;
 
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
-import com.solidaria.savings.application.port.out.AccountEventStorePort;
-import com.solidaria.savings.application.port.out.IdempotencyStorePort;
+import com.solidaria.savings.application.port.output.AccountEventStorePort;
+import com.solidaria.savings.application.port.output.IdempotencyStorePort;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.event.DomainEvent;
 import com.solidaria.savings.domain.exception.DomainException;

@@ -8,3 +8,4 @@ spring:
       - aws-parameterstore:/solidaria/qa/core-savings-service/kafka/?prefix=kafka.
       - aws-parameterstore:/solidaria/qa/core-savings-service/rabbitmq/?prefix=rabbitmq.
       - aws-parameterstore:/solidaria/qa/core-savings-service/identity/?prefix=identity.
+      - aws-parameterstore:/solidaria/qa/pki/?prefix=pki.
