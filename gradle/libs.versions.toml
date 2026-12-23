@@ -84,12 +84,9 @@ sentry-spring-boot-starter ={ module = "io.sentry:sentry-spring-boot-4-starter",
 # Spring Cloud AWS (versions from spring-cloud-aws-bom)
 spring-cloud-aws-starter = { module = "io.awspring.cloud:spring-cloud-aws-starter" }
 spring-cloud-aws-starter-sqs = { module = "io.awspring.cloud:spring-cloud-aws-starter-sqs" }
-spring-cloud-aws-starter-sns = { module = "io.awspring.cloud:spring-cloud-aws-starter-sns" }
 spring-cloud-aws-starter-s3 = { module = "io.awspring.cloud:spring-cloud-aws-starter-s3" }
-spring-cloud-aws-starter-dynamodb = { module = "io.awspring.cloud:spring-cloud-aws-starter-dynamodb" }
 spring-cloud-aws-starter-secrets-manager = { module = "io.awspring.cloud:spring-cloud-aws-starter-secrets-manager" }
 spring-cloud-aws-starter-parameter-store = { module = "io.awspring.cloud:spring-cloud-aws-starter-parameter-store" }
-spring-cloud-aws-testcontainers = { module = "io.awspring.cloud:spring-cloud-aws-testcontainers" }
 
 # Resilience4j (versions from resilience4j-bom)
 resilience4j-spring-boot4 = { module = "io.github.resilience4j:resilience4j-spring-boot4" }
@@ -109,8 +106,6 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
-testcontainers-redis = { module = "org.testcontainers:testcontainers-redis" }
-testcontainers-localstack = { module = "org.testcontainers:testcontainers-localstack" }
 testcontainers-rabbitmq = { module = "org.testcontainers:testcontainers-rabbitmq" }
 archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
 jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }
