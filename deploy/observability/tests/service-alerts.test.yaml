@@ -1,0 +1,71 @@
+rule_files:
+  - ../alerts/service-alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: member-management-critical-signals
+    interval: 1m
+    input_series:
+      - series: 'member_management_eligibility_heartbeat_age_seconds{service="member-management-service"}'
+        values: "150+0x10"
+      - series: 'member_management_eligibility_event_delay_seconds{service="member-management-service"}'
+        values: "90+0x10"
+      - series: 'member_management_kafka_consumer_lag_records{service="member-management-service"}'
+        values: "101+0x10"
+      - series: 'member_management_dependency_failures_total{service="member-management-service",dependency="valkey",operation="read"}'
+        values: "0+1x10"
+      - series: 'http_server_requests_seconds_bucket{service="member-management-service",uri="/api/membership/member-management/graphql",le="0.1"}'
+        values: "0+1x10"
+      - series: 'http_server_requests_seconds_bucket{service="member-management-service",uri="/api/membership/member-management/graphql",le="0.2"}'
+        values: "0+100x10"
+      - series: 'http_server_requests_seconds_bucket{service="member-management-service",uri="/api/membership/member-management/graphql",le="+Inf"}'
+        values: "0+100x10"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MemberEligibilityGraphqlLatencySlo
+        exp_alerts:
+          - exp_labels:
+              service: member-management-service
+              severity: warning
+            exp_annotations:
+              summary: "Member eligibility GraphQL p95 exceeds 100 ms"
+              description: "GraphQL p95 latency exceeded the RNF-01-01 target for 5 minutes."
+      - eval_time: 10m
+        alertname: MemberEligibilityHeartbeatStale
+        exp_alerts:
+          - exp_labels:
+              service: member-management-service
+              severity: critical
+            exp_annotations:
+              summary: "Member eligibility heartbeat is stale"
+              description: "No heartbeat has been successfully published for more than 2 minutes."
+      - eval_time: 10m
+        alertname: MemberEligibilityEventsDelayed
+        exp_alerts:
+          - exp_labels:
+              service: member-management-service
+              severity: critical
+            exp_annotations:
+              summary: "Member eligibility events are not reaching Kafka"
+              description: "A member event has been waiting in the outbox for more than 60 seconds."
+      - eval_time: 10m
+        alertname: MemberKafkaConsumerLagHigh
+        exp_alerts:
+          - exp_labels:
+              service: member-management-service
+              severity: warning
+            exp_annotations:
+              summary: "Member-management Kafka consumer lag is high"
+              description: "Committed consumer offsets are more than 100 records behind Kafka."
+      - eval_time: 10m
+        alertname: MemberDependencyFailures
+        exp_alerts:
+          - exp_labels:
+              dependency: valkey
+              operation: read
+              service: member-management-service
+              severity: critical
+            exp_annotations:
+              summary: "Member-management dependency failure detected"
+              description: "Aurora, Valkey or S3 operations failed in the last 5 minutes."
