@@ -1,0 +1,59 @@
+{
+  "id": "alertmanagerwebhook",
+  "name": "Alertmanager webhook",
+  "active": false,
+  "versionId": "a1f0c6b2-0000-4000-8000-0000000000f1",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "alertmanager",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1f0c6b2-0000-4000-8000-000000000001",
+      "name": "Alertmanager",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "a1f0c6b2-0000-4000-8000-0000000000a1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "message",
+              "value": "={{ $json.body.status.toUpperCase() }}: {{ $json.body.alerts.map(a => a.labels.alertname + ' (' + (a.labels.severity || 'none') + ')').join(', ') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1f0c6b2-0000-4000-8000-000000000002",
+      "name": "Format message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"message\": $json.message } }}",
+        "options": {}
+      },
+      "id": "a1f0c6b2-0000-4000-8000-000000000003",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [440, 0]
+    }
+  ],
+  "connections": {
+    "Alertmanager": { "main": [[{ "node": "Format message", "index": 0, "type": "main" }]] },
+    "Format message": { "main": [[{ "node": "Respond", "index": 0, "type": "main" }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}
