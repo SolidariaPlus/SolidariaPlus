@@ -1,0 +1,10 @@
+# pnpm workspace: frontend apps and shared TypeScript packages only.
+# The Java backend (services/*, libs/*) is managed by Gradle (settings.gradle.kts).
+packages:
+  - "apps/*"
+  - "packages/*"
+allowBuilds:
+  lefthook: true
+  electron: true
+  esbuild: true
+  "@parcel/watcher": false

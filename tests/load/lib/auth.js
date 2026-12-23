@@ -1,0 +1,78 @@
+// Member sign-in with PKCE, without a browser. Each VU signs in once and again before the access
+// token (10 min) expires, so the heavy password hashing is not part of the measured load.
+import crypto from "k6/crypto";
+import encoding from "k6/encoding";
+import http from "k6/http";
+import { edgeHeaders, env } from "./common.js";
+
+const REFRESH_AFTER_MS = 8 * 60 * 1000;
+let cached = { token: "", at: 0 };
+
+function base64url(bytes) {
+  return encoding.b64encode(bytes, "rawurl");
+}
+
+function signIn() {
+  const base = `${env("BASE_URL")}/auth`;
+  const clientId = env("CLIENT_ID", "solidaria-web");
+  const redirectUri = env("REDIRECT_URI", `${env("BASE_URL")}/callback`);
+  const verifier = base64url(crypto.randomBytes(32));
+  const challenge = base64url(crypto.sha256(verifier, "binary"));
+  const state = base64url(crypto.randomBytes(16));
+  const opts = (headers) => ({
+    redirects: 0,
+    headers: edgeHeaders({ Accept: "text/html", ...headers }),
+    tags: { endpoint: "signin" },
+  });
+
+  http.get(
+    `${base}/oauth2/authorize?response_type=code&client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}` +
+      `&scope=openid%20offline_access&state=${state}&code_challenge=${challenge}&code_challenge_method=S256`,
+    opts(),
+  );
+  const page = http.get(`${base}/login`, opts());
+  const csrf = (page.body || "").match(/name="_csrf"\s+value="([^"]+)"/);
+  if (!csrf) {
+    throw new Error("The sign-in page has no CSRF token");
+  }
+  const login = http.post(
+    `${base}/login`,
+    { username: env("MEMBER_NUMBER"), password: env("MEMBER_PASSWORD"), _csrf: csrf[1] },
+    opts(),
+  );
+  const next = login.headers.Location || "";
+  if (!next.includes("/oauth2/authorize")) {
+    throw new Error(`Sign-in rejected: ${next || login.status}`);
+  }
+  const resumed = http.get(next.startsWith("/") ? `${env("BASE_URL")}${next}` : next, opts());
+  const code = (resumed.headers.Location || "").match(/[?&]code=([^&#]+)/);
+  if (!code) {
+    throw new Error("No authorization code");
+  }
+  const tokens = http.post(
+    `${base}/oauth2/token`,
+    {
+      grant_type: "authorization_code",
+      code: decodeURIComponent(code[1]),
+      redirect_uri: redirectUri,
+      client_id: clientId,
+      code_verifier: verifier,
+    },
+    { headers: edgeHeaders(), tags: { endpoint: "signin" } },
+  );
+  if (tokens.status !== 200) {
+    throw new Error(`Token exchange failed: ${tokens.status}`);
+  }
+  return tokens.json("access_token");
+}
+
+// TOKEN overrides the sign-in (for example a teller token obtained by hand).
+export function accessToken() {
+  if (__ENV.TOKEN) {
+    return __ENV.TOKEN;
+  }
+  if (!cached.token || Date.now() - cached.at > REFRESH_AFTER_MS) {
+    cached = { token: signIn(), at: Date.now() };
+  }
+  return cached.token;
+}
