@@ -99,3 +99,4 @@ apps/mobile/ios/
 # Playwright
 playwright-report/
 test-results/
+.github\hooks\impeccable.json

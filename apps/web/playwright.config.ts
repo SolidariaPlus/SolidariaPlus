@@ -7,6 +7,7 @@ import { GATEWAY_PORT } from "./e2e/support/fake-gateway";
 const domains = [
   { name: "auth", testDir: "./e2e/auth" },
   { name: "members", testDir: "../../packages/members-features/e2e" },
+  { name: "savings", testDir: "../../packages/savings-features/e2e" },
 ].filter(({ testDir }) => existsSync(testDir));
 const baseURL = process.env["BASE_URL"] ?? "http://localhost:5173";
 const gateway = `http://127.0.0.1:${GATEWAY_PORT}`;
@@ -38,6 +39,10 @@ export default defineConfig({
         command: "pnpm exec vite",
         url: baseURL,
         reuseExistingServer: !process.env["CI"],
-        env: { IDENTITY_ACCESS_URL: gateway, MEMBER_MANAGEMENT_URL: gateway },
+        env: {
+          IDENTITY_ACCESS_URL: gateway,
+          MEMBER_MANAGEMENT_URL: gateway,
+          CORE_SAVINGS_URL: gateway,
+        },
       },
 });

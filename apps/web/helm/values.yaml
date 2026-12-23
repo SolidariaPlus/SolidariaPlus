@@ -36,6 +36,7 @@ ingress:
     paths:
       - /auth/actuator
       - /api/membership/member-management/actuator
+      - /api/savings/core-savings/actuator
 
 networkPolicy:
   enabled: true

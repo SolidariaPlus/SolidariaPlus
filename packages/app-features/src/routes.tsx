@@ -1,10 +1,11 @@
 import { Fragment } from "react";
-import { Navigate, Route } from "react-router";
+import { Navigate, Outlet, Route } from "react-router";
 import { ROLE_DASHBOARDS, dashboardPathForRoles } from "./features/auth/access/roles";
 import { RequireAuth } from "./features/auth/components/RequireAuth";
 import { useAuth } from "./features/auth/hooks/useAuth";
 import { ForbiddenPage } from "./features/home/ForbiddenPage";
 import { HomePage } from "./features/home/HomePage";
+import { AppShell } from "./features/shell/AppShell";
 import type { AppModule } from "./modules";
 
 export interface ProtectedRoutesOptions {
@@ -27,7 +28,15 @@ function DashboardEntry({ sessionStorage, modules }: ProtectedRoutesOptions) {
  */
 export function protectedRoutes({ sessionStorage, modules = [] }: ProtectedRoutesOptions = {}) {
   return (
-    <>
+    <Route
+      element={
+        <RequireAuth>
+          <AppShell>
+            <Outlet />
+          </AppShell>
+        </RequireAuth>
+      }
+    >
       <Route
         path="/"
         element={
@@ -64,6 +73,6 @@ export function protectedRoutes({ sessionStorage, modules = [] }: ProtectedRoute
         }
       />
       <Route path="*" element={<Navigate to="/" replace />} />
-    </>
+    </Route>
   );
 }

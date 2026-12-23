@@ -12,5 +12,6 @@ export * from "./features/identity/module";
 export * from "./features/shell/AppShell";
 export * from "./features/shell/PageTitle";
 export * from "./shared/format";
+export { useRemote, type Remote } from "./shared/useRemote";
 export * from "./modules";
 export * from "./routes";

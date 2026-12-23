@@ -11,6 +11,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -54,12 +55,20 @@ public class SavingsGraphQLController {
             String status,
             String currencyCode,
             OffsetDateTime openedAt,
+            long balance,
+            long availableBalance,
+            long heldBalance,
             DisclosureView rn0215Disclosure,
             DisclosureView n09Disclosure,
             DisclosureView n11Disclosure) {}
 
     public record MovementView(
-            UUID movementId, OffsetDateTime recordedAt, long amount, String currencyCode, String descriptionCode) {}
+            UUID movementId,
+            String type,
+            OffsetDateTime recordedAt,
+            long amount,
+            String currencyCode,
+            String descriptionCode) {}
 
     public record AccountStatementView(
             SavingsAccountView account,
@@ -90,6 +99,23 @@ public class SavingsGraphQLController {
     }
 
     @QueryMapping
+    @PreAuthorize("hasRole('MEMBER')")
+    public SavingsAccountView mySavingsAccount(Authentication caller) {
+        String memberId = memberIdOf(caller);
+        if (memberId == null) {
+            throw new AccessDeniedException("The token names no member");
+        }
+        return toView(accountUseCase.executeByMember(memberId));
+    }
+
+    @QueryMapping
+    @PreAuthorize("hasAnyRole('MEMBER', 'TELLER', 'BOARD')")
+    public SavingsAccountView savingsAccountByMember(@Argument UUID memberId, Authentication caller) {
+        requireAccess(caller, memberId.toString());
+        return toView(accountUseCase.executeByMember(memberId.toString()));
+    }
+
+    @QueryMapping
     @PreAuthorize("hasAnyRole('MEMBER', 'TELLER', 'BOARD')")
     public AccountStatementView accountStatement(@Argument AccountStatementInput input, Authentication caller) {
         if (input.periodEnd().isBefore(input.periodStart())) {
@@ -116,10 +142,12 @@ public class SavingsGraphQLController {
                 statement.movements().stream()
                         .map(movement -> new MovementView(
                                 UUID.fromString(movement.movementId()),
+                                movement.type(),
                                 utc(movement.recordedAt()),
                                 movement.amount().minorUnits(),
                                 movement.amount().currencyCode(),
-                                movement.descriptionCode()))
+                                // Interest has no description, and the contract does not allow null
+                                Objects.requireNonNullElse(movement.descriptionCode(), "")))
                         .toList(),
                 disclosure(statement.rn0215Disclosure()),
                 disclosure(statement.n09Disclosure()),
@@ -147,10 +175,14 @@ public class SavingsGraphQLController {
         if (staff) {
             return;
         }
-        String memberId = caller.getPrincipal() instanceof Jwt jwt ? jwt.getClaimAsString("mid") : null;
+        String memberId = memberIdOf(caller);
         if (memberId == null || !memberId.equals(ownerMemberId)) {
             throw new AccessDeniedException("The account belongs to another member");
         }
+    }
+
+    private static String memberIdOf(Authentication caller) {
+        return caller.getPrincipal() instanceof Jwt jwt ? jwt.getClaimAsString("mid") : null;
     }
 
     private static SavingsAccountView toView(GetSavingsAccountUseCase.SavingsAccountDto account) {
@@ -160,6 +192,9 @@ public class SavingsGraphQLController {
                 account.status(),
                 account.currencyCode(),
                 utc(account.openedAt()),
+                account.balanceCents(),
+                account.availableCents(),
+                account.heldCents(),
                 disclosure(account.rn0215Disclosure()),
                 disclosure(account.n09Disclosure()),
                 disclosure(account.n11Disclosure()));

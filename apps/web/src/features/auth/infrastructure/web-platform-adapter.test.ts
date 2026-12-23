@@ -14,20 +14,20 @@ afterEach(() => {
 
 describe("WebPlatformAdapter", () => {
   it("navigates to the authorization URL and stores only the transient transaction", async () => {
-    const navigation = { assign: vi.fn(), href: "https://app.test/login" };
+    const navigation = { replace: vi.fn(), href: "https://app.test/login" };
     const adapter = new WebPlatformAdapter(navigation, sessionStorage);
     const client = createAuthClient(testConfig, adapter, { fetch: vi.fn() });
 
     await client.signIn();
 
-    const url = new URL(navigation.assign.mock.calls[0]?.[0] as string);
+    const url = new URL(navigation.replace.mock.calls[0]?.[0] as string);
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     const stored = JSON.parse(sessionStorage.getItem(TRANSACTION_STORAGE_KEY) ?? "{}");
     expect(stored.state).toBe(url.searchParams.get("state"));
   });
 
   it("never writes the refresh token to script-readable storage", async () => {
-    const navigation = { assign: vi.fn(), href: "" };
+    const navigation = { replace: vi.fn(), href: "" };
     const adapter = new WebPlatformAdapter(navigation, sessionStorage);
     const tokenResponse = {
       access_token: `${encode({ alg: "ES256" })}.${encode({ sub: "u-1" })}.sig`,
@@ -39,7 +39,9 @@ describe("WebPlatformAdapter", () => {
       fetch: vi.fn(async () => new Response(JSON.stringify(tokenResponse))),
     });
     await client.signIn();
-    const state = new URL(navigation.assign.mock.calls[0]?.[0] as string).searchParams.get("state");
+    const state = new URL(navigation.replace.mock.calls[0]?.[0] as string).searchParams.get(
+      "state",
+    );
     navigation.href = `https://app.test/callback?code=c&state=${state}`;
 
     await client.completeSignIn();
@@ -56,7 +58,7 @@ describe("WebPlatformAdapter", () => {
   });
 
   it("renews through the HttpOnly cookie after a reload", async () => {
-    const adapter = new WebPlatformAdapter({ assign: vi.fn(), href: "" }, sessionStorage);
+    const adapter = new WebPlatformAdapter({ replace: vi.fn(), href: "" }, sessionStorage);
     const send = vi.fn<FetchLike>(
       async () =>
         new Response(

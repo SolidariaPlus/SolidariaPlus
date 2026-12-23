@@ -2,12 +2,15 @@ import { createIdentityModule, type AppModule } from "@solidariaplus/app-feature
 import type { AuthClient } from "@solidariaplus/auth";
 import { createIdentityAccessApi, type IdentityAccessApi } from "@solidariaplus/identity-api";
 import { createMembersModule } from "@solidariaplus/members-features";
+import { createSavingsApi, type SavingsApi } from "@solidariaplus/savings-api";
+import { createSavingsModule, MemberSavingsPanel } from "@solidariaplus/savings-features";
 import { createMemberManagementApi, type MemberManagementApi } from "@solidariaplus/member-api";
 
 // The domains that this client ships. A partial release lists only the deployed ones.
 export interface ModuleApis {
   readonly identityApi: IdentityAccessApi;
   readonly memberApi: MemberManagementApi;
+  readonly savingsApi: SavingsApi;
 }
 
 export function createModules(
@@ -20,6 +23,14 @@ export function createModules(
       apiEndpoint: client.config.apiEndpoint,
       fetch: client.fetch,
     }),
+    savingsApi = createSavingsApi({
+      apiEndpoint: client.config.apiEndpoint,
+      fetch: client.fetch,
+    }),
   } = overrides;
-  return [createMembersModule(memberApi), createIdentityModule(identityApi)];
+  return [
+    createSavingsModule({ savingsApi, memberApi }),
+    createMembersModule(memberApi, { MemberPanel: MemberSavingsPanel }),
+    createIdentityModule(identityApi),
+  ];
 }
