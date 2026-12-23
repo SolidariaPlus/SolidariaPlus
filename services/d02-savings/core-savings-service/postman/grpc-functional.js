@@ -1,6 +1,7 @@
 // Functional checks of the gRPC API (contracts/proto/core_savings.proto): happy paths, idempotency, business
 // rejections and the two-token security (ADR-116). One iteration; any failed check fails the run.
 import { check, group } from "k6";
+import { randomBytes } from "k6/crypto";
 import grpc from "k6/net/grpc";
 
 export const options = { vus: 1, iterations: 1, thresholds: { checks: ["rate==1.0"] } };
@@ -15,9 +16,11 @@ const COMMAND = "solidaria.savings.v1.CoreSavingsCommandService";
 const QUERY = "solidaria.savings.v1.CoreSavingsQueryService";
 
 function uuid() {
-  return "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () =>
-    ((Math.random() * 16) | 0).toString(16),
-  );
+  const b = new Uint8Array(randomBytes(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
 const auth = (service = serviceToken, user = userToken) => ({
