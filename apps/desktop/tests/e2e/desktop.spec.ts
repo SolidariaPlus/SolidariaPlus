@@ -91,6 +91,8 @@ test.describe.serial("desktop client against a fake gateway", () => {
 
   test("opens the savings account of a member and comes back with the keyboard", async () => {
     await page.keyboard.press("Control+2");
+    // The members page has the same field: wait for the lookup page before typing.
+    await expect(page.getByRole("heading", { level: 1, name: "Cuentas de ahorros" })).toBeVisible();
     await page.getByLabel("Número de socio").fill("7");
     await page.getByRole("button", { name: "Ver cuenta" }).click();
 
