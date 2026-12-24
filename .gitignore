@@ -39,6 +39,9 @@ node_modules/
 # Turborepo
 .turbo/
 
+# jqwik property-test database
+.jqwik-database
+
 # Build outputs
 dist/
 build/
@@ -96,3 +99,4 @@ apps/mobile/ios/
 # Playwright
 playwright-report/
 test-results/
+.github\hooks\impeccable.json

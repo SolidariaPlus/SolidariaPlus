@@ -22,15 +22,44 @@
   },
   "event": [
     {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// With an environment selected (QA, Prod) it holds the configuration and the state (tokens, TOTP secrets), so nothing is typed by hand.",
+          "// The scripts write collection variables, but an environment variable of the same name wins when a request resolves {{name}}:",
+          "// so the state is copied to the environment before every request and restored from it when the collection has none.",
+          "const CONFIG = [\"baseUrl\", \"gatewayUrl\", \"redirectUri\", \"clientId\", \"originVerify\", \"memberId\", \"memberNumber\"];",
+          "const STATE = [\"tellerAccessToken\", \"tellerRefreshToken\", \"boardAccessToken\", \"boardRefreshToken\", \"memberAccessToken\", \"memberRefreshToken\", \"tellerTotpSecret\", \"boardTotpSecret\"];",
+          "if (pm.environment.name) {",
+          "  // The identity service lives under /auth of the API Gateway: accept the gateway root as baseUrl too.",
+          "  const base = pm.environment.get(\"baseUrl\");",
+          "  if (base && !/\\/auth\\/?$/.test(base)) pm.environment.set(\"baseUrl\", base.replace(/\\/+$/, \"\") + \"/auth\");",
+          "  CONFIG.forEach((k) => { const e = pm.environment.get(k); if (e && pm.collectionVariables.get(k) !== e) pm.collectionVariables.set(k, e); });",
+          "  STATE.forEach((k) => {",
+          "    const c = pm.collectionVariables.get(k);",
+          "    const e = pm.environment.get(k);",
+          "    if (c) { if (c !== e && pm.environment.has(k)) pm.environment.set(k, c); } else if (e) pm.collectionVariables.set(k, e);",
+          "  });",
+          "}"
+        ]
+      }
+    },
+    {
       "listen": "test",
       "script": {
         "type": "text/javascript",
         "exec": [
-          "// Keeps the session cookie and the redirect target of every response.",
+          "// Keeps the session cookie and the redirect target of every response (local and behind the API Gateway).",
           "const setCookie = pm.response.headers.filter((h) => h.key.toLowerCase() === \"set-cookie\").map((h) => h.value);",
-          "const session = setCookie.map((c) => c.match(/^JSESSIONID=([^;]+)/)).find(Boolean);",
+          "const session = setCookie.map((c) => c.match(/^(?:__Host-|__Secure-)?JSESSIONID=([^;]+)/)).find(Boolean);",
+          "const jarCookie = pm.response.cookies.get(\"JSESSIONID\");",
           "if (session) pm.collectionVariables.set(\"sessionCookie\", session[1]);",
-          "pm.collectionVariables.set(\"location\", pm.response.headers.get(\"Location\") || \"\");"
+          "else if (jarCookie) pm.collectionVariables.set(\"sessionCookie\", jarCookie);",
+          "else if (setCookie.length) console.log(\"no JSESSIONID in Set-Cookie: \" + setCookie.map((c) => c.split(\"=\")[0]).join(\", \"));",
+          "const location = pm.response.headers.get(\"Location\") || \"\";",
+          "pm.collectionVariables.set(\"location\", location);",
+          "if (location) pm.collectionVariables.set(\"nextUrl\", location.startsWith(\"/\") ? pm.collectionVariables.get(\"baseUrl\").split(\"/\").slice(0, 3).join(\"/\") + location : location);"
         ]
       }
     }
@@ -235,7 +264,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                  "// Actuator is public on localhost only: behind the API Gateway (QA, Production) it must not be reachable.",
+                  "if (/localhost|127\\.0\\.0\\.1/.test(pm.collectionVariables.get(\"baseUrl\"))) {",
+                  "  pm.test(\"UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));",
+                  "} else {",
+                  "  pm.test(\"not exposed through the gateway\", () => pm.response.to.have.status(404));",
+                  "}"
                 ]
               }
             }
@@ -260,7 +294,10 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test(\"status 200\", () => pm.response.to.have.status(200));"]
+                "exec": [
+                  "const local = /localhost|127\\.0\\.0\\.1/.test(pm.collectionVariables.get(\"baseUrl\"));",
+                  "pm.test(local ? \"status 200\" : \"not exposed through the gateway\", () => pm.response.to.have.status(local ? 200 : 404));"
+                ]
               }
             }
           ]
@@ -340,7 +377,10 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test(\"status 200\", () => pm.response.to.have.status(200));"]
+                "exec": [
+                  "const local = /localhost|127\\.0\\.0\\.1/.test(pm.collectionVariables.get(\"baseUrl\"));",
+                  "pm.test(local ? \"status 200\" : \"not exposed through the gateway\", () => pm.response.to.have.status(local ? 200 : 404));"
+                ]
               }
             }
           ]
@@ -496,7 +536,7 @@
                   "});",
                   "pm.test(\"asks for the second factor\", () =>",
                   "  pm.expect(location).to.include(\"/mfa\"));",
-                  "pm.collectionVariables.set(\"nextUrl\", location.startsWith(\"/\") ? pm.collectionVariables.get(\"baseUrl\") + location : location);"
+                  "pm.collectionVariables.set(\"nextUrl\", location.startsWith(\"/\") ? pm.collectionVariables.get(\"baseUrl\").split(\"/\").slice(0, 3).join(\"/\") + location : location);"
                 ]
               }
             }
@@ -596,8 +636,7 @@
                   "const CJ = require(\"crypto-js\");",
                   "const secret = pm.collectionVariables.get(\"tellerTotpSecret\");",
                   "if (!secret) {",
-                  "  throw new Error(\"tellerTotpSecret is empty: the account is already enrolled with a secret this collection does not know. \" +",
-                  "    \"Reset it with 'Reset teller authenticator' (board token) or drop the local data with 'docker compose --profile identity down -v'.\");",
+                  "  console.warn(\"tellerTotpSecret is empty: using the variable otp. Type the 6-digit code of your authenticator app in otp, or reset the authenticator (board) to enrol a new secret.\");",
                   "}",
                   "const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567\";",
                   "let bits = 0, buffer = 0;",
@@ -619,7 +658,7 @@
                   "for (let i = 0; i < mac.sigBytes; i++) hash.push((mac.words[i >>> 2] >>> (24 - (i % 4) * 8)) & 0xff);",
                   "const offset = hash[hash.length - 1] & 0x0f;",
                   "const binary = ((hash[offset] & 0x7f) << 24) | (hash[offset + 1] << 16) | (hash[offset + 2] << 8) | hash[offset + 3];",
-                  "pm.collectionVariables.set(\"otp\", String(binary % 1000000).padStart(6, \"0\"));"
+                  "if (secret) pm.collectionVariables.set(\"otp\", String(binary % 1000000).padStart(6, \"0\"));"
                 ]
               }
             },
@@ -633,7 +672,7 @@
                   "  pm.response.to.have.status(302);",
                   "  pm.expect(location).to.include(\"/oauth2/authorize\");",
                   "});",
-                  "pm.collectionVariables.set(\"nextUrl\", location.startsWith(\"/\") ? pm.collectionVariables.get(\"baseUrl\") + location : location);"
+                  "pm.collectionVariables.set(\"nextUrl\", location.startsWith(\"/\") ? pm.collectionVariables.get(\"baseUrl\").split(\"/\").slice(0, 3).join(\"/\") + location : location);"
                 ]
               }
             }
@@ -927,7 +966,7 @@
                   "});",
                   "pm.test(\"asks for the second factor\", () =>",
                   "  pm.expect(location).to.include(\"/mfa\"));",
-                  "pm.collectionVariables.set(\"nextUrl\", location.startsWith(\"/\") ? pm.collectionVariables.get(\"baseUrl\") + location : location);"
+                  "pm.collectionVariables.set(\"nextUrl\", location.startsWith(\"/\") ? pm.collectionVariables.get(\"baseUrl\").split(\"/\").slice(0, 3).join(\"/\") + location : location);"
                 ]
               }
             }
@@ -1027,8 +1066,7 @@
                   "const CJ = require(\"crypto-js\");",
                   "const secret = pm.collectionVariables.get(\"boardTotpSecret\");",
                   "if (!secret) {",
-                  "  throw new Error(\"boardTotpSecret is empty: the account is already enrolled with a secret this collection does not know. \" +",
-                  "    \"Reset it with 'Reset teller authenticator' (board token) or drop the local data with 'docker compose --profile identity down -v'.\");",
+                  "  console.warn(\"boardTotpSecret is empty: using the variable otp. Type the 6-digit code of your authenticator app in otp.\");",
                   "}",
                   "const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567\";",
                   "let bits = 0, buffer = 0;",
@@ -1050,7 +1088,7 @@
                   "for (let i = 0; i < mac.sigBytes; i++) hash.push((mac.words[i >>> 2] >>> (24 - (i % 4) * 8)) & 0xff);",
                   "const offset = hash[hash.length - 1] & 0x0f;",
                   "const binary = ((hash[offset] & 0x7f) << 24) | (hash[offset + 1] << 16) | (hash[offset + 2] << 8) | hash[offset + 3];",
-                  "pm.collectionVariables.set(\"otp\", String(binary % 1000000).padStart(6, \"0\"));"
+                  "if (secret) pm.collectionVariables.set(\"otp\", String(binary % 1000000).padStart(6, \"0\"));"
                 ]
               }
             },
@@ -1064,7 +1102,7 @@
                   "  pm.response.to.have.status(302);",
                   "  pm.expect(location).to.include(\"/oauth2/authorize\");",
                   "});",
-                  "pm.collectionVariables.set(\"nextUrl\", location.startsWith(\"/\") ? pm.collectionVariables.get(\"baseUrl\") + location : location);"
+                  "pm.collectionVariables.set(\"nextUrl\", location.startsWith(\"/\") ? pm.collectionVariables.get(\"baseUrl\").split(\"/\").slice(0, 3).join(\"/\") + location : location);"
                 ]
               }
             }
@@ -1557,7 +1595,7 @@
                   "});",
                   "pm.test(\"resumes the authorization request\", () =>",
                   "  pm.expect(location).to.include(\"/oauth2/authorize\"));",
-                  "pm.collectionVariables.set(\"nextUrl\", location.startsWith(\"/\") ? pm.collectionVariables.get(\"baseUrl\") + location : location);"
+                  "pm.collectionVariables.set(\"nextUrl\", location.startsWith(\"/\") ? pm.collectionVariables.get(\"baseUrl\").split(\"/\").slice(0, 3).join(\"/\") + location : location);"
                 ]
               }
             }
@@ -2324,7 +2362,9 @@
                   "  pm.expect(body.enrolmentDeadline).to.be.a(\"string\");",
                   "  pm.expect(body.sessionsRevoked).to.be.at.least(1);",
                   "});",
-                  "pm.collectionVariables.set(\"tellerTotpSecret\", \"\");"
+                  "// The next sign-in enrols a new secret: forget the old one everywhere (the environment would restore it).",
+                  "pm.collectionVariables.set(\"tellerTotpSecret\", \"\");",
+                  "if (pm.environment.name && pm.environment.has(\"tellerTotpSecret\")) pm.environment.set(\"tellerTotpSecret\", \"\");"
                 ]
               }
             }

@@ -24,7 +24,11 @@ export function PageTitle({ title, description }: PageTitleProps) {
       >
         {title}
       </Typography>
-      {description && <Typography variant="subtitle1">{description}</Typography>}
+      {description && (
+        <Typography variant="subtitle1" component="p">
+          {description}
+        </Typography>
+      )}
     </Stack>
   );
 }

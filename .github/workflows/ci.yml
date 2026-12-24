@@ -84,10 +84,17 @@ jobs:
               - *shared
               - contracts/**
               - services/**
+              - scripts/**
               - libs/**
               - build-logic/**
               - gradle/**
               - config/checkstyle/**
+              - package.json
+              - pnpm-lock.yaml
+              - pnpm-workspace.yaml
+              - turbo.json
+              - .npmrc
+              - build.gradle.kts
               - settings.gradle.kts
               - gradle.properties
               - gradlew
@@ -152,9 +159,8 @@ jobs:
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: |
-          # services: chart with "enabled: true" (image, scan, deploy). projects: those plus services
-          # without a chart yet that already have tests, so a release slice before the chart is still
-          # tested. Scaffolds have a chart with "enabled: false" and are left out.
+          # In scope: services whose chart has "enabled: true"; the rest are scaffolds.
+          all=()
           for values in services/*/*/helm/values.yaml; do
             [ -f "$values" ] || continue
             grep -q '^enabled: true' "$values" || continue
@@ -163,34 +169,27 @@ jobs:
               echo "::error::$dir is enabled but has no build.gradle.kts"
               exit 1
             fi
-          done
-          all=()
-          tested=()
-          for gradle in services/*/*/build.gradle.kts; do
-            [ -f "$gradle" ] || continue
-            dir="${gradle%/build.gradle.kts}"
-            values="$dir/helm/values.yaml"
-            if [ -f "$values" ] && grep -q '^enabled: true' "$values"; then
-              all+=("$dir")
-              tested+=("$dir")
-            elif [ ! -f "$values" ] && [ -d "$dir/src/test" ]; then
-              tested+=("$dir")
-            fi
+            all+=("$dir")
           done
           changed=$(git diff --name-only "$BASE" HEAD)
-          shared='^(\.github/workflows/ci\.yml|\.tool-versions|build-logic/|gradle/|libs/|config/checkstyle/|settings\.gradle\.kts|gradle\.properties|gradlew)'
-          affected_of() {
-            local dir name
-            if grep -Eq "$shared" <<< "$changed"; then printf '%s\n' "$@"; return; fi
-            for dir in "$@"; do
+          shared='^(\.github/workflows/ci\.yml|\.tool-versions|build-logic/|gradle/|libs/|scripts/|config/checkstyle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradlew)'
+          affected=()
+          if grep -Eq "$shared" <<< "$changed"; then
+            affected=("${all[@]}")
+          else
+            for dir in "${all[@]}"; do
               # A service is also affected by its own contracts (contracts/<kind>/<name>.*).
               name="${dir##*/}"
-              if grep -Eq "^$dir/|^contracts/[a-z]+/${name%-service}\." <<< "$changed"; then echo "$dir"; fi
+              if grep -Eq "^$dir/|^contracts/[a-z]+/${name%-service}\." <<< "$changed"; then affected+=("$dir"); fi
             done
-          }
-          to_json() { jq -R -s -c 'split("\n") | map(select(length > 0)) | map({path: ., name: (split("/") | last)})'; }
-          services=$(affected_of "${all[@]}" | to_json)
-          projects=$(affected_of "${tested[@]}" | to_json | jq -r 'map(":" + .name) | join(" ")')
+          fi
+          services=$(printf '%s\n' "${affected[@]}" | jq -R -s -c 'split("\n") | map(select(length > 0)) | map({path: ., name: (split("/") | last)})')
+          projects=$(jq -r 'map(":" + .name) | join(" ")' <<< "$services")
+          if grep -Eq '^services/d02-savings/core-savings-service/|^contracts/(proto/core_savings\.proto|proto/buf\.yaml|graphql/core-savings\.graphql|asyncapi/core-savings\.asyncapi\.yaml)$' <<< "$changed"; then
+            if [[ " $projects " != *" :core-savings-service "* ]]; then
+              projects="${projects:+$projects }:core-savings-service"
+            fi
+          fi
           echo "services=$services" >> "$GITHUB_OUTPUT"
           echo "projects=$projects" >> "$GITHUB_OUTPUT"
           echo "Affected services: $services"
@@ -239,16 +238,13 @@ jobs:
           node-version-file: .tool-versions
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The desktop client has its own Windows workflow (desktop-ci.yml). A release slice may not
-      # carry it yet, and turbo fails on a filter for a package that does not exist.
-      - name: Exclude the desktop client
-        run: |
-          if [ -d apps/desktop ]; then echo "TURBO_EXCLUDE=--filter=!@solidariaplus/desktop" >> "$GITHUB_ENV"; fi
+      # The Gradle services have their own backend jobs; their thin package.json must not run here.
       - name: Lint, typecheck and build
-        run: pnpm exec turbo run lint typecheck build --affected $TURBO_EXCLUDE
+        run: pnpm exec turbo run lint typecheck build --affected --filter='!@solidariaplus/desktop' --filter='!@solidariaplus/core-savings-service'
       - name: Unit tests with coverage
-        run: pnpm exec turbo run test --affected $TURBO_EXCLUDE -- --coverage
-      # The web end-to-end tests run only when the web or one of its dependencies changed.
+        run: pnpm exec turbo run test --affected --filter='!@solidariaplus/desktop' --filter='!@solidariaplus/core-savings-service' -- --coverage
+      # The desktop client has its own Windows workflow (desktop-ci.yml). The web end-to-end tests run
+      # only when the web or one of its dependencies changed.
       - name: Web end-to-end tests (fake gateway)
         run: |
           if [ "$(pnpm exec turbo run e2e --affected --dry=json | jq '[.tasks[] | select(.command != "<NONEXISTENT>")] | length')" = "0" ]; then
@@ -414,7 +410,6 @@ jobs:
       # here the documents themselves must be valid.
       - name: OpenAPI documents are valid
         run: |
-          shopt -s nullglob
           status=0
           for spec in contracts/openapi/*.yaml; do
             npx --yes @redocly/cli@1 lint --extends minimal "$spec" || status=1
@@ -422,7 +417,6 @@ jobs:
           exit $status
       - name: AsyncAPI documents are valid
         run: |
-          shopt -s nullglob
           status=0
           for spec in contracts/asyncapi/*.yaml; do
             npx --yes @asyncapi/cli@3 validate "$spec" || status=1
@@ -430,7 +424,6 @@ jobs:
           exit $status
       - name: Microcks artifacts exist
         run: |
-          [ -f contracts/microcks/artifacts.yaml ] || { echo "No Microcks artifacts in this tree"; exit 0; }
           status=0
           for path in $(awk '$1 == "-" && $2 == "path:" {print $3}' contracts/microcks/artifacts.yaml); do
             [ -f "$path" ] || { echo "::error::$path is listed in contracts/microcks/artifacts.yaml but does not exist"; status=1; }
@@ -440,7 +433,6 @@ jobs:
         env:
           BASE: ${{ needs.changes.outputs.base }}
         run: |
-          shopt -s nullglob
           status=0
           for schema in contracts/graphql/*.graphql; do
             previous="$RUNNER_TEMP/$(basename "$schema")"
@@ -452,6 +444,40 @@ jobs:
               graphql-inspector diff "$previous" "$schema" || status=1
           done
           exit $status
+      - name: Validate Core Savings contracts
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          npx --yes --package=@bufbuild/buf@1.76.0 buf lint contracts/proto
+          if git cat-file -e "$BASE:contracts/proto/core_savings.proto" 2>/dev/null; then
+            npx --yes --package=@bufbuild/buf@1.76.0 buf breaking contracts/proto \
+              --against ".git#ref=$BASE,subdir=contracts/proto"
+          else
+            echo "Core Savings Protobuf contract is new; no prior version to compare"
+          fi
+          npx --yes --package=@graphql-inspector/cli@6.0.6 --package=graphql@16.11.0 \
+            graphql-inspector diff contracts/graphql/core-savings.graphql contracts/graphql/core-savings.graphql
+          npx --yes --package=@asyncapi/cli@6.3.1 asyncapi validate contracts/asyncapi/core-savings.asyncapi.yaml
+
+  turborepo-service:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    env:
+      TURBO_SCM_BASE: ${{ needs.changes.outputs.base }}
+      TURBO_SCM_HEAD: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build affected Core Savings Turbo package
+        run: pnpm exec turbo run build --affected --filter=@solidariaplus/core-savings-service
 
   # Run by name in every project that has them; unit-tests is skipped when only contracts/ changed.
   contract-tests:
@@ -460,23 +486,20 @@ jobs:
     if: >-
       !cancelled() && needs.changes.result == 'success' && needs.unit-tests.result != 'failure' &&
       (needs.changes.outputs.contracts == 'true' ||
-      contains(needs.changes.outputs.projects, ':member-management-service'))
+      contains(needs.changes.outputs.projects, ':member-management-service') ||
+      contains(needs.changes.outputs.projects, ':core-savings-service'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # A release slice may not carry the Gradle build yet.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        if: ${{ hashFiles('gradlew') != '' }}
         with:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        if: ${{ hashFiles('gradlew') != '' }}
       - name: Contract tests
-        if: ${{ hashFiles('gradlew') != '' }}
         run: bash .github/scripts/gradle.sh contractTest --continue
       - name: Summary
-        if: ${{ !cancelled() && hashFiles('gradlew') != '' }}
+        if: ${{ !cancelled() }}
         run: python3 .github/scripts/test-summary.py "Contract tests" 'services/*/*/build/test-results/contractTest/*.xml' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
@@ -488,7 +511,6 @@ jobs:
           if-no-files-found: ignore
       # The coverage job adds up the execution data of the test jobs.
       - name: Collect coverage data
-        if: ${{ hashFiles('gradlew') != '' }}
         run: |
           mkdir -p coverage-data
           find services -path '*/build/jacoco/*.exec' -exec cp --parents {} coverage-data \;
@@ -523,13 +545,8 @@ jobs:
         run: |
           tasks=()
           for project in $PROJECTS; do tasks+=("$project:check" "$project:jacocoTestReport"); done
-          # Slices without their integration tests yet: 60 %. The full 80 % applies from ms17-c.
-          minimum=0.80
-          if [ -f .release/SOURCE ]; then
-            case "$(awk '{print $2}' .release/SOURCE)" in ms17-a | ms17-b) minimum=0.60 ;; esac
-          fi
-          bash .github/scripts/gradle.sh "${tasks[@]}" -PcoverageMinimum="$minimum" \
-            -x test -x architectureTest -x spotlessCheck -x checkstyleMain -x checkstyleTest --continue
+          bash .github/scripts/gradle.sh "${tasks[@]}" -x test -x architectureTest -x spotlessCheck \
+            -x checkstyleMain -x checkstyleTest --continue
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -541,7 +558,7 @@ jobs:
   functional-tests:
     name: Functional tests · MS-17 (Postman)
     needs: [changes, integration-tests]
-    if: contains(needs.changes.outputs.services, '"identity-access-service"') && github.base_ref != 'dev'
+    if: contains(needs.changes.outputs.projects, ':identity-access-service') && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -571,6 +588,126 @@ jobs:
             services/*/*/build/functional-service.log
           if-no-files-found: ignore
 
+  functional-tests-ms01:
+    name: Functional tests · MS-01 (Postman)
+    needs: [changes, integration-tests]
+    if: contains(needs.changes.outputs.projects, ':member-management-service') && github.base_ref != 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          # pnpm is the package manager of the repository, but this job installs nothing with it.
+          package-manager-cache: false
+      - name: Postman collections against the service and its stores
+        run: bash services/d01-membership/member-management-service/postman/run.sh
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Functional tests MS-01" 'services/*/*/build/test-results/functional/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: functional-tests-ms01-report
+          path: |
+            services/*/*/build/test-results/functional/
+            services/*/*/build/functional-service.log
+          if-no-files-found: ignore
+
+  # Eligibility query of RNF-01-01 (p95 of 100 ms or less) with k6 against the service and its stores.
+  # The load against the deployed service runs in QA (deploy-qa.yml).
+  load-ms01:
+    name: Load test · k6 (MS-01, local stack)
+    needs: [changes, functional-tests-ms01]
+    if: contains(needs.changes.outputs.projects, ':member-management-service') && github.base_ref != 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: k6 against the service and its stores
+        run: bash services/d01-membership/member-management-service/postman/run.sh load
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-summary-ms01
+          path: k6-report
+          if-no-files-found: ignore
+
+  functional-tests-ms03:
+    name: Functional tests · MS-03 (Postman)
+    needs: [changes, integration-tests]
+    if: contains(needs.changes.outputs.projects, ':core-savings-service') && github.base_ref != 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          # pnpm is the package manager of the repository, but this job installs nothing with it.
+          package-manager-cache: false
+      - name: Postman, gRPC and event checks with MS-01
+        run: bash services/d02-savings/core-savings-service/postman/run.sh
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py "Functional tests MS-03" 'services/*/*/build/test-results/functional/*.xml' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: functional-tests-ms03-report
+          path: |
+            services/*/*/build/test-results/functional/
+            services/*/*/build/functional-service.log
+          if-no-files-found: ignore
+
+  # gRPC writes and statement of MS-03 with k6 against the service and its stores.
+  # The load against the deployed service runs in QA (deploy-qa.yml).
+  load-ms03:
+    name: Load test · k6 (MS-03, local stack)
+    needs: [changes, functional-tests-ms03]
+    if: contains(needs.changes.outputs.projects, ':core-savings-service') && github.base_ref != 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: k6 against the service and its stores
+        run: bash services/d02-savings/core-savings-service/postman/run.sh load
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-summary-ms03
+          path: k6-report
+          if-no-files-found: ignore
+
   # The k6 scripts must compile; the load itself runs in QA (deploy-qa.yml, LoadTest workflow).
   k6-scripts:
     name: Load test · k6 scripts check
@@ -592,7 +729,9 @@ jobs:
       - name: k6 inspect
         run: |
           for script in tests/load/*.js; do
-            k6 inspect -e BASE_URL=https://example.invalid -e MEMBER_ID=00000000-0000-0000-0000-000000000000 "$script"
+            k6 inspect -e BASE_URL=https://example.invalid -e MEMBER_ID=00000000-0000-0000-0000-000000000000 \
+              -e ACCOUNT_ID=00000000-0000-0000-0000-000000000000 -e AUTH_ORIGIN=https://example.invalid \
+              -e GRPC_ADDR=example.invalid:9090 -e M2M_CLIENT_ID=inspect -e M2M_CLIENT_SECRET=inspect "$script"
           done
 
   codeql:
@@ -787,7 +926,12 @@ jobs:
       - contract-tests
       - coverage
       - functional-tests
+      - functional-tests-ms01
+      - load-ms01
+      - functional-tests-ms03
+      - load-ms03
       - k6-scripts
+      - turborepo-service
       - codeql
       - trivy-config
       - trivy-image

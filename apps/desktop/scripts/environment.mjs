@@ -22,10 +22,13 @@ export function resolveEnvironment(env = process.env) {
   const origin = env["SOLIDARIA_PUBLIC_ORIGIN"]?.replace(/\/+$/, "");
   const issuer = origin ? `${origin}/auth` : file.issuer;
   const apiEndpoint = origin ? `${origin}/api` : file.apiEndpoint;
+  // MS-03 runs in account slot A2, behind its own HTTP API.
+  const savingsOrigin = env["SOLIDARIA_SAVINGS_ORIGIN"]?.replace(/\/+$/, "");
+  const savingsApiEndpoint = savingsOrigin ? `${savingsOrigin}/api` : apiEndpoint;
   if (!issuer || !apiEndpoint) {
     throw new Error(`The ${name} build needs SOLIDARIA_PUBLIC_ORIGIN`);
   }
-  if (name !== "dev" && !issuer.startsWith("https://")) {
+  if (name !== "dev" && ![issuer, savingsApiEndpoint].every((url) => url.startsWith("https://"))) {
     throw new Error(`The ${name} build only accepts https origins`);
   }
 
@@ -35,6 +38,7 @@ export function resolveEnvironment(env = process.env) {
     config: {
       issuer,
       apiEndpoint,
+      savingsApiEndpoint,
       clientId: "solidaria-desktop",
       // Registered in MS-17. Nothing listens on it: the sign-in window intercepts the redirect.
       redirectUri: "http://127.0.0.1/callback",

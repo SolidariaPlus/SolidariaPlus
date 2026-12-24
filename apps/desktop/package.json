@@ -29,6 +29,8 @@
     "@solidariaplus/identity-api": "workspace:*",
     "@solidariaplus/member-api": "workspace:*",
     "@solidariaplus/members-features": "workspace:*",
+    "@solidariaplus/savings-api": "workspace:*",
+    "@solidariaplus/savings-features": "workspace:*",
     "@solidariaplus/tsconfig": "workspace:*",
     "@solidariaplus/ui": "workspace:*",
     "@testing-library/dom": "^10.4.2",

@@ -1,13 +1,22 @@
 name: LoadTest
 
 # k6 against QA only (KAN-98): 150 req/s for 667 s is about 100 000 requests per script.
+# The scripts of MS-01 and MS-17 run in slot A1; those of MS-03 (savings) run in slot A2.
 on:
   workflow_dispatch:
     inputs:
       script:
         description: Script
         type: choice
-        options: [identity-access, member-eligibility, both]
+        options:
+          [
+            identity-access,
+            member-eligibility,
+            both,
+            core-savings-statement,
+            core-savings-grpc,
+            savings,
+          ]
         default: both
       rate:
         description: Requests per second
@@ -24,7 +33,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  k6:
+  k6-a1:
+    if: ${{ contains(fromJSON('["identity-access","member-eligibility","both"]'), inputs.script) }}
     runs-on: [self-hosted, qa-A1]
     environment: qa
     timeout-minutes: 45
@@ -46,6 +56,37 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: k6-summary
+          name: k6-summary-a1
+          path: k6-report
+          if-no-files-found: ignore
+
+  k6-a2:
+    if: ${{ contains(fromJSON('["core-savings-statement","core-savings-grpc","savings"]'), inputs.script) }}
+    runs-on: [self-hosted, qa-A2]
+    environment: qa
+    timeout-minutes: 45
+    env:
+      RATE: ${{ inputs.rate }}
+      DURATION: ${{ inputs.duration }}
+      SCRIPT: ${{ inputs.script }}
+      MEMBER_NUMBER: ${{ secrets.LOAD_MEMBER_NUMBER }}
+      MEMBER_PASSWORD: ${{ secrets.LOAD_MEMBER_PASSWORD }}
+      # Savings account of that member, with funds for the debits of the gRPC script
+      ACCOUNT_ID: ${{ vars.LOAD_ACCOUNT_ID }}
+      # Public origin of MS-17 (account A1) and private address of the gRPC port of MS-03
+      AUTH_ORIGIN: ${{ vars.LOAD_AUTH_ORIGIN }}
+      GRPC_ADDR: ${{ vars.LOAD_GRPC_ADDR }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: A2
+      - name: Run k6
+        run: bash tests/load/run.sh qa "$SCRIPT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-summary-a2
           path: k6-report
           if-no-files-found: ignore

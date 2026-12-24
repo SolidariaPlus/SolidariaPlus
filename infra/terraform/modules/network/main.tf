@@ -43,12 +43,13 @@ resource "aws_subnet" "private_data" {
 }
 
 resource "aws_eip" "nat" {
-  count = local.nat_count
+  count = var.keep_nat_addresses ? var.nat_gateway_count : local.nat_count
 
   domain = "vpc"
 
   tags = {
-    Name = "${var.name}-nat-${var.availability_zones[count.index]}"
+    Name       = "${var.name}-nat-${var.availability_zones[count.index]}"
+    persistent = tostring(var.keep_nat_addresses)
   }
 }
 

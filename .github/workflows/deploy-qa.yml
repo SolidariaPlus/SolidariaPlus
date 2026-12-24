@@ -40,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       services: ${{ steps.affected.outputs.services }}
+      slots: ${{ steps.affected.outputs.slots }}
       web: ${{ steps.affected.outputs.web }}
       mobile: ${{ steps.affected.outputs.mobile }}
       desktop: ${{ steps.affected.outputs.desktop }}
@@ -86,6 +87,7 @@ jobs:
           [ -d apps/desktop ] || desktop=false
           echo "Affected services: $services; web: $web; mobile: $mobile; desktop: $desktop"
           echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "slots=$(echo "$services" | jq -c '[.[] | {slot, slot_lower}] | unique')" >> "$GITHUB_OUTPUT"
           echo "web=$web" >> "$GITHUB_OUTPUT"
           echo "mobile=$mobile" >> "$GITHUB_OUTPUT"
           echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
@@ -169,21 +171,27 @@ jobs:
   entry:
     needs: [affected, service]
     if: needs.affected.outputs.services != '[]'
-    runs-on: [self-hosted, qa-A1]
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.affected.outputs.slots) }}
+    runs-on: [self-hosted, "qa-${{ matrix.target.slot }}"]
     environment: qa
     env:
+      SLOT: ${{ matrix.target.slot }}
+      SLOT_LOWER: ${{ matrix.target.slot_lower }}
       TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/assert-account
         with:
           environment: qa
-          slot: A1
+          slot: ${{ matrix.target.slot }}
       - name: Wire the HTTP API to the ALB of the Ingress
         run: |
           set -euo pipefail
-          cluster=solidaria-qa-a1
-          endpoint=$(aws ssm get-parameter --name /solidaria/qa/a1/platform/http-api-endpoint --query Parameter.Value --output text)
+          cluster="solidaria-qa-$SLOT_LOWER"
+          endpoint=$(aws ssm get-parameter --name "/solidaria/qa/$SLOT_LOWER/platform/http-api-endpoint" --query Parameter.Value --output text)
           api_id=${endpoint#https://}; api_id=${api_id%%.*}
 
           alb=""
@@ -197,13 +205,14 @@ jobs:
           { [ -n "$alb" ] && [ "$alb" != "None" ]; } || { echo "::error::The ALB of the Ingress was not created"; exit 1; }
           listener=$(aws elbv2 describe-listeners --load-balancer-arn "$alb" --output json \
             | jq -r '.Listeners[] | select(.Port == 80) | .ListenerArn')
-          wired=$(aws apigatewayv2 get-integrations --api-id "$api_id" --output json | jq -r '.Items[0].IntegrationUri // ""')
+          wired=$(aws apigatewayv2 get-integrations --api-id "$api_id" --output json \
+            | jq -r --arg l "$listener" 'first(.Items[].IntegrationUri | select(. == $l)) // ""')
           routes=$(aws apigatewayv2 get-routes --api-id "$api_id" --query 'length(Items)' --output text)
           echo "ALB listener: $listener"; echo "Wired to: ${wired:-nothing} ($routes routes)"
           if [ "$wired" = "$listener" ] && [ "$routes" -ge 1 ]; then
             echo "The HTTP API already points to this ALB"
           else
-            .github/scripts/tf.sh qa A1 infra apply -var session=on
+            .github/scripts/tf.sh qa "$SLOT" infra apply -var session=on
           fi
 
   smoke:
@@ -254,6 +263,80 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: k6-summary-deploy
+          path: k6-report
+          if-no-files-found: ignore
+
+  # Eligibility query of MS-01 against the deployed service. It signs in as an activated member of QA
+  # (secrets LOAD_MEMBER_NUMBER and LOAD_MEMBER_PASSWORD, variable LOAD_MEMBER_ID of the qa
+  # environment); without them it warns and does not run.
+  load-members:
+    name: Load test · k6 MS-01 (QA)
+    needs: [affected, smoke]
+    if: contains(needs.affected.outputs.services, '"member-management-service"')
+    runs-on: [self-hosted, qa-A1]
+    environment: qa
+    timeout-minutes: 15
+    env:
+      RATE: "20"
+      DURATION: 60s
+      MEMBER_NUMBER: ${{ secrets.LOAD_MEMBER_NUMBER }}
+      MEMBER_PASSWORD: ${{ secrets.LOAD_MEMBER_PASSWORD }}
+      MEMBER_ID: ${{ vars.LOAD_MEMBER_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: A1
+      - name: k6 against the HTTP API of QA
+        run: |
+          if [ -z "$MEMBER_NUMBER" ] || [ -z "$MEMBER_PASSWORD" ] || [ -z "$MEMBER_ID" ]; then
+            echo "::warning::Load test of MS-01 NOT run: set LOAD_MEMBER_NUMBER, LOAD_MEMBER_PASSWORD and LOAD_MEMBER_ID in the qa environment"
+            exit 0
+          fi
+          bash tests/load/run.sh qa member-eligibility
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-summary-deploy-ms01
+          path: k6-report
+          if-no-files-found: ignore
+
+  # Account statement of MS-03 against QA-A2. It signs in as an activated member that owns LOAD_ACCOUNT_ID
+  # (secrets LOAD_MEMBER_NUMBER and LOAD_MEMBER_PASSWORD, variable LOAD_ACCOUNT_ID); without them it
+  # warns and does not run.
+  load-savings:
+    name: Load test · k6 MS-03 (QA)
+    needs: [affected, smoke]
+    if: contains(needs.affected.outputs.services, '"core-savings-service"')
+    runs-on: [self-hosted, qa-A2]
+    environment: qa
+    timeout-minutes: 15
+    env:
+      RATE: "20"
+      DURATION: 60s
+      VUS: "5"
+      MAX_VUS: "50"
+      MEMBER_NUMBER: ${{ secrets.LOAD_MEMBER_NUMBER }}
+      MEMBER_PASSWORD: ${{ secrets.LOAD_MEMBER_PASSWORD }}
+      ACCOUNT_ID: ${{ vars.LOAD_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: A2
+      - name: k6 against the HTTP API of QA-A2
+        run: |
+          if [ -z "$MEMBER_NUMBER" ] || [ -z "$MEMBER_PASSWORD" ] || [ -z "$ACCOUNT_ID" ]; then
+            echo "::warning::Load test of MS-03 NOT run: set LOAD_MEMBER_NUMBER, LOAD_MEMBER_PASSWORD and LOAD_ACCOUNT_ID in the qa environment"
+            exit 0
+          fi
+          bash tests/load/run.sh qa core-savings-statement
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-summary-deploy-ms03
           path: k6-report
           if-no-files-found: ignore
 
@@ -465,6 +548,8 @@ jobs:
       - name: Build the Windows installer
         env:
           SOLIDARIA_PUBLIC_ORIGIN: ${{ needs.desktop-target.outputs.origin }}
+          # MS-03 gateway (account slot A2); empty means the same origin.
+          SOLIDARIA_SAVINGS_ORIGIN: ${{ vars.SAVINGS_ORIGIN }}
           SOLIDARIA_VERSION: ${{ needs.desktop-target.outputs.version }}
         run: pnpm --filter @solidariaplus/desktop dist:qa
       # Only to hand the files to the next job: the artifacts of a public repository are public.
@@ -524,6 +609,8 @@ jobs:
       [
         smoke,
         load,
+        load-members,
+        load-savings,
         web,
         mobile-target,
         mobile-build,

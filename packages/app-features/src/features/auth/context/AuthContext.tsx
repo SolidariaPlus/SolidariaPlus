@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { RemoteCacheContext } from "../../../shared/useRemote";
 import { forgetSessionStart, rememberSessionStart } from "../session/session-start";
 
 export type AuthStatus = "restoring" | "authenticated" | "anonymous";
@@ -50,18 +51,20 @@ export function AuthProvider({
   const [restoring, setRestoring] = useState(() => !client.isAuthenticated());
   const [sessionEnd, setSessionEnd] = useState<SessionEnd>();
   const signingOut = useRef(false);
+  const [remoteCache] = useState(() => new Map<string, unknown>());
 
   useEffect(() => {
     let wasAuthenticated = client.isAuthenticated();
     return client.subscribe((next) => {
       if (wasAuthenticated && !next) {
+        remoteCache.clear();
         setSessionEnd(signingOut.current ? "signed-out" : "expired");
         if (sessionStorage) forgetSessionStart(sessionStorage);
       }
       if (next) setSessionEnd(undefined);
       wasAuthenticated = next !== undefined;
     });
-  }, [client, sessionStorage]);
+  }, [client, sessionStorage, remoteCache]);
 
   useEffect(() => {
     if (client.isAuthenticated()) return;
@@ -111,5 +114,9 @@ export function AuthProvider({
     [claims, restoring, sessionEnd, client, memberSessionHours, signIn, completeSignIn, signOut],
   );
 
-  return <AuthContext value={value}>{children}</AuthContext>;
+  return (
+    <AuthContext value={value}>
+      <RemoteCacheContext value={remoteCache}>{children}</RemoteCacheContext>
+    </AuthContext>
+  );
 }

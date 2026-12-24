@@ -89,6 +89,21 @@ test.describe.serial("desktop client against a fake gateway", () => {
     expect(call?.authorization).toMatch(/^Bearer /);
   });
 
+  test("opens the savings account of a member and comes back with the keyboard", async () => {
+    await page.keyboard.press("Control+2");
+    // The members page has the same field: wait for the lookup page before typing.
+    await expect(page.getByRole("heading", { level: 1, name: "Cuentas de ahorros" })).toBeVisible();
+    await page.getByLabel("Número de socio").fill("7");
+    await page.getByRole("button", { name: "Ver cuenta" }).click();
+
+    await expect(page.getByRole("region", { name: "Saldo de la cuenta" })).toContainText("950,50");
+    const call = gateway.requests.find((request) => request.path.includes("/core-savings/"));
+    expect(call?.authorization).toMatch(/^Bearer /);
+    await page.keyboard.press("Alt+ArrowLeft");
+    await expect(page.getByRole("heading", { level: 1, name: "Cuentas de ahorros" })).toBeVisible();
+    await page.keyboard.press("Control+1");
+  });
+
   test("restores the session after reopening the application", async () => {
     await app.close();
     await launch();
@@ -102,5 +117,17 @@ test.describe.serial("desktop client against a fake gateway", () => {
 
     await expect(page.getByRole("heading", { name: "Cerraste sesión" })).toBeVisible();
     expect(existsSync(join(userData, "solidaria.refresh_token"))).toBe(false);
+  });
+
+  test("shows a member their balance and statement", async () => {
+    gateway.signInAs("MEMBER");
+    await app.close();
+    await launch();
+    const signIn = await openSignInWindow();
+    await signIn.getByRole("link", { name: "Entrar" }).click({ noWaitAfter: true });
+
+    await page.getByRole("link", { name: "Mi cuenta" }).click();
+    await expect(page.getByRole("region", { name: "Saldo de la cuenta" })).toContainText("950,50");
+    await expect(page.getByRole("table", { name: "Movimientos" })).toContainText("Saldo inicial");
   });
 });

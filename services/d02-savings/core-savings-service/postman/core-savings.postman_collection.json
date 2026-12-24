@@ -1,0 +1,780 @@
+{
+  "info": {
+    "name": "core-savings-service (MS-03) GraphQL and health",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Functional checks of MS-03 against contracts/graphql/core-savings.graphql. Run the Smoke folder anywhere. The other folders need tokens and ids as variables: memberAccessToken, tellerAccessToken, boardAccessToken (sign-in is in the identity-access collection), memberAccountId (account of the member) and otherAccountId (account of another member). Money is integer cents. gRPC (CreditAccount, DebitAccount) is covered by tests/load."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8083"
+    },
+    {
+      "key": "graphqlPath",
+      "value": "/graphql"
+    },
+    {
+      "key": "periodStart",
+      "value": "2026-12-01"
+    },
+    {
+      "key": "periodEnd",
+      "value": "2026-12-31"
+    }
+  ],
+  "item": [
+    {
+      "name": "Smoke",
+      "description": "Read-only, valid in every environment: the service is up and refuses a request without a valid token.",
+      "item": [
+        {
+          "name": "Health is UP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('status UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "Liveness and readiness probes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('readiness UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/health/readiness"
+          }
+        },
+        {
+          "name": "GraphQL rejects a request without a token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"{ __typename }\",\"variables\":{}}"
+            }
+          }
+        },
+        {
+          "name": "GraphQL rejects an invalid token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{invalidToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"{ __typename }\",\"variables\":{}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Statement as the member (ACT-01)",
+      "description": "Needs memberAccessToken and memberAccountId (the account of that member).",
+      "item": [
+        {
+          "name": "Own account statement with statutory disclosures",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('no GraphQL errors', () => pm.expect(body.errors).to.be.undefined);",
+                  "const s = pm.response.json().data.accountStatement;",
+                  "pm.test('own account', () => pm.expect(s.account.accountId).to.eql(pm.variables.get('memberAccountId')));",
+                  "pm.test('RN-02-15 non-insured deposit disclosure is mandatory', () => {",
+                  "  pm.expect(s.rn0215Disclosure.code).to.eql('RN_02_15');",
+                  "  pm.expect(s.rn0215Disclosure.required).to.be.true;",
+                  "});",
+                  "pm.test('N-09 and N-11 disclosures present', () => {",
+                  "  pm.expect(s.n09Disclosure.required).to.be.true;",
+                  "  pm.expect(s.n11Disclosure.required).to.be.true;",
+                  "});",
+                  "pm.test('money is integer cents', () => {",
+                  "  pm.expect(Number.isInteger(Number(s.openingBalance))).to.be.true;",
+                  "  pm.expect(Number.isInteger(Number(s.closingBalance))).to.be.true;",
+                  "});",
+                  "pm.test('opening + movements = closing, to the cent', () => {",
+                  "  const sum = s.movements.reduce((t, m) => t + Number(m.amount), 0);",
+                  "  pm.expect(Number(s.openingBalance) + sum).to.eql(Number(s.closingBalance));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"query($input: AccountStatementInput!) {\\n  accountStatement(input: $input) {\\n    account { accountId status currencyCode }\\n    periodStart periodEnd openingBalance closingBalance\\n    movements { movementId recordedAt amount currencyCode descriptionCode }\\n    rn0215Disclosure { code version presentedAt required }\\n    n09Disclosure { code required }\\n    n11Disclosure { code required }\\n  }\\n}\",\"variables\":{\"input\":{\"accountId\":\"{{memberAccountId}}\",\"periodStart\":\"{{periodStart}}\",\"periodEnd\":\"{{periodEnd}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "Own account summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('no GraphQL errors', () => pm.expect(body.errors).to.be.undefined);",
+                  "pm.test('account returned', () => pm.expect(pm.response.json().data.savingsAccount).to.not.be.null);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"query($id: UUID!) { savingsAccount(accountId: $id) { accountId status currencyCode rn0215Disclosure { required } } }\",\"variables\":{\"id\":\"{{memberAccountId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "Another member's statement is forbidden (HTTP 403, RFC 9457)",
+          "description": "A member can read only their own account.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.code === 200 ? pm.response.json() : null;",
+                  "const code = body && body.errors && body.errors[0] && body.errors[0].extensions && body.errors[0].extensions.classification;",
+                  "pm.test('forbidden (HTTP 403 or FORBIDDEN error)', () => pm.expect(pm.response.code === 403 || code === 'FORBIDDEN').to.be.true);",
+                  "pm.test('no balance leaks', () => pm.expect(pm.response.text()).to.not.include('openingBalance\":'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"query($input: AccountStatementInput!) {\\n  accountStatement(input: $input) {\\n    account { accountId status currencyCode }\\n    periodStart periodEnd openingBalance closingBalance\\n    movements { movementId recordedAt amount currencyCode descriptionCode }\\n    rn0215Disclosure { code version presentedAt required }\\n    n09Disclosure { code required }\\n    n11Disclosure { code required }\\n  }\\n}\",\"variables\":{\"input\":{\"accountId\":\"{{otherAccountId}}\",\"periodStart\":\"{{periodStart}}\",\"periodEnd\":\"{{periodEnd}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "Another member's account summary is forbidden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.code === 200 ? pm.response.json() : null;",
+                  "const code = body && body.errors && body.errors[0] && body.errors[0].extensions && body.errors[0].extensions.classification;",
+                  "pm.test('forbidden (HTTP 403 or FORBIDDEN error)', () => pm.expect(pm.response.code === 403 || code === 'FORBIDDEN').to.be.true);",
+                  "pm.test('no balance leaks', () => pm.expect(pm.response.text()).to.not.include('openingBalance\":'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"query($id: UUID!) { savingsAccount(accountId: $id) { accountId status } }\",\"variables\":{\"id\":\"{{otherAccountId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "A member cannot rebuild a projection",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.code === 200 ? pm.response.json() : null;",
+                  "const code = body && body.errors && body.errors[0] && body.errors[0].extensions && body.errors[0].extensions.classification;",
+                  "pm.test('forbidden (HTTP 403 or FORBIDDEN error)', () => pm.expect(pm.response.code === 403 || code === 'FORBIDDEN').to.be.true);",
+                  "pm.test('no balance leaks', () => pm.expect(pm.response.text()).to.not.include('openingBalance\":'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"mutation($i: RebuildAccountProjectionInput!) { rebuildAccountProjection(input: $i) { accepted correlationId } }\",\"variables\":{\"i\":{\"accountId\":\"{{memberAccountId}}\",\"idempotencyKey\":\"{{$guid}}\",\"requestedAt\":\"2026-12-11T12:00:00Z\"}}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Statement as the teller (ACT-02)",
+      "description": "Needs tellerAccessToken and memberAccountId. A teller can read any account.",
+      "item": [
+        {
+          "name": "Teller reads a member statement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('no GraphQL errors', () => pm.expect(body.errors).to.be.undefined);",
+                  "pm.test('statement returned', () => pm.expect(pm.response.json().data.accountStatement).to.not.be.null);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"query($input: AccountStatementInput!) {\\n  accountStatement(input: $input) {\\n    account { accountId status currencyCode }\\n    periodStart periodEnd openingBalance closingBalance\\n    movements { movementId recordedAt amount currencyCode descriptionCode }\\n    rn0215Disclosure { code version presentedAt required }\\n    n09Disclosure { code required }\\n    n11Disclosure { code required }\\n  }\\n}\",\"variables\":{\"input\":{\"accountId\":\"{{memberAccountId}}\",\"periodStart\":\"{{periodStart}}\",\"periodEnd\":\"{{periodEnd}}\"}}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Board replay (BOARD role)",
+      "description": "Needs boardAccessToken and memberAccountId. Rebuilds the projection from the event stream.",
+      "item": [
+        {
+          "name": "Rebuild the projection from events",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('no GraphQL errors', () => pm.expect(body.errors).to.be.undefined);",
+                  "const p = pm.response.json().data.rebuildAccountProjection;",
+                  "pm.test('accepted', () => pm.expect(p.accepted).to.be.true);",
+                  "pm.test('correlation id present', () => pm.expect(p.correlationId).to.be.a('string').and.not.empty);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"mutation($i: RebuildAccountProjectionInput!) { rebuildAccountProjection(input: $i) { accepted correlationId error { code } } }\",\"variables\":{\"i\":{\"accountId\":\"{{memberAccountId}}\",\"idempotencyKey\":\"{{$guid}}\",\"requestedAt\":\"2026-12-11T12:00:00Z\"}}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Schemas and validations",
+      "description": "Needs the tokens and ids of the member, teller and board.",
+      "item": [
+        {
+          "name": "Account matches the schema",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('no GraphQL errors', () => pm.expect(body.errors).to.be.undefined);",
+                  "pm.test('response matches the schema of the contract', () => {",
+                  "  pm.expect(body.data.savingsAccount).to.be.an('object');",
+                  "  const schema = {\"type\": \"object\", \"required\": [\"accountId\", \"accountReference\", \"status\", \"currencyCode\", \"openedAt\", \"rn0215Disclosure\", \"n09Disclosure\", \"n11Disclosure\"], \"additionalProperties\": false, \"properties\": {\"accountId\": {\"type\": \"string\", \"pattern\": \"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$\"}, \"accountReference\": {\"type\": \"string\"}, \"status\": {\"enum\": [\"PENDING\", \"ACTIVE\", \"FROZEN\", \"CLOSED\"]}, \"currencyCode\": {\"type\": \"string\"}, \"openedAt\": {\"type\": \"string\"}, \"rn0215Disclosure\": {\"type\": \"object\", \"required\": [\"code\", \"version\", \"presentedAt\", \"required\"], \"additionalProperties\": false, \"properties\": {\"code\": {\"enum\": [\"RN_02_15\", \"N_09\", \"N_11\"]}, \"version\": {\"type\": \"string\", \"minLength\": 1}, \"presentedAt\": {\"type\": \"string\", \"pattern\": \"^\\\\d{4}-\\\\d{2}-\\\\d{2}T\"}, \"required\": {\"type\": \"boolean\"}}}, \"n09Disclosure\": {\"type\": \"object\", \"required\": [\"code\", \"version\", \"presentedAt\", \"required\"], \"additionalProperties\": false, \"properties\": {\"code\": {\"enum\": [\"RN_02_15\", \"N_09\", \"N_11\"]}, \"version\": {\"type\": \"string\", \"minLength\": 1}, \"presentedAt\": {\"type\": \"string\", \"pattern\": \"^\\\\d{4}-\\\\d{2}-\\\\d{2}T\"}, \"required\": {\"type\": \"boolean\"}}}, \"n11Disclosure\": {\"type\": \"object\", \"required\": [\"code\", \"version\", \"presentedAt\", \"required\"], \"additionalProperties\": false, \"properties\": {\"code\": {\"enum\": [\"RN_02_15\", \"N_09\", \"N_11\"]}, \"version\": {\"type\": \"string\", \"minLength\": 1}, \"presentedAt\": {\"type\": \"string\", \"pattern\": \"^\\\\d{4}-\\\\d{2}-\\\\d{2}T\"}, \"required\": {\"type\": \"boolean\"}}}}};",
+                  "  pm.expect(tv4.validate(body.data.savingsAccount, schema), JSON.stringify(tv4.error)).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!) { savingsAccount(accountId: $id) { accountId accountReference status currencyCode openedAt rn0215Disclosure { code version presentedAt required } n09Disclosure { code version presentedAt required } n11Disclosure { code version presentedAt required } } }\", \"variables\": {\"id\": \"{{memberAccountId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "Statement matches the schema",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('no GraphQL errors', () => pm.expect(body.errors).to.be.undefined);",
+                  "pm.test('response matches the schema of the contract', () => {",
+                  "  pm.expect(body.data.accountStatement).to.be.an('object');",
+                  "  const schema = {\"type\": \"object\", \"required\": [\"periodStart\", \"periodEnd\", \"openingBalance\", \"closingBalance\", \"movements\", \"rn0215Disclosure\"], \"additionalProperties\": false, \"properties\": {\"periodStart\": {\"type\": \"string\"}, \"periodEnd\": {\"type\": \"string\"}, \"openingBalance\": {\"type\": \"integer\"}, \"closingBalance\": {\"type\": \"integer\"}, \"movements\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"required\": [\"movementId\", \"recordedAt\", \"amount\", \"currencyCode\", \"descriptionCode\"], \"additionalProperties\": false, \"properties\": {\"movementId\": {\"type\": \"string\", \"pattern\": \"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$\"}, \"recordedAt\": {\"type\": \"string\"}, \"amount\": {\"type\": \"integer\"}, \"currencyCode\": {\"type\": \"string\", \"minLength\": 3, \"maxLength\": 3}, \"descriptionCode\": {\"type\": \"string\"}}}}, \"rn0215Disclosure\": {\"type\": \"object\", \"required\": [\"code\", \"version\", \"presentedAt\", \"required\"], \"additionalProperties\": false, \"properties\": {\"code\": {\"enum\": [\"RN_02_15\", \"N_09\", \"N_11\"]}, \"version\": {\"type\": \"string\", \"minLength\": 1}, \"presentedAt\": {\"type\": \"string\", \"pattern\": \"^\\\\d{4}-\\\\d{2}-\\\\d{2}T\"}, \"required\": {\"type\": \"boolean\"}}}}};",
+                  "  pm.expect(tv4.validate(body.data.accountStatement, schema), JSON.stringify(tv4.error)).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($input: AccountStatementInput!) { accountStatement(input: $input) { periodStart periodEnd openingBalance closingBalance movements { movementId recordedAt amount currencyCode descriptionCode } rn0215Disclosure { code version presentedAt required } } }\", \"variables\": {\"input\": {\"accountId\": \"{{memberAccountId}}\", \"periodStart\": \"{{periodStart}}\", \"periodEnd\": \"{{periodEnd}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "Period that ends before it starts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const error = (body.errors || [])[0] || {};",
+                  "pm.test('rejected with VALIDATION_FAILED', () => pm.expect(error.extensions && error.extensions.code).to.eql('VALIDATION_FAILED'));",
+                  "pm.test('no internal details leak', () => pm.expect(pm.response.text()).to.not.match(/Exception|at com\\./));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($input: AccountStatementInput!) { accountStatement(input: $input) { periodStart periodEnd openingBalance closingBalance movements { movementId recordedAt amount currencyCode descriptionCode } rn0215Disclosure { code version presentedAt required } } }\", \"variables\": {\"input\": {\"accountId\": \"{{memberAccountId}}\", \"periodStart\": \"2026-12-31\", \"periodEnd\": \"2026-12-01\"}}}"
+            }
+          }
+        },
+        {
+          "name": "Unknown account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const error = (body.errors || [])[0] || {};",
+                  "pm.test('rejected with ACCOUNT_NOT_FOUND', () => pm.expect(error.extensions && error.extensions.code).to.eql('ACCOUNT_NOT_FOUND'));",
+                  "pm.test('no internal details leak', () => pm.expect(pm.response.text()).to.not.match(/Exception|at com\\./));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!) { savingsAccount(accountId: $id) { accountId accountReference status currencyCode openedAt rn0215Disclosure { code version presentedAt required } n09Disclosure { code version presentedAt required } n11Disclosure { code version presentedAt required } } }\", \"variables\": {\"id\": \"00000000-0000-4000-8000-000000000000\"}}"
+            }
+          }
+        },
+        {
+          "name": "Account id that is not a UUID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const error = (body.errors || [])[0] || {};",
+                  "pm.test('rejected with ValidationError', () => pm.expect(error.extensions && error.extensions.classification).to.eql('ValidationError'));",
+                  "pm.test('no internal details leak', () => pm.expect(pm.response.text()).to.not.match(/Exception|at com\\./));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!) { savingsAccount(accountId: $id) { accountId accountReference status currencyCode openedAt rn0215Disclosure { code version presentedAt required } n09Disclosure { code version presentedAt required } n11Disclosure { code version presentedAt required } } }\", \"variables\": {\"id\": \"abc\"}}"
+            }
+          }
+        },
+        {
+          "name": "Missing required input field",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const error = (body.errors || [])[0] || {};",
+                  "pm.test('rejected with ValidationError', () => pm.expect(error.extensions && error.extensions.classification).to.eql('ValidationError'));",
+                  "pm.test('no internal details leak', () => pm.expect(pm.response.text()).to.not.match(/Exception|at com\\./));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($input: AccountStatementInput!) { accountStatement(input: $input) { periodStart periodEnd openingBalance closingBalance movements { movementId recordedAt amount currencyCode descriptionCode } rn0215Disclosure { code version presentedAt required } } }\", \"variables\": {\"input\": {\"accountId\": \"00000000-0000-4000-8000-000000000000\"}}}"
+            }
+          }
+        },
+        {
+          "name": "Unknown field",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const error = (body.errors || [])[0] || {};",
+                  "pm.test('rejected with ValidationError', () => pm.expect(error.extensions && error.extensions.classification).to.eql('ValidationError'));",
+                  "pm.test('no internal details leak', () => pm.expect(pm.response.text()).to.not.match(/Exception|at com\\./));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"{ savingsAccounts { accountId } }\", \"variables\": {}}"
+            }
+          }
+        },
+        {
+          "name": "A teller cannot rebuild a projection",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const error = (body.errors || [])[0] || {};",
+                  "pm.test('rejected with FORBIDDEN', () => pm.expect(error.extensions && error.extensions.classification).to.eql('FORBIDDEN'));",
+                  "pm.test('no internal details leak', () => pm.expect(pm.response.text()).to.not.match(/Exception|at com\\./));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($i: RebuildAccountProjectionInput!) { rebuildAccountProjection(input: $i) { accepted correlationId error { code correlationId } } }\", \"variables\": {\"i\": {\"accountId\": \"00000000-0000-4000-8000-000000000000\", \"idempotencyKey\": \"{{$guid}}\", \"requestedAt\": \"2026-12-11T12:00:00Z\"}}}"
+            }
+          }
+        },
+        {
+          "name": "Rebuild of an unknown account is not accepted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const p = pm.response.json().data;",
+                  "const payload = p && p.rebuildAccountProjection;",
+                  "const error = (pm.response.json().errors || [])[0];",
+                  "pm.test('refused as ACCOUNT_NOT_FOUND', () => pm.expect((payload && payload.error && payload.error.code) || (error && error.extensions.code)).to.eql('ACCOUNT_NOT_FOUND'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($i: RebuildAccountProjectionInput!) { rebuildAccountProjection(input: $i) { accepted correlationId error { code correlationId } } }\", \"variables\": {\"i\": {\"accountId\": \"00000000-0000-4000-8000-000000000000\", \"idempotencyKey\": \"{{$guid}}\", \"requestedAt\": \"2026-12-11T12:00:00Z\"}}}"
+            }
+          }
+        },
+        {
+          "name": "Served schema equals the published contract",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const contract = {\"SavingsAccountStatus\": [\"ACTIVE\", \"CLOSED\", \"FROZEN\", \"PENDING\"], \"DisclosureCode\": [\"N_09\", \"N_11\", \"RN_02_15\"], \"MovementType\": [\"CREDIT\", \"DEBIT\", \"INTEREST\"], \"SavingsErrorCode\": [\"ACCOUNT_CLOSED\", \"ACCOUNT_NOT_FOUND\", \"CONCURRENT_MODIFICATION\", \"DEADLINE_EXCEEDED\", \"DEPENDENCY_UNAVAILABLE\", \"FORBIDDEN\", \"HOLD_NOT_FOUND\", \"IDEMPOTENCY_KEY_REUSED\", \"INSUFFICIENT_FUNDS\", \"LIMIT_BREACH\", \"NOT_FOUND\", \"RATE_LIMITED\", \"UNAUTHENTICATED\", \"VALIDATION_FAILED\"], \"SavingsError\": [\"code\", \"correlationId\"], \"StatutoryDisclosure\": [\"code\", \"presentedAt\", \"required\", \"version\"], \"RN0215Disclosure\": [\"code\", \"presentedAt\", \"required\", \"version\"], \"N09Disclosure\": [\"code\", \"presentedAt\", \"required\", \"version\"], \"N11Disclosure\": [\"code\", \"presentedAt\", \"required\", \"version\"], \"SavingsAccount\": [\"accountId\", \"accountReference\", \"availableBalance\", \"balance\", \"currencyCode\", \"heldBalance\", \"n09Disclosure\", \"n11Disclosure\", \"openedAt\", \"rn0215Disclosure\", \"status\"], \"AccountMovement\": [\"amount\", \"currencyCode\", \"descriptionCode\", \"movementId\", \"recordedAt\", \"type\"], \"AccountStatement\": [\"account\", \"closingBalance\", \"movements\", \"n09Disclosure\", \"n11Disclosure\", \"openingBalance\", \"periodEnd\", \"periodStart\", \"rn0215Disclosure\"], \"AccountStatementInput\": [\"accountId\", \"periodEnd\", \"periodStart\"], \"RebuildAccountProjectionInput\": [\"accountId\", \"idempotencyKey\", \"requestedAt\"], \"RebuildAccountProjectionPayload\": [\"accepted\", \"correlationId\", \"error\"], \"Query\": [\"accountStatement\", \"mySavingsAccount\", \"savingsAccount\", \"savingsAccountByMember\"], \"Mutation\": [\"rebuildAccountProjection\"]};",
+                  "const types = pm.response.json().data.__schema.types;",
+                  "Object.keys(contract).forEach((name) => pm.test('type ' + name, () => {",
+                  "  const type = types.find((t) => t.name === name);",
+                  "  pm.expect(type, name).to.exist;",
+                  "  const members = (type.fields || type.inputFields || type.enumValues).map((m) => m.name).sort();",
+                  "  pm.expect(members).to.eql(contract[name]);",
+                  "}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}{{graphqlPath}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"{ __schema { types { name fields { name } inputFields { name } enumValues { name } } } }\", \"variables\": {}}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

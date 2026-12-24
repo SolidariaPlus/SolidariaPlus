@@ -1,13 +1,19 @@
 // @vitest-environment node
-import { AuthError, parseRuntimeConfig, type AuthClient } from "@solidariaplus/auth";
+import { AuthError, type AuthClient } from "@solidariaplus/auth";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { resolveEnvironment } from "../../scripts/environment.mjs";
 import { createApiForwarder, isAllowedRequest } from "./api/api-forwarder";
 import { isAllowedNavigation, isRedirect } from "./auth/auth-navigation";
 import { ElectronPlatformAdapter } from "./auth/electron-platform-adapter";
 import { SessionService } from "./auth/session-service";
+import { parseDesktopConfig } from "./config/desktop-config";
 import { toResult } from "./ipc/to-result";
+import { isVisibleOn, readWindowState, writeWindowState } from "./windows/window-state";
 
-const config = parseRuntimeConfig({
+const config = parseDesktopConfig({
   issuer: "https://gateway.test/auth",
   apiEndpoint: "https://gateway.test/api",
   clientId: "solidaria-desktop",
@@ -61,6 +67,59 @@ describe("session service", () => {
   });
 });
 
+describe("desktop configuration", () => {
+  it("sends the savings calls to their own gateway when there is one", () => {
+    const split = parseDesktopConfig({
+      ...config,
+      savingsApiEndpoint: "https://savings.test/api/",
+    });
+
+    const own = "https://savings.test/api/savings/core-savings/graphql";
+    expect(isAllowedRequest(split, own, "POST")).toBe(true);
+    expect(
+      isAllowedRequest(split, `${split.apiEndpoint}/savings/core-savings/graphql`, "POST"),
+    ).toBe(false);
+  });
+
+  it("rejects a savings endpoint that is not a URL", () => {
+    expect(() => parseDesktopConfig({ ...config, savingsApiEndpoint: "savings" })).toThrow();
+  });
+
+  it("builds each environment with the origins of the pipeline", () => {
+    const qa = { SOLIDARIA_ENV: "qa", SOLIDARIA_PUBLIC_ORIGIN: "https://gateway.test" };
+    expect(resolveEnvironment(qa).config.savingsApiEndpoint).toBe("https://gateway.test/api");
+    expect(
+      resolveEnvironment({ ...qa, SOLIDARIA_SAVINGS_ORIGIN: "https://savings.test/" }).config
+        .savingsApiEndpoint,
+    ).toBe("https://savings.test/api");
+    expect(() =>
+      resolveEnvironment({ ...qa, SOLIDARIA_SAVINGS_ORIGIN: "http://savings.test" }),
+    ).toThrow(/https/);
+  });
+});
+
+describe("window state", () => {
+  const screens = [{ x: 0, y: 0, width: 1920, height: 1040 }];
+  const bounds = { x: 100, y: 80, width: 1200, height: 800 };
+
+  it("keeps the size and position between starts", () => {
+    const folder = mkdtempSync(join(tmpdir(), "solidaria-window-"));
+    const file = join(folder, "window-state.json");
+
+    expect(readWindowState(file)).toBeUndefined();
+    writeWindowState(file, { bounds, maximized: true });
+    expect(readWindowState(file)).toEqual({ bounds, maximized: true });
+    writeFileSync(file, "not json");
+    expect(readWindowState(file)).toBeUndefined();
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it("forgets a position on a monitor that is gone", () => {
+    expect(isVisibleOn(bounds, screens)).toBe(true);
+    expect(isVisibleOn({ ...bounds, x: 3000 }, screens)).toBe(false);
+  });
+});
+
 describe("api forwarder", () => {
   const graphql = "https://gateway.test/api/membership/member-management/graphql";
 
@@ -68,6 +127,7 @@ describe("api forwarder", () => {
     graphql,
     "https://gateway.test/auth/staff/authenticator-resets",
     "https://gateway.test/auth/members/by-number/000007/activation-codes",
+    "https://gateway.test/api/savings/core-savings/graphql",
   ])("allows %s", (url) => {
     expect(isAllowedRequest(config, url, "POST")).toBe(true);
   });

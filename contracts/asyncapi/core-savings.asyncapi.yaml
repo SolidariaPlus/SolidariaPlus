@@ -1,0 +1,441 @@
+asyncapi: 3.1.0
+info:
+  title: Solidaria+ Core Savings events and commands
+  version: 1.0.0
+  description: |
+    Architecture contract for the Core Savings bounded context. Event envelopes use
+    CloudEvents 1.0 structured JSON. Payloads contain opaque references and never names
+    or identity documents. Statutory disclosure content remains owned by approved sources.
+defaultContentType: application/cloudevents+json
+servers:
+  kafka:
+    host: ${KAFKA_BOOTSTRAP_SERVERS}
+    protocol: kafka
+    description: Kafka broker for domain events.
+  amqp:
+    host: ${AMQP_HOST}
+    protocol: amqp
+    description: AMQP broker for interest credit commands.
+channels:
+  memberEvents:
+    address: member-management.events
+    servers:
+      - $ref: "#/servers/kafka"
+    messages:
+      MemberAdmitted:
+        $ref: "#/components/messages/MemberAdmitted"
+      EligibilityChanged:
+        $ref: "#/components/messages/EligibilityChanged"
+      EligibilityHeartbeat:
+        $ref: "#/components/messages/EligibilityHeartbeat"
+  loanEvents:
+    address: loan-origination.events
+    servers:
+      - $ref: "#/servers/kafka"
+    messages:
+      LoanClosed:
+        $ref: "#/components/messages/LoanClosed"
+  identityEvents:
+    address: identity-access.events
+    servers:
+      - $ref: "#/servers/kafka"
+    messages:
+      SessionRevoked:
+        $ref: "#/components/messages/SessionRevoked"
+  coreSavingsEvents:
+    address: core-savings.events
+    servers:
+      - $ref: "#/servers/kafka"
+    messages:
+      AccountOpened:
+        $ref: "#/components/messages/AccountOpened"
+      MovementRecorded:
+        $ref: "#/components/messages/MovementRecorded"
+      LimitBreachPrevented:
+        $ref: "#/components/messages/LimitBreachPrevented"
+  auditRecords:
+    address: audit.records
+    servers:
+      - $ref: "#/servers/kafka"
+    messages:
+      AuditRecord:
+        $ref: "#/components/messages/AuditRecord"
+  interestCreditCommands:
+    # Work queue of the platform topology: commands are published to the exchange solidaria.jobs with this routing
+    # key; failures go through solidaria.wait (wait queues of 1, 2, 5 and 15 minutes) and finally solidaria.dlx.
+    address: core-savings-service.interest-credit
+    servers:
+      - $ref: "#/servers/amqp"
+    messages:
+      InterestCreditCommand:
+        $ref: "#/components/messages/InterestCreditCommand"
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          durable: true
+          exclusive: false
+          autoDelete: false
+operations:
+  consumeMemberAdmitted:
+    action: receive
+    channel:
+      $ref: "#/channels/memberEvents"
+    messages:
+      - $ref: "#/channels/memberEvents/messages/MemberAdmitted"
+  consumeEligibilityChanged:
+    action: receive
+    channel:
+      $ref: "#/channels/memberEvents"
+    messages:
+      - $ref: "#/channels/memberEvents/messages/EligibilityChanged"
+  consumeEligibilityHeartbeat:
+    action: receive
+    channel:
+      $ref: "#/channels/memberEvents"
+    messages:
+      - $ref: "#/channels/memberEvents/messages/EligibilityHeartbeat"
+  consumeLoanClosed:
+    action: receive
+    channel:
+      $ref: "#/channels/loanEvents"
+    messages:
+      - $ref: "#/channels/loanEvents/messages/LoanClosed"
+  consumeSessionRevoked:
+    action: receive
+    channel:
+      $ref: "#/channels/identityEvents"
+    messages:
+      - $ref: "#/channels/identityEvents/messages/SessionRevoked"
+  publishAccountOpened:
+    action: send
+    channel:
+      $ref: "#/channels/coreSavingsEvents"
+    messages:
+      - $ref: "#/channels/coreSavingsEvents/messages/AccountOpened"
+  publishMovementRecorded:
+    action: send
+    channel:
+      $ref: "#/channels/coreSavingsEvents"
+    messages:
+      - $ref: "#/channels/coreSavingsEvents/messages/MovementRecorded"
+  publishLimitBreachPrevented:
+    action: send
+    channel:
+      $ref: "#/channels/coreSavingsEvents"
+    messages:
+      - $ref: "#/channels/coreSavingsEvents/messages/LimitBreachPrevented"
+  publishAuditRecord:
+    action: send
+    channel:
+      $ref: "#/channels/auditRecords"
+    messages:
+      - $ref: "#/channels/auditRecords/messages/AuditRecord"
+  consumeInterestCreditCommand:
+    action: receive
+    channel:
+      $ref: "#/channels/interestCreditCommands"
+    messages:
+      - $ref: "#/channels/interestCreditCommands/messages/InterestCreditCommand"
+components:
+  messages:
+    MemberAdmitted:
+      name: MemberAdmitted
+      payload:
+        $ref: "#/components/schemas/MemberAdmittedEvent"
+    EligibilityChanged:
+      name: EligibilityChanged
+      payload:
+        $ref: "#/components/schemas/EligibilityChangedEvent"
+    EligibilityHeartbeat:
+      name: EligibilityHeartbeat
+      payload:
+        $ref: "#/components/schemas/EligibilityHeartbeatEvent"
+    LoanClosed:
+      name: LoanClosed
+      payload:
+        $ref: "#/components/schemas/LoanClosedEvent"
+    SessionRevoked:
+      name: SessionRevoked
+      payload:
+        $ref: "#/components/schemas/SessionRevokedEvent"
+    AccountOpened:
+      name: AccountOpened
+      payload:
+        $ref: "#/components/schemas/AccountOpenedEvent"
+    MovementRecorded:
+      name: MovementRecorded
+      payload:
+        $ref: "#/components/schemas/MovementRecordedEvent"
+    LimitBreachPrevented:
+      name: LimitBreachPrevented
+      payload:
+        $ref: "#/components/schemas/LimitBreachPreventedEvent"
+    AuditRecord:
+      name: AuditRecord
+      payload:
+        $ref: "#/components/schemas/AuditRecordEvent"
+    InterestCreditCommand:
+      name: InterestCreditCommand
+      payload:
+        $ref: "#/components/schemas/InterestCreditCommand"
+  schemas:
+    CloudEvent:
+      type: object
+      required: [specversion, id, source, type, time, data]
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          format: uri-reference
+        type:
+          type: string
+        subject:
+          type: string
+        time:
+          type: string
+          format: date-time
+        datacontenttype:
+          type: string
+          const: application/json
+        data:
+          type: object
+      additionalProperties: true
+    MemberAdmittedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEvent"
+        - type: object
+          properties:
+            type:
+              # As MS-01 publishes it; the consumer also reads the kebab-case spelling of the first draft
+              const: ec.solidariaplus.membership.MemberAdmitted.v1
+            data:
+              type: object
+              required: [memberId, admittedAt]
+              properties:
+                memberId:
+                  type: string
+                admittedAt:
+                  type: string
+                  format: date-time
+              additionalProperties: true
+    EligibilityChangedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEvent"
+        - type: object
+          properties:
+            type:
+              const: ec.solidariaplus.membership.EligibilityChanged.v1
+            data:
+              type: object
+              description: |
+                MS-01 decides, member by member, what the member may do. The savings ledger applies canTransact
+                (deposits and withdrawals); canApplyForCredit and canVote concern other contexts. A version older than
+                the stored one is ignored.
+              required: [memberId, version, canTransact, effectiveAt]
+              properties:
+                memberId:
+                  type: string
+                version:
+                  type: integer
+                  minimum: 1
+                canTransact:
+                  type: boolean
+                canApplyForCredit:
+                  type: boolean
+                effectiveAt:
+                  type: string
+                  format: date-time
+              additionalProperties: true
+    EligibilityHeartbeatEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEvent"
+        - type: object
+          properties:
+            type:
+              const: ec.solidariaplus.membership.EligibilityHeartbeat.v1
+            data:
+              type: object
+              description: A heartbeat with an older watermark than the stored one is ignored.
+              required: [emittedAt]
+              properties:
+                watermark:
+                  type: string
+                  format: date-time
+                emittedAt:
+                  type: string
+                  format: date-time
+              additionalProperties: true
+    LoanClosedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEvent"
+        - type: object
+          properties:
+            type:
+              const: ec.solidariaplus.loans.LoanClosed.v1
+            data:
+              type: object
+              required: [loanId, memberId, closedAt]
+              properties:
+                loanId:
+                  type: string
+                memberId:
+                  type: string
+                closedAt:
+                  type: string
+                  format: date-time
+              additionalProperties: true
+    SessionRevokedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEvent"
+        - type: object
+          properties:
+            type:
+              const: ec.solidariaplus.identity.SessionRevoked.v1
+            data:
+              type: object
+              description: |
+                scope SESSION revokes the session sessionId; scope ALL_SESSIONS revokes every token of the subject
+                issued up to revokedAt (the contract of MS-17).
+              required: [subject, scope, revokedAt]
+              properties:
+                subject:
+                  type: string
+                sessionId:
+                  type: string
+                scope:
+                  type: string
+                  enum: [SESSION, ALL_SESSIONS]
+                reason:
+                  type: string
+                revokedAt:
+                  type: string
+                  format: date-time
+                tokensExpireBy:
+                  type: string
+                  format: date-time
+              additionalProperties: true
+    AccountOpenedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEvent"
+        - type: object
+          properties:
+            type:
+              const: com.solidaria.savings.account-opened.v1
+            data:
+              type: object
+              required: [accountRef, memberRef, currencyCode, openedAt]
+              properties:
+                accountRef:
+                  type: string
+                memberRef:
+                  type: string
+                currencyCode:
+                  type: string
+                  minLength: 3
+                  maxLength: 3
+                openedAt:
+                  type: string
+                  format: date-time
+              additionalProperties: false
+    MovementRecordedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEvent"
+        - type: object
+          properties:
+            type:
+              const: com.solidaria.savings.movement-recorded.v1
+            data:
+              type: object
+              required: [movementRef, accountRef, amountMinorUnits, currencyCode, recordedAt]
+              properties:
+                movementRef:
+                  type: string
+                accountRef:
+                  type: string
+                amountMinorUnits:
+                  type: integer
+                currencyCode:
+                  type: string
+                  minLength: 3
+                  maxLength: 3
+                recordedAt:
+                  type: string
+                  format: date-time
+              additionalProperties: false
+    LimitBreachPreventedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEvent"
+        - type: object
+          properties:
+            type:
+              const: com.solidaria.savings.limit-breach-prevented.v1
+            data:
+              type: object
+              required:
+                [accountRef, limitCode, attemptedBalanceMinorUnits, limitMinorUnits, preventedAt]
+              properties:
+                accountRef:
+                  type: string
+                limitCode:
+                  type: string
+                  enum: [RESU_THRESHOLD, DEPOSIT_CAP]
+                attemptedBalanceMinorUnits:
+                  type: integer
+                limitMinorUnits:
+                  type: integer
+                preventedAt:
+                  type: string
+                  format: date-time
+              additionalProperties: false
+    AuditRecordEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEvent"
+        - type: object
+          properties:
+            type:
+              const: com.solidaria.audit.record.v1
+            data:
+              type: object
+              required: [actorRef, actionCode, entityRef, occurredAt, correlationId]
+              properties:
+                actorRef:
+                  type: string
+                actionCode:
+                  type: string
+                entityRef:
+                  type: string
+                occurredAt:
+                  type: string
+                  format: date-time
+                correlationId:
+                  type: string
+              additionalProperties: false
+    InterestCreditCommand:
+      type: object
+      required: [commandId, accountRef, amountMinorUnits, currencyCode, idempotencyKey, requestedAt]
+      properties:
+        commandId:
+          type: string
+          format: uuid
+        accountRef:
+          type: string
+        amountMinorUnits:
+          type: integer
+          minimum: 0
+        currencyCode:
+          type: string
+          minLength: 3
+          maxLength: 3
+        idempotencyKey:
+          type: string
+          minLength: 1
+        requestedAt:
+          type: string
+          format: date-time
+      additionalProperties: false

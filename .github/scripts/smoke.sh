@@ -32,6 +32,24 @@ case "$SERVICE" in
     url="${endpoint}/runtime-config.json"
     check() { jq -e --arg host "${endpoint#https://}" '.issuer == ("https://" + $host + "/auth")' >/dev/null; }
     ;;
+  core-savings-service)
+    # Through the public entry of A1, which forwards /api/savings to A2: without a token it answers 401.
+    entry="$(aws ssm get-parameter --name "/solidaria/${ENVIRONMENT}/core-savings-service/identity/origin" \
+      --query Parameter.Value --output text)"
+    url="${entry}/api/savings/core-savings/graphql"
+    for attempt in $(seq 1 20); do
+      status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -X POST \
+        -H 'Content-Type: application/json' -d '{}' "$url" || true)"
+      if [ "$status" = "401" ]; then
+        echo "Smoke test passed"
+        exit 0
+      fi
+      echo "Attempt ${attempt}: HTTP ${status}"
+      sleep 15
+    done
+    echo "::error::$url did not answer 401"
+    exit 1
+    ;;
   member-management-service)
     # The GraphQL endpoint is reachable through the entry and rejects a request without a token.
     url="${endpoint}/api/membership/member-management/graphql"

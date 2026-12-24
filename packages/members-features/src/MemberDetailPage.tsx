@@ -1,6 +1,6 @@
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { BackLink, NoticeBanner, SurfaceCard } from "@solidariaplus/ui";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ComponentType } from "react";
 import { Link as RouterLink, useParams } from "react-router";
 import {
   AppShell,
@@ -8,19 +8,23 @@ import {
   PageTitle,
   satisfies,
   useAuth,
+  useRemote,
 } from "@solidariaplus/app-features";
 import { CAN_DECIDE_MEMBERSHIP, CAN_DOWNLOAD_CERTIFICATES } from "./access";
 import { CertificateAction, LoadError, Loading, MembershipDetails } from "./components";
 import { BoardActions } from "./MemberActions";
 import { useMemberApi } from "./MemberApiContext";
-import { useRemote } from "./useRemote";
 
-export function MemberDetailPage() {
+export interface MemberPanelProps {
+  readonly memberId: string;
+}
+
+export function MemberDetailPage({ Panel }: { readonly Panel?: ComponentType<MemberPanelProps> }) {
   const { memberId = "" } = useParams();
   const { claims } = useAuth();
   const api = useMemberApi();
   const load = useCallback(() => api.getMember(memberId), [api, memberId]);
-  const { data: member, error, reload } = useRemote(load);
+  const { data: member, error, reload } = useRemote(load, `member:${memberId}`);
   const [done, setDone] = useState<string>();
 
   return (
@@ -34,10 +38,11 @@ export function MemberDetailPage() {
       <Stack spacing={2} sx={{ maxWidth: 720 }}>
         {done && <NoticeBanner tone="success">{done}</NoticeBanner>}
         {error ? <LoadError error={error} onRetry={reload} /> : null}
-        {!member && !error && <Loading label="Cargando el registro…" />}
+        {!member && !error && <Loading label="Cargando el registro…" height={360} />}
         {member && (
           <>
             <MembershipDetails member={member} />
+            {Panel && member.status !== "PENDING" && <Panel memberId={member.memberId} />}
             {member.status === "ACTIVE" && satisfies(claims, CAN_ISSUE_ACTIVATION_CODES) && (
               <SurfaceCard>
                 <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>

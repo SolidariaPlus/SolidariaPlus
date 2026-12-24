@@ -17,6 +17,11 @@ export default defineConfig(({ mode }) => {
         "/api/membership/member-management": {
           target: env["MEMBER_MANAGEMENT_URL"] ?? "http://localhost:8081",
         },
+        // MS-03 core-savings-service; a local run serves GraphQL at /graphql.
+        "/api/savings/core-savings": {
+          target: env["CORE_SAVINGS_URL"] ?? "http://localhost:8083",
+          rewrite: (path) => path.replace("/api/savings/core-savings", ""),
+        },
         "/auth": {
           target: identityAccessService,
           changeOrigin: false,

@@ -10,6 +10,11 @@ locals {
   parameter_dir = "/solidaria/${var.environment}/${lower(var.slot)}/eks"
 }
 
+# Orders the cluster after what it needs without deferring the data sources of the module.
+resource "terraform_data" "prerequisites" {
+  input = var.prerequisites
+}
+
 resource "aws_eks_cluster" "this" {
   count = local.instances
 
@@ -65,7 +70,7 @@ resource "terraform_data" "ci_deployer" {
     }
   }
 
-  depends_on = [aws_vpc_security_group_ingress_rule.api_clients]
+  depends_on = [aws_vpc_security_group_ingress_rule.api_clients, terraform_data.prerequisites]
 }
 
 resource "aws_launch_template" "nodes" {

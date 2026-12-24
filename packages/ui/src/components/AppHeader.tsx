@@ -1,13 +1,15 @@
 import { Box, Button, Chip, Stack } from "@mui/material";
+import type { ReactNode } from "react";
 import { colors, spacing } from "../theme/tokens";
 import { BrandLogo } from "./BrandLogo";
 
 export interface AppHeaderProps {
   readonly roleLabels: readonly string[];
   readonly onSignOut: () => void;
+  readonly navigation?: ReactNode;
 }
 
-export function AppHeader({ roleLabels, onSignOut }: AppHeaderProps) {
+export function AppHeader({ roleLabels, onSignOut, navigation }: AppHeaderProps) {
   return (
     <Box
       component="header"
@@ -50,6 +52,18 @@ export function AppHeader({ roleLabels, onSignOut }: AppHeaderProps) {
           </Button>
         </Stack>
       </Box>
+      {navigation && (
+        <Box
+          sx={{
+            maxWidth: spacing.contentMaxWidth,
+            mx: "auto",
+            px: { xs: 0.5, sm: 1.5, md: 4.5 },
+            pb: 0.5,
+          }}
+        >
+          {navigation}
+        </Box>
+      )}
     </Box>
   );
 }

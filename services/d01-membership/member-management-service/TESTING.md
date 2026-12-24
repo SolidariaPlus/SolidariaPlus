@@ -14,6 +14,31 @@ References: KAN-2 §5.1; KAN-11 §2.5 and §6.4; KAN-15 D-01.
 Docker must be running. The tests start PostgreSQL, Kafka, Valkey and an S3 compatible server; no
 cloud account and no mock of MS-01 are involved. A local JWKS endpoint stands for MS-17.
 
+## Test types and pipeline jobs
+
+| Type        | Local command (repository root)                                              | Job in GitHub                               | When                        |
+| ----------- | ---------------------------------------------------------------------------- | ------------------------------------------- | --------------------------- |
+| Unit        | `./gradlew :member-management-service:unitTest` (no Docker)                  | `Backend · unit tests`                      | Pull requests and pushes    |
+| Integration | `./gradlew :member-management-service:integrationTest`                       | `Backend · integration tests`               | After the unit tests        |
+| Contract    | `./gradlew :member-management-service:contractTest`                          | `Contracts · consumer/producer tests`       | Contracts or MS-01 changed  |
+| Functional  | `bash services/d01-membership/member-management-service/postman/run.sh`      | `Functional tests · MS-01 (Postman)`        | Not on pull requests to dev |
+| Load        | `bash services/d01-membership/member-management-service/postman/run.sh load` | `Load test · k6 (MS-01, local stack)`       | After the functional tests  |
+| Load in QA  | `bash tests/load/run.sh qa member-eligibility`                               | `Load test · k6 MS-01 (QA)` (deploy-qa.yml) | After deploying MS-01 to QA |
+
+`postman/run.sh` starts the stores in their own Compose project, the service with the `local` profile
+and `postman/token-issuer.mjs`, which stands for MS-17 and signs ES256 tokens with a key made for the
+run. It runs `member-management-lifecycle.postman_collection.json` (registration, admission, self
+service, certificate, suspension, withdrawal with dual control, rejection, exclusion, permissions and
+restricted lists) and then `member-management.postman_collection.json`. Stop any running stack first.
+
+The load run admits one member and calls `eligibility` with k6 at 50 req/s for 60 s (`RATE`,
+`DURATION`); it fails above 1 % of errors or a p95 of 100 ms. A shared runner is not the sizing of
+RNF-01-01, which is measured with the `LoadTest` workflow against QA.
+
+The QA load signs in as an activated member (secrets `LOAD_MEMBER_NUMBER` and `LOAD_MEMBER_PASSWORD`,
+variable `LOAD_MEMBER_ID`); without them the job only warns. MS-01 has no load test in Production and
+there is no end to end test yet, which needs the whole application.
+
 ## Traceability
 
 | Acceptance criterion                               | Tests                                                                                                                                      |
@@ -31,6 +56,7 @@ cloud account and no mock of MS-01 are involved. A local JWKS endpoint stands fo
 | Restricted lists: invalid files, matches, retries  | `CsvRestrictedListParserTest`, `ScreeningPolicyTest`, `RestrictedListScreeningIntegrationTest`                                             |
 | Screening topic ACLs and bucket definition         | `RestrictedScreeningInfrastructureTest`                                                                                                    |
 | Voluntary withdrawal and dual control              | `SettlementTest`, `WithdrawalIntegrationTest`                                                                                              |
+| Use cases without infrastructure (unit)            | Tests of `application` and `application.service`                                                                                           |
 | Tokens and revoked sessions of MS-17               | `IdentityIntegrationTest`                                                                                                                  |
 | Production and consumption against AsyncAPI        | `AsyncApiContractIntegrationTest`                                                                                                          |
 | Operations and types against the GraphQL schema    | `GraphQlApiIntegrationTest`, `SchemaConformanceTest`                                                                                       |
@@ -42,14 +68,14 @@ cloud account and no mock of MS-01 are involved. A local JWKS endpoint stands fo
 
 ## Quality gates (`ci.yml`)
 
-| Gate                       | How it runs for MS-01                                                         |
-| -------------------------- | ----------------------------------------------------------------------------- |
-| Format and static analysis | Spotless and Checkstyle, part of `check`                                      |
-| Tests                      | Job `backend`, also triggered by changes of `contracts/*/member-management.*` |
-| Domain coverage of 80 %    | Task `domainCoverage`, part of `check`                                        |
-| Architecture               | Job `architecture` (ArchUnit)                                                 |
-| AsyncAPI contract          | JUnit tests of the job `backend`                                              |
-| GraphQL breaking changes   | Job `contracts` (GraphQL Inspector against the base commit)                   |
+| Gate                       | How it runs for MS-01                                       |
+| -------------------------- | ----------------------------------------------------------- |
+| Format and static analysis | Spotless and Checkstyle, part of `check`                    |
+| Tests                      | One job per type (table above)                              |
+| Domain coverage of 80 %    | Task `domainCoverage`, part of `check`                      |
+| Architecture               | Job `architecture` (ArchUnit)                               |
+| AsyncAPI contract          | Job `Contracts · consumer/producer tests`                   |
+| GraphQL breaking changes   | Job `contracts` (GraphQL Inspector against the base commit) |
 
 ## Evidence (workstation, 2026-12-01)
 
@@ -94,8 +120,9 @@ k6 run -e BASE_URL=https://<api-id>.execute-api.us-west-2.amazonaws.com -e TOKEN
 
 ## Postman
 
-`postman/member-management.postman_collection.json` is the GraphQL collection, run by hand in Postman. Import it
-with an environment of `postman/environments` (`local`, `qa` or `prod`) and set `baseUrl` to the public URL of the
-API (and `originVerify` when the entry needs the edge header). The environments hold no secrets. The `Smoke`
-folder is read only and valid in every environment; the other folders need `tellerAccessToken` and
-`memberAccessToken` (sign in with the identity-access collection). The pipeline does not run these collections.
+`postman/member-management.postman_collection.json` can be run by hand against a deployed environment.
+Import it with an environment of `postman/environments` (`local`, `qa` or `prod`) and set `baseUrl` to
+the public URL of the API (and `originVerify` when the entry needs the edge header). The environments
+hold no secrets. The `Smoke` folder is read only and valid in every environment; the other folders need
+`tellerAccessToken` and `memberAccessToken` (sign in with the identity-access collection). The
+lifecycle collection writes data and is only for `postman/run.sh`.

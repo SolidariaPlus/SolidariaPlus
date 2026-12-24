@@ -9,7 +9,7 @@ import {
 export const TRANSACTION_STORAGE_KEY = "solidaria.auth.transaction";
 
 export interface BrowserNavigation {
-  assign(url: string): void;
+  replace(url: string): void;
   readonly href: string;
 }
 
@@ -47,7 +47,8 @@ export class WebPlatformAdapter implements PlatformAdapter {
   }
 
   async openAuthorization(url: URL): Promise<void> {
-    this.navigation.assign(url.toString());
+    // Replaced, so that going back does not land on a screen that only redirects.
+    this.navigation.replace(url.toString());
   }
 
   async receiveRedirect(): Promise<URL> {

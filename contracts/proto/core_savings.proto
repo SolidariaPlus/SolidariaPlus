@@ -1,0 +1,193 @@
+syntax = "proto3";
+
+package solidaria.savings.v1;
+
+option java_multiple_files = true;
+option java_package = "com.solidaria.savings.contract.v1";
+option java_outer_classname = "CoreSavingsContracts";
+
+import "google/protobuf/timestamp.proto";
+
+// Stable machine-readable error codes shared by the Core Savings RPC services.
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_UNAUTHENTICATED = 1;
+  ERROR_CODE_FORBIDDEN = 2;
+  ERROR_CODE_NOT_FOUND = 3;
+  ERROR_CODE_VALIDATION_FAILED = 4;
+  ERROR_CODE_IDEMPOTENCY_KEY_REUSED = 5;
+  ERROR_CODE_CONCURRENT_MODIFICATION = 6;
+  ERROR_CODE_DEPENDENCY_UNAVAILABLE = 7;
+  ERROR_CODE_DEADLINE_EXCEEDED = 8;
+  ERROR_CODE_RATE_LIMITED = 9;
+  ERROR_CODE_ACCOUNT_NOT_FOUND = 10;
+  ERROR_CODE_ACCOUNT_CLOSED = 11;
+  ERROR_CODE_INSUFFICIENT_FUNDS = 12;
+  ERROR_CODE_HOLD_NOT_FOUND = 13;
+  ERROR_CODE_LIMIT_BREACH = 14;
+}
+
+// Machine-readable error detail; implementations map its code to the gRPC status details.
+message ErrorDetail {
+  ErrorCode code = 1;
+  string message = 2;
+  string correlation_id = 3;
+  map<string, string> metadata = 4;
+}
+
+// Monetary amount represented as integer minor units to avoid floating-point ambiguity.
+message Money {
+  string currency_code = 1;
+  int64 minor_units = 2;
+}
+
+// Request metadata shared by idempotent account commands.
+message CommandMetadata {
+  string account_id = 1;
+  string idempotency_key = 2;
+  string actor_ref = 3;
+}
+
+// Request to credit an account.
+message CreditAccountRequest {
+  CommandMetadata metadata = 1;
+  Money amount = 2;
+  string description_code = 3;
+}
+
+// Request to debit an account.
+message DebitAccountRequest {
+  CommandMetadata metadata = 1;
+  Money amount = 2;
+  string description_code = 3;
+}
+
+// Request to find a movement by its idempotency key.
+message GetMovementByIdempotencyKeyRequest {
+  string idempotency_key = 1;
+}
+
+// Request to place a hold on an account.
+message PlaceHoldRequest {
+  CommandMetadata metadata = 1;
+  Money amount = 2;
+  google.protobuf.Timestamp expires_at = 3;
+  string reason_code = 4;
+}
+
+// Request to release an existing account hold.
+message ReleaseHoldRequest {
+  CommandMetadata metadata = 1;
+  string hold_id = 2;
+}
+
+// Result of a command or movement lookup.
+message MovementResult {
+  string movement_id = 1;
+  string account_id = 2;
+  Money amount = 3;
+  google.protobuf.Timestamp recorded_at = 4;
+  ErrorDetail error = 5;
+}
+
+// Result of the CreditAccount command.
+message CreditAccountResponse {
+  MovementResult movement = 1;
+  ErrorDetail error = 2;
+}
+
+// Result of the DebitAccount command.
+message DebitAccountResponse {
+  MovementResult movement = 1;
+  ErrorDetail error = 2;
+}
+
+// Result of the GetMovementByIdempotencyKey query.
+message GetMovementByIdempotencyKeyResponse {
+  MovementResult movement = 1;
+  ErrorDetail error = 2;
+}
+
+// Result of placing or releasing an account hold.
+message HoldResult {
+  string hold_id = 1;
+  string account_id = 2;
+  Money amount = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  ErrorDetail error = 5;
+}
+
+// Result of the PlaceHold command.
+message PlaceHoldResponse {
+  HoldResult hold = 1;
+  ErrorDetail error = 2;
+}
+
+// Result of the ReleaseHold command.
+message ReleaseHoldResponse {
+  HoldResult hold = 1;
+  ErrorDetail error = 2;
+}
+
+// Request for closing-balance snapshots within a date range.
+message GetClosingBalanceSnapshotsRequest {
+  string account_id = 1;
+  google.protobuf.Timestamp from = 2;
+  google.protobuf.Timestamp to = 3;
+}
+
+// A point-in-time account balance.
+message ClosingBalanceSnapshot {
+  string account_id = 1;
+  Money balance = 2;
+  google.protobuf.Timestamp closed_at = 3;
+}
+
+// Result containing closing-balance snapshots.
+message GetClosingBalanceSnapshotsResponse {
+  repeated ClosingBalanceSnapshot snapshots = 1;
+  ErrorDetail error = 2;
+}
+
+// Request for a settlement position at a point in time.
+message GetSettlementPositionRequest {
+  string account_id = 1;
+  google.protobuf.Timestamp as_of = 2;
+}
+
+// Settlement position for an account.
+message SettlementPosition {
+  string account_id = 1;
+  Money available_balance = 2;
+  Money held_balance = 3;
+  google.protobuf.Timestamp as_of = 4;
+  ErrorDetail error = 5;
+}
+
+// Result of the GetSettlementPosition query.
+message GetSettlementPositionResponse {
+  SettlementPosition position = 1;
+  ErrorDetail error = 2;
+}
+
+// Account mutation endpoints; every command requires an idempotency key.
+service CoreSavingsCommandService {
+  // Credits an account.
+  rpc CreditAccount(CreditAccountRequest) returns (CreditAccountResponse);
+  // Debits an account.
+  rpc DebitAccount(DebitAccountRequest) returns (DebitAccountResponse);
+  // Looks up a movement by its idempotency key.
+  rpc GetMovementByIdempotencyKey(GetMovementByIdempotencyKeyRequest) returns (GetMovementByIdempotencyKeyResponse);
+  // Places a hold on an account.
+  rpc PlaceHold(PlaceHoldRequest) returns (PlaceHoldResponse);
+  // Releases a hold from an account.
+  rpc ReleaseHold(ReleaseHoldRequest) returns (ReleaseHoldResponse);
+}
+
+// Read-only account query endpoints.
+service CoreSavingsQueryService {
+  // Returns closing-balance snapshots for an account and time range.
+  rpc GetClosingBalanceSnapshots(GetClosingBalanceSnapshotsRequest) returns (GetClosingBalanceSnapshotsResponse);
+  // Returns the settlement position for an account.
+  rpc GetSettlementPosition(GetSettlementPositionRequest) returns (GetSettlementPositionResponse);
+}

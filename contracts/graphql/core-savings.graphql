@@ -1,0 +1,147 @@
+"""
+Core Savings GraphQL API contract. Monetary values are integer minor units, never floating point.
+Statutory disclosure wording and versions are supplied by the approved regulatory source.
+"""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar UUID
+scalar DateTime
+scalar Date
+scalar Cents
+
+enum SavingsAccountStatus {
+  PENDING
+  ACTIVE
+  FROZEN
+  CLOSED
+}
+
+enum DisclosureCode {
+  RN_02_15
+  N_09
+  N_11
+}
+
+enum SavingsErrorCode {
+  UNAUTHENTICATED
+  FORBIDDEN
+  NOT_FOUND
+  VALIDATION_FAILED
+  IDEMPOTENCY_KEY_REUSED
+  CONCURRENT_MODIFICATION
+  DEPENDENCY_UNAVAILABLE
+  DEADLINE_EXCEEDED
+  RATE_LIMITED
+  ACCOUNT_NOT_FOUND
+  ACCOUNT_CLOSED
+  INSUFFICIENT_FUNDS
+  HOLD_NOT_FOUND
+  LIMIT_BREACH
+}
+
+type SavingsError {
+  code: SavingsErrorCode!
+  correlationId: String!
+}
+
+interface StatutoryDisclosure {
+  code: DisclosureCode!
+  version: String!
+  presentedAt: DateTime!
+  required: Boolean!
+}
+
+type RN0215Disclosure implements StatutoryDisclosure {
+  code: DisclosureCode!
+  version: String!
+  presentedAt: DateTime!
+  required: Boolean!
+}
+
+type N09Disclosure implements StatutoryDisclosure {
+  code: DisclosureCode!
+  version: String!
+  presentedAt: DateTime!
+  required: Boolean!
+}
+
+type N11Disclosure implements StatutoryDisclosure {
+  code: DisclosureCode!
+  version: String!
+  presentedAt: DateTime!
+  required: Boolean!
+}
+
+type SavingsAccount {
+  accountId: UUID!
+  accountReference: String!
+  status: SavingsAccountStatus!
+  currencyCode: String!
+  openedAt: DateTime!
+  balance: Cents!
+  availableBalance: Cents!
+  heldBalance: Cents!
+  rn0215Disclosure: RN0215Disclosure!
+  n09Disclosure: N09Disclosure!
+  n11Disclosure: N11Disclosure!
+}
+
+enum MovementType {
+  CREDIT
+  DEBIT
+  INTEREST
+}
+
+type AccountMovement {
+  movementId: UUID!
+  type: MovementType!
+  recordedAt: DateTime!
+  amount: Cents!
+  currencyCode: String!
+  descriptionCode: String!
+}
+
+type AccountStatement {
+  account: SavingsAccount!
+  periodStart: Date!
+  periodEnd: Date!
+  openingBalance: Cents!
+  closingBalance: Cents!
+  movements: [AccountMovement!]!
+  rn0215Disclosure: RN0215Disclosure!
+  n09Disclosure: N09Disclosure!
+  n11Disclosure: N11Disclosure!
+}
+
+input AccountStatementInput {
+  accountId: UUID!
+  periodStart: Date!
+  periodEnd: Date!
+}
+
+input RebuildAccountProjectionInput {
+  accountId: UUID!
+  idempotencyKey: String!
+  requestedAt: DateTime!
+}
+
+type RebuildAccountProjectionPayload {
+  accepted: Boolean!
+  correlationId: String!
+  error: SavingsError
+}
+
+type Query {
+  savingsAccount(accountId: UUID!): SavingsAccount
+  "Account of the member in the caller's token (claim mid)."
+  mySavingsAccount: SavingsAccount
+  savingsAccountByMember(memberId: UUID!): SavingsAccount
+  accountStatement(input: AccountStatementInput!): AccountStatement
+}
+
+type Mutation {
+  rebuildAccountProjection(input: RebuildAccountProjectionInput!): RebuildAccountProjectionPayload!
+}

@@ -27,6 +27,14 @@ aurora_reader_count   = 0
 valkey_node_type      = "cache.t4g.micro"
 valkey_replicas       = 0
 
+# A2 pods leave through this fixed NAT address.
+broker_public_client_cidrs = ["54.71.202.36/32"]
+
+# Savings (MS-03) runs in A2.
+remote_apis = {
+  "/api/savings" = "https://4dtp2c5yok.execute-api.us-west-2.amazonaws.com"
+}
+
 api_throttling_rate_limit  = 200
 api_throttling_burst_limit = 400
 log_retention_days         = 14

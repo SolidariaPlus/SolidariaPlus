@@ -17,3 +17,8 @@ output "ssm_endpoint_ids" {
   description = "Systems Manager interface endpoints currently present (empty outside sessions)."
   value       = [for endpoint in aws_vpc_endpoint.ssm : endpoint.id]
 }
+
+output "egress_route_ids" {
+  description = "Default routes through NAT (empty outside sessions)."
+  value       = aws_route.private_app_internet[*].id
+}
