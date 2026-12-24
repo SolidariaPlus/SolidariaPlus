@@ -145,9 +145,10 @@ k6_run() {
 
 if [ "$MODE" = load ]; then
   mkdir -p k6-report
-  # Writes of one account are serialized: the writes go to several accounts, as the members do
-  accounts="$account,$other_account"
-  for _ in $(seq 1 "${LOAD_EXTRA_MEMBERS:-4}"); do
+  # Writes of one account are serialized: the writes go to several accounts, as the members do.
+  # The queried account takes none, so the size of its statement does not depend on the load.
+  accounts="$other_account"
+  for _ in $(seq 1 "${LOAD_EXTRA_MEMBERS:-5}"); do
     accounts="$accounts,$(account_of "$(admit_member)")"
   done
   load_env=(-e GRPC_ADDR=host.docker.internal:9090 -e PLAINTEXT=true -e BASE_URL=http://host.docker.internal:8083
@@ -159,6 +160,11 @@ if [ "$MODE" = load ]; then
   echo "Warm-up of the JVM, not measured"
   k6_run "${load_env[@]}" -e RATE=20 -e DURATION=30s -e P95_MS=10000 --quiet tests/load/core-savings-grpc.js
   k6_run "${load_env[@]}" -e RATE=20 -e DURATION=30s -e P95_MS=10000 --quiet tests/load/core-savings-statement.js
+  # A heavy but fixed month for one member
+  echo "Seeding the queried account"
+  k6_run "${load_env[@]}" -e ACCOUNT_IDS="$account" -e RATE=10 -e DURATION="${STATEMENT_SEED:-10s}" -e P95_MS=10000 \
+    --quiet tests/load/core-savings-grpc.js
+  echo "Movements in the queried statement: $(sql "SELECT count(*) FROM savings_account_events WHERE account_id = '$account'")"
   status=0
   for script in core-savings-grpc core-savings-statement; do
     k6_run "${load_env[@]}" -e RATE="${RATE:-150}" -e DURATION="${DURATION:-60s}" \
