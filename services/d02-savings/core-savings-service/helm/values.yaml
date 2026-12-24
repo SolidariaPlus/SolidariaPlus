@@ -1,7 +1,7 @@
 # Helm values of core-savings-service for the shared chart deploy/helm/solidaria-service (KAN-33).
-# It runs in slot A2 of each environment. Flip enabled to true once the A2 account of the environment exists
-# (infra/accounts.yml: enabled: true and its account_id) and its Terraform roots are applied.
-enabled: false
+# It runs in slot A2 of each environment. Before promoting to Production, enable slot A2 of prod in
+# infra/accounts.yml and apply its Terraform roots.
+enabled: true
 nameOverride: core-savings-service
 containerPort: 8083
 env:
