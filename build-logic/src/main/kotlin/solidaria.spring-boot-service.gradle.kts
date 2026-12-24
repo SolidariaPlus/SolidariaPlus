@@ -9,6 +9,9 @@ plugins {
 
 val libs = the<LibrariesForLibs>()
 
+// Tomcat 11.0.27 (Spring Boot 4.2.0) has CVE-2026-118028; drop once the BOM manages 11.0.29+.
+extra["tomcat.version"] = "11.0.29"
+
 // BOMs in addition to Spring Boot's: each service declares the modules it needs
 // (e.g. libs.spring.cloud.aws.starter.sqs, libs.bundles.resilience, libs.spring.boot.starter.flyway) without a version.
 dependencyManagement {
