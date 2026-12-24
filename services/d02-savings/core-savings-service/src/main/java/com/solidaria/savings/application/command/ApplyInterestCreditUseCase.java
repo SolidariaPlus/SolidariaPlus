@@ -78,7 +78,7 @@ public class ApplyInterestCreditUseCase {
                     stored.get().message());
         }
 
-        SavingsAccount account = CommandSupport.load(eventStore, replay, command.accountId());
+        SavingsAccount account = CommandSupport.load(projection, eventStore, replay, command.accountId());
         String memberId = command.memberId() != null ? command.memberId() : account.getMemberId();
 
         InterestCreditedEvent event = CommandSupport.domain(
@@ -92,7 +92,6 @@ public class ApplyInterestCreditUseCase {
 
         eventStore.append(List.of(event));
         projection.saveProjection(account);
-        totalDeposits.add(command.interestAmount().cents());
 
         StoredResponse response = new StoredResponse(
                 CommandSupport.movementId(command.commandId()),
@@ -118,6 +117,9 @@ public class ApplyInterestCreditUseCase {
                         command.accountId(),
                         command.creditedAt(),
                         command.commandId())));
+
+        // Last statement: the global row stays locked only until the commit
+        totalDeposits.add(command.interestAmount().cents());
 
         return new ApplyInterestResult(
                 command.commandId(), command.accountId(), "INTEREST_APPLIED", "Interest credited successfully");
