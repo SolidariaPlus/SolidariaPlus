@@ -9,6 +9,9 @@ plugins {
 
 val libs = the<LibrariesForLibs>()
 
+// Tomcat 11.0.27 (Spring Boot 4.2.0) has CVE-2026-118028; drop once the BOM manages 11.0.29+.
+extra["tomcat.version"] = "11.0.29"
+
 // BOMs in addition to Spring Boot's: each service declares the modules it needs
 // (e.g. libs.spring.cloud.aws.starter.sqs, libs.bundles.resilience, libs.spring.boot.starter.flyway) without a version.
 dependencyManagement {
@@ -48,6 +51,8 @@ tasks.named<Jar>("jar") {
 }
 
 // 80 % line coverage of the whole service, without configuration classes (KAN-96).
+// -PcoverageMinimum lowers it only for release slices that do not carry their integration tests yet.
+val coverageMinimum = providers.gradleProperty("coverageMinimum").orElse("0.80")
 val overallCoverage =
     tasks.register<JacocoCoverageVerification>("overallCoverage") {
         description = "Requires 80 % line coverage of the service, excluding configuration."
@@ -72,7 +77,7 @@ val overallCoverage =
             rule {
                 limit {
                     counter = "LINE"
-                    minimum = "0.80".toBigDecimal()
+                    minimum = coverageMinimum.get().toBigDecimal()
                 }
             }
         }
