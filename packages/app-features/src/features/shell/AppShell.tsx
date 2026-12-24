@@ -1,9 +1,17 @@
 import { Box, Link } from "@mui/material";
 import { AppHeader } from "@solidariaplus/ui";
 import { colors, spacing } from "@solidariaplus/ui/tokens";
-import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  createElement,
+  useContext,
+  useLayoutEffect,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { NavLink, useLocation, useNavigationType } from "react-router";
-import { ModulesContext } from "../../modules";
+import { ModulesContext, type NavItem } from "../../modules";
 import { dashboardPathForRoles, roleLabels } from "../auth/access/roles";
 import { useAuth } from "../auth/hooks/useAuth";
 import { SignOutDialog } from "./SignOutDialog";
@@ -20,13 +28,25 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
   return useContext(InsideShell) ? children : <Shell>{children}</Shell>;
 }
 
-function NavigationBar() {
+export interface ShellChromeProps {
+  readonly items: readonly NavItem[];
+  readonly roleLabels: readonly string[];
+  readonly onSignOut: () => void;
+  /** The main landmark with the current screen. */
+  readonly children: ReactNode;
+}
+
+/** Home plus the entries that the modules add for this user. */
+function useNavItems(): readonly NavItem[] {
   const { claims } = useAuth();
   const modules = useContext(ModulesContext);
-  const items = [
+  return [
     { label: "Inicio", to: dashboardPathForRoles(claims?.roles ?? []) ?? "/" },
     ...modules.flatMap(({ navItems }) => navItems?.(claims) ?? []),
   ];
+}
+
+function NavigationBar({ items }: { readonly items: readonly NavItem[] }) {
   if (items.length < 2) return null;
   return (
     <Box
@@ -63,6 +83,22 @@ function NavigationBar() {
   );
 }
 
+function TopBarChrome({ items, roleLabels: roles, onSignOut, children }: ShellChromeProps) {
+  return (
+    <>
+      <AppHeader
+        roleLabels={roles}
+        onSignOut={onSignOut}
+        navigation={<NavigationBar items={items} />}
+      />
+      {children}
+    </>
+  );
+}
+
+/** How the header and navigation are drawn; a client may replace the web top bar. */
+export const ShellChromeContext = createContext<ComponentType<ShellChromeProps>>(TopBarChrome);
+
 function Shell({ children }: { readonly children: ReactNode }) {
   const { claims } = useAuth();
   const { pathname } = useLocation();
@@ -74,6 +110,8 @@ function Shell({ children }: { readonly children: ReactNode }) {
   }, [pathname, navigationType]);
 
   const [signingOut, setSigningOut] = useState(false);
+  const chrome = useContext(ShellChromeContext);
+  const items = useNavItems();
 
   return (
     <Box sx={{ minHeight: "100dvh", bgcolor: colors.background }}>
@@ -96,25 +134,27 @@ function Shell({ children }: { readonly children: ReactNode }) {
       >
         Saltar al contenido
       </Link>
-      <AppHeader
-        roleLabels={roleLabels(claims)}
-        onSignOut={() => setSigningOut(true)}
-        navigation={<NavigationBar />}
-      />
-      <Box
-        component="main"
-        id={MAIN_CONTENT_ID}
-        tabIndex={-1}
-        sx={{
-          maxWidth: spacing.contentMaxWidth,
-          mx: "auto",
-          px: { xs: 2, sm: 3, md: 6 },
-          py: { xs: 3, md: 5 },
-          outline: "none",
-        }}
-      >
-        <InsideShell value={true}>{children}</InsideShell>
-      </Box>
+      {createElement(chrome, {
+        items,
+        roleLabels: roleLabels(claims),
+        onSignOut: () => setSigningOut(true),
+        children: (
+          <Box
+            component="main"
+            id={MAIN_CONTENT_ID}
+            tabIndex={-1}
+            sx={{
+              maxWidth: spacing.contentMaxWidth,
+              mx: "auto",
+              px: { xs: 2, sm: 3, md: 6 },
+              py: { xs: 3, md: 5 },
+              outline: "none",
+            }}
+          >
+            <InsideShell value={true}>{children}</InsideShell>
+          </Box>
+        ),
+      })}
       <SignOutDialog open={signingOut} onClose={() => setSigningOut(false)} />
     </Box>
   );

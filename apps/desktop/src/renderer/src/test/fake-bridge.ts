@@ -6,7 +6,10 @@ import { vi } from "vitest";
 export function createFakeBridge(initial?: AuthClaims) {
   let emit: (claims: AuthClaims | undefined) => void = () => {};
   const bridge = {
-    getConfig: vi.fn<DesktopBridge["getConfig"]>(async () => testConfig),
+    getConfig: vi.fn<DesktopBridge["getConfig"]>(async () => ({
+      ...testConfig,
+      savingsApiEndpoint: testConfig.apiEndpoint,
+    })),
     restoreSession: vi.fn<DesktopBridge["restoreSession"]>(async () => ({
       ok: true,
       value: initial,

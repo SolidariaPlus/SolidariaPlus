@@ -24,11 +24,36 @@ const member = {
   },
 };
 
+const account = {
+  accountId: "0193a1b2-0000-7000-8000-0000000000aa",
+  status: "ACTIVE",
+  currencyCode: "USD",
+  openedAt: "2026-11-01T15:00:00Z",
+  balance: 95_050,
+  availableBalance: 90_050,
+  heldBalance: 5_000,
+};
+
+const accountStatement = {
+  openingBalance: 0,
+  closingBalance: 95_050,
+  movements: [
+    {
+      movementId: "0193a1b2-0000-7000-8000-0000000000b1",
+      type: "CREDIT",
+      recordedAt: "2026-11-02T15:00:00Z",
+      amount: 95_050,
+      descriptionCode: null,
+    },
+  ],
+};
+
 export async function startFakeGateway() {
   const requests: { path: string; authorization: string | undefined }[] = [];
   let nonce = "";
   let state = "";
   let redirectUri = ALLOWED_REDIRECT_URI;
+  let role = "TELLER";
 
   const reply = (response: ServerResponse, status: number, body?: object) => {
     response.writeHead(status, { "content-type": "application/json" });
@@ -60,7 +85,7 @@ export async function startFakeGateway() {
       reply(response, 200, {
         access_token: jwt({
           sub: "teller-1",
-          roles: ["TELLER"],
+          roles: [role],
           auth_time: now,
           exp: now + 600,
           sid: "s-1",
@@ -75,12 +100,18 @@ export async function startFakeGateway() {
     } else if (url.pathname === "/api/membership/member-management/graphql") {
       reply(response, 200, {
         data: {
+          member,
+          me: member,
           members: {
             totalCount: 1,
             pageInfo: { hasNextPage: false, endCursor: null },
             edges: [{ node: member }],
           },
         },
+      });
+    } else if (url.pathname === "/api/savings/core-savings/graphql") {
+      reply(response, 200, {
+        data: { mySavingsAccount: account, savingsAccountByMember: account, accountStatement },
       });
     } else {
       reply(response, 404);
@@ -90,6 +121,9 @@ export async function startFakeGateway() {
   await new Promise<void>((resolve) => server.listen(GATEWAY_PORT, "127.0.0.1", resolve));
   return {
     requests,
+    signInAs: (next: "MEMBER" | "TELLER") => {
+      role = next;
+    },
     close: () => {
       server.closeAllConnections();
       return new Promise<void>((resolve) => server.close(() => resolve()));

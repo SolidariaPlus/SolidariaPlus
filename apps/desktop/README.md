@@ -1,8 +1,8 @@
 # SolidariaPlus desktop (Windows)
 
 Electron client for Windows with the same screens as the web client (KAN-78). It signs in inside the
-application and reaches MS-17 (identity access) and MS-01 (member management) through the API
-Gateway of each environment. The only release artifact is a Windows x64 installer (`.exe`).
+application and reaches MS-17 (identity access), MS-01 (member management) and MS-03 (core
+savings) through the API Gateways of each environment. The only release artifact is a Windows x64 installer (`.exe`).
 
 ## Structure
 
@@ -19,6 +19,19 @@ apps/desktop
 
 Screens, guards and routes shared with the web live in
 [`packages/app-features`](../../packages/app-features/README.md). A change there affects both clients.
+
+Savings come from [`packages/savings-features`](../../packages/savings-features/README.md): a member
+reads their balance and statement, staff look up any account and the board rebuilds a balance.
+
+## Desktop layout
+
+The side menu replaces the top bar of the web (`src/renderer/src/shell/`). The window reopens where
+it was left.
+
+| Shortcut                              | Action                        |
+| ------------------------------------- | ----------------------------- |
+| `Ctrl` + `1` … `9`                    | Open that section of the menu |
+| `Alt` + `←`, or the mouse back button | Previous screen               |
 
 ## Requirements
 
@@ -40,6 +53,11 @@ No qa or prod URL is committed, because it belongs to the AWS account. The pipel
 `PUBLIC_ORIGIN` variable of the `qa` or `production` GitHub environment (`gh variable set PUBLIC_ORIGIN
 --env qa --body <invoke URL>`); a local build sets `SOLIDARIA_PUBLIC_ORIGIN` itself.
 
+MS-03 runs in account slot A2 behind its own HTTP API, so set `SAVINGS_ORIGIN` in the same GitHub
+environment to that invoke URL (`SOLIDARIA_SAVINGS_ORIGIN` in a local build). Without it the savings
+calls go to `PUBLIC_ORIGIN`, which has no MS-03. MS-03 is not deployed yet (`enabled: false` in its
+chart).
+
 ## Development
 
 ```powershell
@@ -49,7 +67,7 @@ pnpm --filter @solidariaplus/desktop exec install-electron   # once
 pnpm --filter @solidariaplus/desktop dev
 ```
 
-`dev` needs the local environment: MS-17, MS-01 and `pnpm --filter @solidariaplus/web dev`, whose
+`dev` needs the local environment: MS-17, MS-01, MS-03 (for savings) and `pnpm --filter @solidariaplus/web dev`, whose
 proxy plays the role of the gateway (MS-01 only accepts tokens issued by `localhost:5173/auth`).
 
 To develop against QA instead, without any local service:
@@ -91,7 +109,7 @@ B only changes `src/main/auth/`.
 - **Tokens stay in the main process.** The renderer only receives the claims. The refresh token is
   encrypted with `safeStorage` (Windows DPAPI) in the user data folder; the access token is in memory.
 - **API calls** go through one IPC channel with an allow-list (`api-forwarder.ts`): the GraphQL
-  endpoint of MS-01 and the two staff operations of MS-17. A new endpoint must be added there.
+  endpoints of MS-01 and MS-03 and the two staff operations of MS-17. A new endpoint must be added there.
 - **Renderer:** `contextIsolation`, `sandbox`, no Node integration, CSP `connect-src 'self'`, no
   navigation away; external links open in the system browser over HTTPS.
 - **One instance only**, because two would rotate the same refresh token and MS-17 would revoke it.

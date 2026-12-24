@@ -38,8 +38,13 @@ export interface ApiResponse {
   readonly body: string;
 }
 
+export interface DesktopConfig extends AuthRuntimeConfig {
+  /** Base of the MS-03 API, which may live on another gateway. */
+  readonly savingsApiEndpoint: string;
+}
+
 export interface DesktopBridge {
-  getConfig(): Promise<AuthRuntimeConfig>;
+  getConfig(): Promise<DesktopConfig>;
   restoreSession(): Promise<IpcResult<AuthClaims | undefined>>;
   signIn(): Promise<IpcResult<AuthClaims>>;
   signOut(scope: SignOutScope): Promise<IpcResult<void>>;

@@ -109,4 +109,29 @@ describe("desktop navigation", () => {
 
     await heading("Tu sesión terminó");
   });
+
+  it("moves between sections with the keyboard and goes back", async () => {
+    render(<App bridge={createFakeBridge(claimsFor())} />);
+    await heading("Panel de ventanilla");
+    const back = () => screen.getByRole("button", { name: "Atrás" }) as HTMLButtonElement;
+    expect(back().disabled).toBe(true);
+
+    // Inicio, Cuentas de ahorros, then the entries of the other modules.
+    fireEvent.keyDown(window, { key: "2", ctrlKey: true });
+    await screen.findByRole("heading", { level: 1, name: "Cuentas de ahorros" });
+    expect(back().disabled).toBe(false);
+
+    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+    await heading("Panel de ventanilla");
+    expect(back().disabled).toBe(true);
+  });
+
+  it("ignores AltGr, which reports Ctrl and Alt", async () => {
+    render(<App bridge={createFakeBridge(claimsFor())} />);
+    await heading("Panel de ventanilla");
+
+    fireEvent.keyDown(window, { key: "2", ctrlKey: true, altKey: true });
+
+    expect(window.location.hash).toBe("#/teller");
+  });
 });
