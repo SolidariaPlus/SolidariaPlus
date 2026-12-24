@@ -255,18 +255,24 @@ resource "aws_instance" "broker" {
   depends_on = [aws_s3_object.messaging, aws_secretsmanager_secret_version.broker, aws_secretsmanager_secret_version.kafka_user]
 }
 
+# Other accounts reach the broker by this address, so then it survives session=off.
+locals {
+  keep_address = var.session_on || length(var.public_client_cidrs) > 0
+}
+
 resource "aws_eip" "broker" {
-  count = var.session_on ? 1 : 0
+  count = local.keep_address ? 1 : 0
 
   domain = "vpc"
 
   tags = {
-    Name = "${var.name}-broker"
+    Name       = "${var.name}-broker"
+    persistent = tostring(length(var.public_client_cidrs) > 0)
   }
 }
 
 resource "aws_eip_association" "broker" {
-  count = var.session_on ? 1 : 0
+  count = local.keep_address ? 1 : 0
 
   instance_id   = aws_instance.broker.id
   allocation_id = aws_eip.broker[0].id

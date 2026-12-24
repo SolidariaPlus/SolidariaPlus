@@ -153,7 +153,8 @@ module "eks" {
   system_addon_replicas = var.system_addon_replicas
 
   # The NAT route must exist before the nodes join; the log group before the control plane.
-  depends_on = [module.network, module.alerting]
+  # A module depends_on would replace the cluster on any change in those modules.
+  prerequisites = concat(module.network.egress_route_ids, [module.alerting.eks_log_group])
 }
 
 module "ecr" {
@@ -293,6 +294,7 @@ module "http_api" {
   alb_security_group_id  = aws_security_group.alb.id
   alb_listener_arn       = try(data.aws_lb_listener.ingress_http[0].arn, "")
   cors_allow_origins     = var.cors_allow_origins
+  remote_apis            = var.remote_apis
   throttling_rate_limit  = var.api_throttling_rate_limit
   throttling_burst_limit = var.api_throttling_burst_limit
 }
