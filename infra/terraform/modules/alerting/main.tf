@@ -150,3 +150,8 @@ output "apps_log_group" {
   description = "Log group of the application logs (Fluent Bit output)."
   value       = aws_cloudwatch_log_group.apps.name
 }
+
+output "eks_log_group" {
+  description = "Log group of the EKS control plane."
+  value       = aws_cloudwatch_log_group.eks.name
+}

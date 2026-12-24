@@ -66,6 +66,12 @@ variable "route_keys" {
   default     = ["$default"]
 }
 
+variable "remote_apis" {
+  description = "Path prefix to the invoke URL of the HTTP API of another account that serves it."
+  type        = map(string)
+  default     = {}
+}
+
 variable "cors_allow_origins" {
   description = "Strict CORS allow-list. The web client is served from the same invoke URL and needs no entry."
   type        = list(string)
@@ -224,4 +230,27 @@ output "api_id" {
 output "routes_wired" {
   description = "True when the routes point to an ALB."
   value       = var.alb_listener_arn != ""
+}
+
+# APIs of other accounts, behind the same public entry. The path travels unchanged.
+resource "aws_apigatewayv2_integration" "remote" {
+  for_each = var.remote_apis
+
+  api_id             = aws_apigatewayv2_api.this.id
+  integration_type   = "HTTP_PROXY"
+  integration_method = "ANY"
+  integration_uri    = each.value
+
+  request_parameters = {
+    "overwrite:path" = "$request.path"
+  }
+  timeout_milliseconds = 29000
+}
+
+resource "aws_apigatewayv2_route" "remote" {
+  for_each = var.remote_apis
+
+  api_id    = aws_apigatewayv2_api.this.id
+  route_key = "ANY ${each.key}/{proxy+}"
+  target    = "integrations/${aws_apigatewayv2_integration.remote[each.key].id}"
 }

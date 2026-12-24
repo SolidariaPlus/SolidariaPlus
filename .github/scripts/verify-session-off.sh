@@ -26,7 +26,10 @@ report "Load balancers" "$(aws elbv2 describe-load-balancers --region "$REGION" 
 report "Interface VPC endpoints" "$(aws ec2 describe-vpc-endpoints --region "$REGION" \
   --filters Name=vpc-endpoint-type,Values=Interface Name=vpc-endpoint-state,Values=pending,available \
   --query 'VpcEndpoints[].VpcEndpointId' --output text)"
-report "Elastic IPs" "$(aws ec2 describe-addresses --region "$REGION" --query 'Addresses[].PublicIp' --output text)"
+# Addresses tagged persistent are kept on purpose: the other accounts are admitted by them.
+# shellcheck disable=SC2016 # JMESPath literals use backticks
+report "Elastic IPs" "$(aws ec2 describe-addresses --region "$REGION" \
+  --query 'Addresses[?!(Tags[?Key==`persistent` && Value==`true`])].PublicIp' --output text)"
 # shellcheck disable=SC2016 # JMESPath literals use backticks
 report "Running instances other than the runner" "$(aws ec2 describe-instances --region "$REGION" \
   --filters Name=instance-state-name,Values=pending,running \

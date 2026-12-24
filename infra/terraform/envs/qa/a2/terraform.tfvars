@@ -30,9 +30,8 @@ api_throttling_rate_limit  = 200
 api_throttling_burst_limit = 400
 log_retention_days         = 14
 
-# Brokers and MS-17 live in QA-A1 and are reached through their public endpoints.
-# The broker Elastic IP changes at every A1 session: pass it with -var at apply time
-#   broker_external_kafka_bootstrap = "<A1 EIP>:9094"
-#   broker_external_amqps_endpoint  = "amqps://<A1 EIP>:5671/solidaria"
-# and the CA of A1 with TF_VAR_ca_certificate_pem. A1 admits this account in broker_public_client_cidrs.
-identity_origin = "https://bki2l06hla.execute-api.us-west-2.amazonaws.com"
+# Brokers and MS-17 live in QA-A1. The broker keeps its address; the CA is in a1-ca.crt.
+# Update these if the A1 account is replaced.
+broker_external_kafka_bootstrap = "35.166.34.108:9094"
+broker_external_amqps_endpoint  = "amqps://35.166.34.108:5671/solidaria"
+identity_origin                 = "https://bki2l06hla.execute-api.us-west-2.amazonaws.com"

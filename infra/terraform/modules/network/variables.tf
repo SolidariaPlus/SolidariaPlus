@@ -49,3 +49,9 @@ variable "cluster_name" {
   description = "Name of the EKS cluster of the account, used in the subnet discovery tags."
   type        = string
 }
+
+variable "keep_nat_addresses" {
+  description = "Keep the Elastic IPs of the NAT gateways outside sessions, for accounts that are admitted by address."
+  type        = bool
+  default     = false
+}

@@ -159,3 +159,9 @@ variable "log_retention_days" {
   type        = number
   default     = 14
 }
+
+variable "remote_apis" {
+  description = "Path prefix to the HTTP API of the account that serves it."
+  type        = map(string)
+  default     = {}
+}

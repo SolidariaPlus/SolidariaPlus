@@ -75,3 +75,9 @@ variable "node_volume_size" {
   type        = number
   default     = 30
 }
+
+variable "prerequisites" {
+  description = "Identifiers that must exist before the cluster: NAT routes and its log group."
+  type        = list(string)
+  default     = []
+}

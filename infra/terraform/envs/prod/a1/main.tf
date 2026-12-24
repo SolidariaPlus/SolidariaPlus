@@ -175,7 +175,8 @@ module "eks" {
   system_addon_replicas = var.system_addon_replicas
 
   # The NAT route must exist before the nodes join; the log group before the control plane.
-  depends_on = [module.network, module.alerting]
+  # A module depends_on would replace the cluster on any change in those modules.
+  prerequisites = concat(module.network.egress_route_ids, [module.alerting.eks_log_group])
 }
 
 module "ecr" {
