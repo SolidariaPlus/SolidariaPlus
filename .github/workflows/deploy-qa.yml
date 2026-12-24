@@ -40,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       services: ${{ steps.affected.outputs.services }}
+      slots: ${{ steps.affected.outputs.slots }}
       web: ${{ steps.affected.outputs.web }}
       mobile: ${{ steps.affected.outputs.mobile }}
       desktop: ${{ steps.affected.outputs.desktop }}
@@ -86,6 +87,7 @@ jobs:
           [ -d apps/desktop ] || desktop=false
           echo "Affected services: $services; web: $web; mobile: $mobile; desktop: $desktop"
           echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "slots=$(echo "$services" | jq -c '[.[] | {slot, slot_lower}] | unique')" >> "$GITHUB_OUTPUT"
           echo "web=$web" >> "$GITHUB_OUTPUT"
           echo "mobile=$mobile" >> "$GITHUB_OUTPUT"
           echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
@@ -169,21 +171,27 @@ jobs:
   entry:
     needs: [affected, service]
     if: needs.affected.outputs.services != '[]'
-    runs-on: [self-hosted, qa-A1]
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.affected.outputs.slots) }}
+    runs-on: [self-hosted, "qa-${{ matrix.target.slot }}"]
     environment: qa
     env:
+      SLOT: ${{ matrix.target.slot }}
+      SLOT_LOWER: ${{ matrix.target.slot_lower }}
       TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/assert-account
         with:
           environment: qa
-          slot: A1
+          slot: ${{ matrix.target.slot }}
       - name: Wire the HTTP API to the ALB of the Ingress
         run: |
           set -euo pipefail
-          cluster=solidaria-qa-a1
-          endpoint=$(aws ssm get-parameter --name /solidaria/qa/a1/platform/http-api-endpoint --query Parameter.Value --output text)
+          cluster="solidaria-qa-$SLOT_LOWER"
+          endpoint=$(aws ssm get-parameter --name "/solidaria/qa/$SLOT_LOWER/platform/http-api-endpoint" --query Parameter.Value --output text)
           api_id=${endpoint#https://}; api_id=${api_id%%.*}
 
           alb=""
@@ -197,13 +205,14 @@ jobs:
           { [ -n "$alb" ] && [ "$alb" != "None" ]; } || { echo "::error::The ALB of the Ingress was not created"; exit 1; }
           listener=$(aws elbv2 describe-listeners --load-balancer-arn "$alb" --output json \
             | jq -r '.Listeners[] | select(.Port == 80) | .ListenerArn')
-          wired=$(aws apigatewayv2 get-integrations --api-id "$api_id" --output json | jq -r '.Items[0].IntegrationUri // ""')
+          wired=$(aws apigatewayv2 get-integrations --api-id "$api_id" --output json \
+            | jq -r --arg l "$listener" 'first(.Items[].IntegrationUri | select(. == $l)) // ""')
           routes=$(aws apigatewayv2 get-routes --api-id "$api_id" --query 'length(Items)' --output text)
           echo "ALB listener: $listener"; echo "Wired to: ${wired:-nothing} ($routes routes)"
           if [ "$wired" = "$listener" ] && [ "$routes" -ge 1 ]; then
             echo "The HTTP API already points to this ALB"
           else
-            .github/scripts/tf.sh qa A1 infra apply -var session=on
+            .github/scripts/tf.sh qa "$SLOT" infra apply -var session=on
           fi
 
   smoke:
