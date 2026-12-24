@@ -1,0 +1,42 @@
+# Helm values of the web client for the shared chart deploy/helm/solidaria-service.
+# The client is served by the pod behind the HTTP API at "/", on the same origin as /auth and /api.
+enabled: true
+nameOverride: web
+containerPort: 8080
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 32Mi
+  limits:
+    memory: 64Mi
+
+probes:
+  startup:
+    path: /healthz
+    failureThreshold: 12
+  liveness:
+    path: /healthz
+  readiness:
+    path: /healthz
+
+metrics:
+  enabled: false
+
+ingress:
+  enabled: true
+  # After /auth and /api: the ALB evaluates the rules of the group by order.
+  groupOrder: 100
+  paths:
+    - path: /
+      pathType: Prefix
+  # Actuator (health, prometheus) is for the cluster, never for the internet.
+  block:
+    enabled: true
+    paths:
+      - /auth/actuator
+      - /api/membership/member-management/actuator
+
+networkPolicy:
+  enabled: true
+  egress: []

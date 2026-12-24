@@ -1,0 +1,18 @@
+{{- /* Only where the Prometheus Operator CRDs exist; otherwise the install fails. */ -}}
+{{- if and .Values.enabled .Values.metrics.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "solidaria.name" . }}
+  labels:
+    {{- include "solidaria.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "solidaria.selectorLabels" . | nindent 6 }}
+  targetLabels: [service]
+  endpoints:
+    - port: http
+      path: {{ .Values.metrics.path }}
+      interval: {{ .Values.metrics.interval }}
+{{- end }}
