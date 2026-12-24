@@ -501,6 +501,8 @@ jobs:
       - name: Build the Windows installer
         env:
           SOLIDARIA_PUBLIC_ORIGIN: ${{ needs.desktop-target.outputs.origin }}
+          # MS-03 gateway (account slot A2); empty means the same origin.
+          SOLIDARIA_SAVINGS_ORIGIN: ${{ vars.SAVINGS_ORIGIN }}
           SOLIDARIA_VERSION: ${{ needs.desktop-target.outputs.version }}
         run: pnpm --filter @solidariaplus/desktop dist:qa
       # Only to hand the files to the next job: the artifacts of a public repository are public.

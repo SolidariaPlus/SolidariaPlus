@@ -1,11 +1,11 @@
-import type { AuthRuntimeConfig, SignOutScope } from "@solidariaplus/auth";
-import { IPC, type ApiRequest, type ApiResponse } from "@shared/ipc";
+import type { SignOutScope } from "@solidariaplus/auth";
+import { IPC, type ApiRequest, type ApiResponse, type DesktopConfig } from "@shared/ipc";
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
 import type { SessionService } from "../auth/session-service.js";
 import { toResult } from "./to-result.js";
 
 export interface HandlerDependencies {
-  readonly config: AuthRuntimeConfig;
+  readonly config: DesktopConfig;
   readonly sessions: SessionService;
   readonly forward: (request: ApiRequest) => Promise<ApiResponse>;
   readonly mainWindow: () => BrowserWindow | undefined;

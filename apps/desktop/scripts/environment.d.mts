@@ -5,6 +5,7 @@ export interface DesktopEnvironment {
   readonly config: {
     readonly issuer: string;
     readonly apiEndpoint: string;
+    readonly savingsApiEndpoint: string;
     readonly clientId: string;
     readonly redirectUri: string;
   };

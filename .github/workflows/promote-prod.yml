@@ -303,6 +303,8 @@ jobs:
       - name: Build the Windows installer
         env:
           SOLIDARIA_PUBLIC_ORIGIN: ${{ needs.desktop-target.outputs.origin }}
+          # MS-03 gateway (account slot A2); empty means the same origin.
+          SOLIDARIA_SAVINGS_ORIGIN: ${{ vars.SAVINGS_ORIGIN }}
           SOLIDARIA_VERSION: ${{ needs.verify.outputs.desktop }}
         run: pnpm --filter @solidariaplus/desktop dist:prod
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

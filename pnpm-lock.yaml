@@ -141,6 +141,12 @@ importers:
       '@solidariaplus/members-features':
         specifier: workspace:*
         version: link:../../packages/members-features
+      '@solidariaplus/savings-api':
+        specifier: workspace:*
+        version: link:../../packages/savings-api
+      '@solidariaplus/savings-features':
+        specifier: workspace:*
+        version: link:../../packages/savings-features
       '@solidariaplus/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig

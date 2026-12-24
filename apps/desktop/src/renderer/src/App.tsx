@@ -3,18 +3,22 @@ import {
   AuthProvider,
   FullPageProgress,
   ModuleProviders,
+  ShellChromeContext,
   createIdentityModule,
 } from "@solidariaplus/app-features";
-import type { AuthClient, AuthRuntimeConfig } from "@solidariaplus/auth";
+import type { AuthClient } from "@solidariaplus/auth";
 import { createIdentityAccessApi } from "@solidariaplus/identity-api";
 import { createMemberManagementApi } from "@solidariaplus/member-api";
 import { createMembersModule } from "@solidariaplus/members-features";
+import { createSavingsApi } from "@solidariaplus/savings-api";
+import { createSavingsModule, MemberSavingsPanel } from "@solidariaplus/savings-features";
 import { SESSION_DURATION_ASIDE, StatusScreen } from "@solidariaplus/ui";
-import type { DesktopBridge } from "@shared/ipc";
+import type { DesktopBridge, DesktopConfig } from "@shared/ipc";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { HashRouter } from "react-router";
 import { AppRoutes } from "./AppRoutes";
 import { createDesktopAuthClient } from "./auth/desktop-auth-client";
+import { SidebarChrome } from "./shell/SidebarChrome";
 
 // Refresh token lifetime of the solidaria-desktop client in MS-17.
 const DESKTOP_SESSION_HOURS = 10;
@@ -22,14 +26,22 @@ const DESKTOP_SESSION_HOURS = 10;
 type Startup =
   | { readonly status: "loading" }
   | { readonly status: "unreachable" }
-  | { readonly status: "ready"; readonly client: AuthClient };
+  | {
+      readonly status: "ready";
+      readonly client: AuthClient;
+      readonly savingsApiEndpoint: string;
+    };
 
 async function connect(bridge: DesktopBridge): Promise<Startup> {
-  const config: AuthRuntimeConfig = await bridge.getConfig();
+  const config: DesktopConfig = await bridge.getConfig();
   const restored = await bridge.restoreSession();
   // Without network the stored session may still be good, so do not ask for the password.
   if (!restored.ok) return { status: "unreachable" };
-  return { status: "ready", client: createDesktopAuthClient(config, bridge, restored.value) };
+  return {
+    status: "ready",
+    client: createDesktopAuthClient(config, bridge, restored.value),
+    savingsApiEndpoint: config.savingsApiEndpoint,
+  };
 }
 
 export function App({ bridge }: { readonly bridge: DesktopBridge }) {
@@ -66,21 +78,30 @@ export function App({ bridge }: { readonly bridge: DesktopBridge }) {
       />
     );
   }
-  return <Session client={startup.client} />;
+  return <Session client={startup.client} savingsApiEndpoint={startup.savingsApiEndpoint} />;
 }
 
-function Session({ client }: { readonly client: AuthClient }) {
-  const modules = useMemo(
-    () => [
-      createMembersModule(
-        createMemberManagementApi({ apiEndpoint: client.config.apiEndpoint, fetch: client.fetch }),
-      ),
+function Session({
+  client,
+  savingsApiEndpoint,
+}: {
+  readonly client: AuthClient;
+  readonly savingsApiEndpoint: string;
+}) {
+  const modules = useMemo(() => {
+    const memberApi = createMemberManagementApi({
+      apiEndpoint: client.config.apiEndpoint,
+      fetch: client.fetch,
+    });
+    const savingsApi = createSavingsApi({ apiEndpoint: savingsApiEndpoint, fetch: client.fetch });
+    return [
+      createSavingsModule({ savingsApi, memberApi }),
+      createMembersModule(memberApi, { MemberPanel: MemberSavingsPanel }),
       createIdentityModule(
         createIdentityAccessApi({ baseUrl: client.config.issuer, fetch: client.fetch }),
       ),
-    ],
-    [client],
-  );
+    ];
+  }, [client, savingsApiEndpoint]);
 
   return (
     <AuthProvider
@@ -89,9 +110,11 @@ function Session({ client }: { readonly client: AuthClient }) {
       memberSessionHours={DESKTOP_SESSION_HOURS}
     >
       <ModuleProviders modules={modules}>
-        <HashRouter>
-          <AppRoutes sessionStorage={window.sessionStorage} modules={modules} />
-        </HashRouter>
+        <ShellChromeContext value={SidebarChrome}>
+          <HashRouter>
+            <AppRoutes sessionStorage={window.sessionStorage} modules={modules} />
+          </HashRouter>
+        </ShellChromeContext>
       </ModuleProviders>
     </AuthProvider>
   );
