@@ -84,7 +84,7 @@ public class ReleaseHoldUseCase {
                     command.holdId(), command.accountId(), "RELEASED", "Hold was already released");
         }
 
-        SavingsAccount account = CommandSupport.load(eventStore, replay, command.accountId());
+        SavingsAccount account = CommandSupport.load(projection, eventStore, replay, command.accountId());
         HoldReleasedEvent event = CommandSupport.domain(
                 () -> account.releaseHold(new com.solidaria.savings.domain.command.ReleaseHoldCommand(
                         command.accountId(),

@@ -2,6 +2,9 @@ package com.solidaria.savings.adapter.output.jdbc;
 
 import com.solidaria.savings.application.AccountProjectionView;
 import com.solidaria.savings.application.port.output.AccountProjectionPort;
+import com.solidaria.savings.domain.AccountStatus;
+import com.solidaria.savings.domain.Hold;
+import com.solidaria.savings.domain.MoneyCents;
 import com.solidaria.savings.domain.SavingsAccount;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -59,6 +62,40 @@ public class JdbcAccountProjectionAdapter implements AccountProjectionPort {
                 .query(UUID.class)
                 .optional()
                 .isPresent();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<SavingsAccount> loadCurrent(String accountId) {
+        UUID id = UUID.fromString(accountId);
+        // The version is the number of events applied: MAX uses the unique index of the stream
+        return jdbc.sql("""
+                        SELECT member_id, balance_cents, held_cents, status, version
+                        FROM savings_accounts a
+                        WHERE account_id = :id AND version = (
+                            SELECT MAX(sequence_number) FROM savings_account_events e
+                            WHERE e.account_id = a.account_id)
+                        """)
+                .param("id", id)
+                .query((rs, row) -> SavingsAccount.restore(
+                        accountId,
+                        rs.getString("member_id"),
+                        MoneyCents.of(rs.getLong("balance_cents")),
+                        MoneyCents.of(rs.getLong("held_cents")),
+                        AccountStatus.valueOf(rs.getString("status")),
+                        rs.getInt("version"),
+                        holdsOf(id)))
+                .optional();
+    }
+
+    private List<Hold> holdsOf(UUID accountId) {
+        return jdbc.sql("""
+                        SELECT hold_id, account_id, hold_type, amount_cents, expires_at, status
+                        FROM account_holds WHERE account_id = :id ORDER BY created_at
+                        """)
+                .param("id", accountId)
+                .query(JdbcHoldAdapter::toHold)
+                .list();
     }
 
     @Override

@@ -4,6 +4,8 @@ import com.solidaria.savings.application.port.output.HoldPort;
 import com.solidaria.savings.domain.Hold;
 import com.solidaria.savings.domain.HoldType;
 import com.solidaria.savings.domain.MoneyCents;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -30,17 +32,19 @@ public class JdbcHoldAdapter implements HoldPort {
                         FROM account_holds WHERE hold_id = :id
                         """)
                 .param("id", UUID.fromString(holdId))
-                .query((rs, row) -> {
-                    OffsetDateTime expires = rs.getObject("expires_at", OffsetDateTime.class);
-                    return new Hold(
-                            rs.getString("hold_id"),
-                            rs.getString("account_id"),
-                            HoldType.valueOf(rs.getString("hold_type")),
-                            MoneyCents.of(rs.getLong("amount_cents")),
-                            expires == null ? null : expires.toInstant(),
-                            "RELEASED".equals(rs.getString("status")));
-                })
+                .query(JdbcHoldAdapter::toHold)
                 .optional();
+    }
+
+    static Hold toHold(ResultSet rs, int row) throws SQLException {
+        OffsetDateTime expires = rs.getObject("expires_at", OffsetDateTime.class);
+        return new Hold(
+                rs.getString("hold_id"),
+                rs.getString("account_id"),
+                HoldType.valueOf(rs.getString("hold_type")),
+                MoneyCents.of(rs.getLong("amount_cents")),
+                expires == null ? null : expires.toInstant(),
+                "RELEASED".equals(rs.getString("status")));
     }
 
     @Override

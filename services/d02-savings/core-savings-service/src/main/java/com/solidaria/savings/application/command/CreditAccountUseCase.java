@@ -15,6 +15,7 @@ import com.solidaria.savings.application.port.output.OutboxPort;
 import com.solidaria.savings.application.port.output.RegulatoryParameterPort;
 import com.solidaria.savings.application.port.output.TotalDepositsControlPort;
 import com.solidaria.savings.domain.MoneyCents;
+import com.solidaria.savings.domain.RegulatoryParameterSet;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.event.AccountCreditedEvent;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
@@ -23,6 +24,7 @@ import com.solidaria.savings.domain.service.PrudentialLimitEvaluator.LimitBreach
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -91,15 +93,16 @@ public class CreditAccountUseCase {
             return toResult(stored.get());
         }
 
-        SavingsAccount account = CommandSupport.load(eventStore, replay, command.accountId());
+        SavingsAccount account = CommandSupport.load(projection, eventStore, replay, command.accountId());
         if (account.getMemberId() != null && !account.getMemberId().equals(command.memberId())) {
             throw new SavingsApplicationException(Kind.VALIDATION_FAILED, "Account does not belong to the member");
         }
 
-        long total = totalDeposits.lockAndGetTotalCents();
-        Optional<LimitBreachDetected> breach = limits.evaluateCredit(
-                        account.getBalanceCents().cents(), command.amount().cents(), total, parameters.current())
-                .breach();
+        long balanceBefore = account.getBalanceCents().cents();
+        // Checked first without the global lock, so a rejected credit never queues on it
+        // Read once: only the total may be queried while the global row is locked
+        RegulatoryParameterSet inForce = parameters.current();
+        Optional<LimitBreachDetected> breach = breachOf(balanceBefore, command, totalDeposits.totalCents(), inForce);
         if (breach.isPresent()) {
             rejectBreach(command, breach.get(), now);
         }
@@ -119,7 +122,6 @@ public class CreditAccountUseCase {
 
         eventStore.append(List.of(event));
         projection.saveProjection(account);
-        totalDeposits.add(command.amount().cents());
 
         StoredResponse response = new StoredResponse(
                 movementId,
@@ -147,7 +149,21 @@ public class CreditAccountUseCase {
                         command.recordedAt(),
                         command.idempotencyKey())));
 
+        // Last statements: every credit and debit queues on this row until the commit (ADR-010)
+        long lockedTotal = totalDeposits.lockAndGetTotalCents();
+        if (breachOf(balanceBefore, command, lockedTotal, inForce).isPresent()) {
+            // The deposits changed since the first check: roll back, the retry rejects and records the breach
+            throw new ConcurrencyFailureException("Total deposits changed during the credit");
+        }
+        totalDeposits.add(command.amount().cents());
+
         return toResult(response);
+    }
+
+    private Optional<LimitBreachDetected> breachOf(
+            long balance, CreditAccountCommand command, long total, RegulatoryParameterSet inForce) {
+        return limits.evaluateCredit(balance, command.amount().cents(), total, inForce)
+                .breach();
     }
 
     private void rejectBreach(CreditAccountCommand command, LimitBreachDetected breach, Instant now) {

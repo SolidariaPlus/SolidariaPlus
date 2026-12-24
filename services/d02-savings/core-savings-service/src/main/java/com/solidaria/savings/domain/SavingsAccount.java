@@ -20,6 +20,7 @@ import com.solidaria.savings.domain.exception.InsufficientAvailableBalanceExcept
 import com.solidaria.savings.domain.exception.InvalidAccountStateException;
 import com.solidaria.savings.domain.exception.NegativeBalanceException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -52,6 +53,27 @@ public class SavingsAccount {
         this.version = 0;
         this.status = AccountStatus.PENDING;
         this.holds = new LinkedHashMap<>();
+    }
+
+    /** Current state as stored by the projection; equivalent to replaying the stream up to {@code version}. */
+    public static SavingsAccount restore(
+            String accountId,
+            String memberId,
+            MoneyCents balance,
+            MoneyCents held,
+            AccountStatus status,
+            int version,
+            List<Hold> holds) {
+        SavingsAccount account = new SavingsAccount();
+        account.accountId = accountId;
+        account.memberId = memberId;
+        account.balanceCents = balance;
+        account.heldCents = held;
+        account.availableCents = balance.subtract(held);
+        account.status = status;
+        account.version = version;
+        holds.forEach(hold -> account.holds.put(hold.holdId(), hold));
+        return account;
     }
 
     // --- Getters ---

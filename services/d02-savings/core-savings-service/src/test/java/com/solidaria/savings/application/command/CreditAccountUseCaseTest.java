@@ -22,15 +22,19 @@ import com.solidaria.savings.application.port.output.AccountEventStorePort;
 import com.solidaria.savings.application.port.output.AccountProjectionPort;
 import com.solidaria.savings.application.port.output.OutboxPort;
 import com.solidaria.savings.application.port.output.TotalDepositsControlPort;
+import com.solidaria.savings.domain.AccountStatus;
 import com.solidaria.savings.domain.MoneyCents;
+import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.service.EventReplayRebuilder;
 import com.solidaria.savings.domain.service.PrudentialLimitEvaluator;
 import com.solidaria.savings.support.ApplicationFixtures;
 import com.solidaria.savings.support.ApplicationFixtures.InMemoryIdempotencyStore;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.ConcurrencyFailureException;
 
 class CreditAccountUseCaseTest {
 
@@ -149,6 +153,28 @@ class CreditAccountUseCaseTest {
         verify(projection, never()).saveProjection(any());
         verify(totalDeposits, never()).add(anyLong());
         assertThat(idempotency.size()).isZero();
+    }
+
+    @Test
+    void theCurrentStateIsUsedWithoutReplayingTheHistory() {
+        SavingsAccount current = SavingsAccount.restore(
+                ACCOUNT, MEMBER, MoneyCents.of(5_000), MoneyCents.of(0), AccountStatus.ACTIVE, 2, List.of());
+        when(projection.loadCurrent(ACCOUNT)).thenReturn(Optional.of(current));
+
+        useCase.execute(credit("key-current", 1_000));
+
+        verify(eventStore, never()).loadEvents(ACCOUNT);
+        assertThat(current.getBalanceCents()).isEqualTo(MoneyCents.of(6_000));
+    }
+
+    @Test
+    void depositsThatShrinkBetweenTheChecksRollTheCreditBack() {
+        when(totalDeposits.totalCents()).thenReturn(100_000_000L);
+        when(totalDeposits.lockAndGetTotalCents()).thenReturn(12_000_000L);
+
+        assertThatThrownBy(() -> useCase.execute(credit("key-race", 900_000)))
+                .isInstanceOf(ConcurrencyFailureException.class);
+        verify(totalDeposits, never()).add(anyLong());
     }
 
     @Test

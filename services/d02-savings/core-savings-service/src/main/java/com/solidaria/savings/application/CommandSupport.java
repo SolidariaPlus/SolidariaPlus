@@ -3,6 +3,7 @@ package com.solidaria.savings.application;
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
 import com.solidaria.savings.application.port.output.AccountEventStorePort;
+import com.solidaria.savings.application.port.output.AccountProjectionPort;
 import com.solidaria.savings.application.port.output.IdempotencyStorePort;
 import com.solidaria.savings.domain.SavingsAccount;
 import com.solidaria.savings.domain.event.DomainEvent;
@@ -57,7 +58,16 @@ public final class CommandSupport {
     }
 
     /** Replays the account's events; an account without events does not exist. */
-    public static SavingsAccount load(AccountEventStorePort eventStore, EventReplayRebuilder replay, String accountId) {
+    public static SavingsAccount load(
+            AccountProjectionPort projection,
+            AccountEventStorePort eventStore,
+            EventReplayRebuilder replay,
+            String accountId) {
+        // Replaying costs more with every movement: only when the projection cannot be trusted
+        Optional<SavingsAccount> current = projection.loadCurrent(accountId);
+        if (current.isPresent()) {
+            return current.get();
+        }
         List<DomainEvent> events = eventStore.loadEvents(accountId);
         if (events.isEmpty()) {
             throw new SavingsApplicationException(Kind.ACCOUNT_NOT_FOUND, "Account not found: " + accountId);

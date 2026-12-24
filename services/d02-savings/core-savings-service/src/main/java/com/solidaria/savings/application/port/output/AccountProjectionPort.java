@@ -16,6 +16,9 @@ public interface AccountProjectionPort {
      */
     boolean lockForUpdate(String accountId);
 
+    /** The account with its holds, or empty if the projection is missing or behind the event stream. */
+    Optional<SavingsAccount> loadCurrent(String accountId);
+
     Optional<AccountProjectionView> findByAccountId(String accountId);
 
     Optional<AccountProjectionView> findByMemberId(String memberId);

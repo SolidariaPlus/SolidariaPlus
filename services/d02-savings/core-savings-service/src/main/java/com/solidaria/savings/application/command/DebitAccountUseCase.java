@@ -92,7 +92,7 @@ public class DebitAccountUseCase {
             return toResult(stored.get());
         }
 
-        SavingsAccount account = CommandSupport.load(eventStore, replay, command.accountId());
+        SavingsAccount account = CommandSupport.load(projection, eventStore, replay, command.accountId());
         if (account.getMemberId() != null && !account.getMemberId().equals(command.memberId())) {
             throw new SavingsApplicationException(Kind.VALIDATION_FAILED, "Account does not belong to the member");
         }
@@ -127,7 +127,6 @@ public class DebitAccountUseCase {
 
         eventStore.append(List.of(event));
         projection.saveProjection(account);
-        totalDeposits.add(-command.amount().cents());
 
         StoredResponse response = new StoredResponse(
                 movementId,
@@ -154,6 +153,9 @@ public class DebitAccountUseCase {
                         command.accountId(),
                         command.recordedAt(),
                         command.idempotencyKey())));
+
+        // Last statement: the global row stays locked only until the commit
+        totalDeposits.add(-command.amount().cents());
 
         return toResult(response);
     }

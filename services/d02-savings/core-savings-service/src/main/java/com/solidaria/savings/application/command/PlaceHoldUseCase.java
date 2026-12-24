@@ -85,7 +85,7 @@ public class PlaceHoldUseCase {
                     stored.get().message());
         }
 
-        SavingsAccount account = CommandSupport.load(eventStore, replay, command.accountId());
+        SavingsAccount account = CommandSupport.load(projection, eventStore, replay, command.accountId());
         if (account.getMemberId() != null && !account.getMemberId().equals(command.memberId())) {
             throw new SavingsApplicationException(Kind.VALIDATION_FAILED, "Account does not belong to the member");
         }

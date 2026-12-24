@@ -30,7 +30,9 @@ import com.solidaria.savings.domain.event.AccountDebitedEvent;
 import com.solidaria.savings.domain.event.AccountOpenedEvent;
 import com.solidaria.savings.domain.event.DomainEvent;
 import com.solidaria.savings.domain.event.HoldPlacedEvent;
+import com.solidaria.savings.domain.event.HoldReleasedEvent;
 import com.solidaria.savings.domain.event.InterestCreditedEvent;
+import com.solidaria.savings.domain.service.EventReplayRebuilder;
 import com.solidaria.savings.support.SavingsTestContext;
 import java.time.Duration;
 import java.time.Instant;
@@ -105,6 +107,36 @@ class JdbcAdaptersIntegrationTest {
         assertThat(byAccount.version()).isEqualTo(2);
         assertThat(projection.findByMemberId(member)).contains(byAccount);
         assertThat(projection.findByAccountId(id())).isEmpty();
+    }
+
+    @Test
+    void theCurrentStateIsLoadedOnlyWhileItMatchesTheStream() {
+        String account = id();
+        String member = id();
+        String holdId = id();
+        HoldPort holds = ctx.bean(HoldPort.class);
+        SavingsAccount state = openAccount(account, member, 5_000);
+        AccountOpenedEvent opened =
+                new AccountOpenedEvent(account, member, MoneyCents.of(5_000), "USD", T0, AccountStatus.ACTIVE);
+        HoldPlacedEvent placed = new HoldPlacedEvent(
+                account, member, holdId, HoldType.DISBURSEMENT, MoneyCents.of(1_200), null, "LOAN", id(), T0);
+        state.apply(placed);
+        ctx.transaction().executeWithoutResult(s -> {
+            events.append(List.of(opened, placed));
+            projection.saveProjection(state);
+            holds.save(new Hold(holdId, account, HoldType.DISBURSEMENT, MoneyCents.of(1_200), null));
+        });
+
+        SavingsAccount loaded = projection.loadCurrent(account).orElseThrow();
+        assertThat(loaded)
+                .usingRecursiveComparison()
+                .isEqualTo(new EventReplayRebuilder().rebuild(events.loadEvents(account)));
+
+        // An event the projection has not applied yet: the stream has to be replayed
+        ctx.transaction()
+                .executeWithoutResult(s -> events.append(
+                        List.of(new HoldReleasedEvent(account, member, holdId, MoneyCents.of(1_200), T0))));
+        assertThat(projection.loadCurrent(account)).isEmpty();
     }
 
     @Test

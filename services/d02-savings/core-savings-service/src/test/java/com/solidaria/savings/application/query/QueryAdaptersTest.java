@@ -180,7 +180,7 @@ class QueryAdaptersTest {
     void anAccountWithoutEventsDoesNotExist() {
         when(eventStore.loadEvents("none")).thenReturn(List.of());
 
-        assertThatThrownBy(() -> CommandSupport.load(eventStore, new EventReplayRebuilder(), "none"))
+        assertThatThrownBy(() -> CommandSupport.load(projection, eventStore, new EventReplayRebuilder(), "none"))
                 .isInstanceOfSatisfying(
                         SavingsApplicationException.class,
                         e -> assertThat(e.kind()).isEqualTo(Kind.ACCOUNT_NOT_FOUND));
