@@ -28,6 +28,10 @@ For MS-01, `ci.yml` also runs `member-eligibility.js` against a local stack
 (`services/d01-membership/member-management-service/postman/run.sh load`), and `deploy-qa.yml` runs a
 short pass (20 req/s for 60 s) after deploying it, when the load member below is configured.
 
+For MS-03, `load-ms03` of `ci.yml` uses a local stack on a GitHub runner, not QA. `deploy-qa.yml` runs a short
+pass of `core-savings-statement.js` (20 req/s for 60 s) against QA-A2 when `LOAD_MEMBER_NUMBER`,
+`LOAD_MEMBER_PASSWORD` and `LOAD_ACCOUNT_ID` are set.
+
 The `LoadTest` workflow runs the full load in QA only, from the runner of the account. It needs the secrets
 `LOAD_MEMBER_NUMBER` and `LOAD_MEMBER_PASSWORD` and the variable `LOAD_MEMBER_ID` in the `qa` environment: an
 activated member of QA.

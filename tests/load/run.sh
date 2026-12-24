@@ -9,8 +9,8 @@
 #   tests/load/run.sh qa <identity-access|member-eligibility|both>          on the runner of A1
 #   tests/load/run.sh qa <core-savings-statement|core-savings-grpc|savings> on the runner of A2
 #
-# Slot A2 reads its own API and secrets. MS-17 lives in A1, so its public origin (AUTH_ORIGIN) and
-# the private address of the gRPC port (GRPC_ADDR) come from the environment of the job.
+# Slot A2 reads its own API and secrets. The private address of the gRPC port (GRPC_ADDR) comes from
+# the environment of the job.
 set -euo pipefail
 ENVIRONMENT="$1"
 WHICH="${2:-both}"
@@ -19,20 +19,26 @@ case "$ENVIRONMENT:$WHICH" in
   *) echo "Load tests run in QA; Production takes only identity-access"; exit 1 ;;
 esac
 
-BASE_URL="$(aws ssm get-parameter --name "/solidaria/${ENVIRONMENT}/a1/platform/http-api-endpoint" \
-  --query Parameter.Value --output text)"
-ORIGIN_VERIFY="$(aws secretsmanager get-secret-value --secret-id "/solidaria/${ENVIRONMENT}/edge/origin-verify" \
-  --query SecretString --output text 2>/dev/null || true)"
-export BASE_URL ORIGIN_VERIFY
-
 case "$WHICH" in
   core-savings-* | savings) SLOT=a2 ;;
   *) SLOT=a1 ;;
 esac
 
+# Each account reads its own API and secrets.
+BASE_URL="$(aws ssm get-parameter --name "/solidaria/${ENVIRONMENT}/${SLOT}/platform/http-api-endpoint" \
+  --query Parameter.Value --output text)"
+ORIGIN_VERIFY="$(aws secretsmanager get-secret-value --secret-id "/solidaria/${ENVIRONMENT}/edge/origin-verify" \
+  --query SecretString --output text 2>/dev/null || true)"
+export BASE_URL ORIGIN_VERIFY
+
 if [ "$SLOT" = a2 ]; then
   : "${ACCOUNT_ID:?ACCOUNT_ID (savings account with funds) is required}"
-  : "${AUTH_ORIGIN:?AUTH_ORIGIN (public origin of MS-17 in A1) is required}"
+  # MS-17 lives in A1; Terraform of A2 publishes its public origin.
+  AUTH_ORIGIN="${AUTH_ORIGIN:-$(aws ssm get-parameter --name "/solidaria/${ENVIRONMENT}/core-savings-service/identity/origin" \
+    --query Parameter.Value --output text)}"
+  PERIOD_START="${PERIOD_START:-$(date -u +%Y-%m-01)}"
+  PERIOD_END="${PERIOD_END:-$(date -u +%Y-%m-%d)}"
+  export PERIOD_START PERIOD_END
   # Credentials of the M2M client, copied by hand into the secret of the service (see envs/<env>/a2).
   m2m="$(aws secretsmanager get-secret-value --secret-id "/solidaria/${ENVIRONMENT}/core-savings-service/m2m-client" \
     --query SecretString --output text)"
@@ -56,6 +62,7 @@ for script in "${scripts[@]}"; do
   # Values are passed by name so that they never appear in the command line.
   docker run --rm -v "$PWD:/w" -w /w \
     -e BASE_URL -e ORIGIN_VERIFY -e RATE -e DURATION -e PROFILE -e MEMBER_NUMBER -e MEMBER_PASSWORD -e MEMBER_ID \
+    -e VUS -e MAX_VUS -e PERIOD_START -e PERIOD_END \
     -e AUTH_ORIGIN -e M2M_CLIENT_ID -e M2M_CLIENT_SECRET -e ACCOUNT_ID -e GRPC_ADDR \
     grafana/k6:1.0.0 run --include-system-env-vars --summary-export "k6-report/${script}.json" "tests/load/${script}.js" || status=1
 done
