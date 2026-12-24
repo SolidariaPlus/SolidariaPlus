@@ -31,6 +31,8 @@ export {
   ShieldIcon,
 } from "./components/icons";
 export type { IconProps } from "./components/icons";
+export { LoadingBlock } from "./components/LoadingBlock";
+export type { LoadingBlockProps } from "./components/LoadingBlock";
 export { NoticeBanner } from "./components/NoticeBanner";
 export type { NoticeBannerProps, NoticeTone } from "./components/NoticeBanner";
 export { PasswordChecklist } from "./components/PasswordChecklist";

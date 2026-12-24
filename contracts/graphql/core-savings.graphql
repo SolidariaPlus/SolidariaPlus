@@ -81,13 +81,23 @@ type SavingsAccount {
   status: SavingsAccountStatus!
   currencyCode: String!
   openedAt: DateTime!
+  balance: Cents!
+  availableBalance: Cents!
+  heldBalance: Cents!
   rn0215Disclosure: RN0215Disclosure!
   n09Disclosure: N09Disclosure!
   n11Disclosure: N11Disclosure!
 }
 
+enum MovementType {
+  CREDIT
+  DEBIT
+  INTEREST
+}
+
 type AccountMovement {
   movementId: UUID!
+  type: MovementType!
   recordedAt: DateTime!
   amount: Cents!
   currencyCode: String!
@@ -126,6 +136,9 @@ type RebuildAccountProjectionPayload {
 
 type Query {
   savingsAccount(accountId: UUID!): SavingsAccount
+  "Account of the member in the caller's token (claim mid)."
+  mySavingsAccount: SavingsAccount
+  savingsAccountByMember(memberId: UUID!): SavingsAccount
   accountStatement(input: AccountStatementInput!): AccountStatement
 }
 

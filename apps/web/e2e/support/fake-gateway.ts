@@ -1,4 +1,4 @@
-// Stands in for the API Gateway: just enough of MS-17 and MS-01 to drive the web client.
+// Stands in for the API Gateway: just enough of MS-17, MS-01 and MS-03 to drive the web client.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 export const GATEWAY_PORT = 5198;
@@ -15,7 +15,7 @@ const member = {
   bondType: "FAMILY_GROUP",
   status: "ACTIVE",
   admissionDate: "2026-11-01",
-  certificateNumber: "C-7",
+  certificateNumber: 7,
   registeredAt: "2026-11-01T15:00:00Z",
   eligibility: {
     canTransact: true,
@@ -26,6 +26,68 @@ const member = {
   },
 };
 
+const account = {
+  accountId: "3f2a1c9e-0000-3000-8000-000000ab12cd",
+  status: "ACTIVE",
+  currencyCode: "USD",
+  openedAt: "2026-11-01T15:00:00Z",
+  balance: 125_050,
+  availableBalance: 95_050,
+  heldBalance: 30_000,
+};
+
+const movement = (id: number, type: string, amount: number, day: string, code: string) => ({
+  movementId: `0193a1b2-0000-7000-8000-00000000010${id}`,
+  type,
+  recordedAt: `${day}T15:00:00Z`,
+  amount,
+  descriptionCode: code,
+});
+
+const statement = {
+  openingBalance: 100_000,
+  closingBalance: 125_050,
+  movements: [
+    movement(1, "CREDIT", 40_000, "2026-12-02", "TELLER_DEPOSIT"),
+    movement(2, "DEBIT", -15_000, "2026-12-09", "TELLER_WITHDRAWAL"),
+    movement(3, "INTEREST", 50, "2026-12-15", "MONTHLY_INTEREST"),
+  ],
+};
+
+/** The session cookie carries the role that signed in; the teller is the default. */
+function roleOf(request: IncomingMessage): string | undefined {
+  return new RegExp(`${SESSION_COOKIE}=([A-Z_]+)`).exec(request.headers.cookie ?? "")?.[1];
+}
+
+async function queryOf(request: IncomingMessage): Promise<string> {
+  let body = "";
+  for await (const chunk of request) body += String(chunk);
+  return (JSON.parse(body || "{}") as { query?: string }).query ?? "";
+}
+
+function membershipData(query: string): object {
+  if (query.includes("query Me ")) return { me: member };
+  if (query.includes("query Member(")) return { member };
+  const count = { totalCount: 1 };
+  if (query.includes("MemberCounts")) return { pending: count, active: count, suspended: count };
+  return {
+    members: {
+      totalCount: 1,
+      pageInfo: { hasNextPage: false, endCursor: null },
+      edges: [{ node: member }],
+    },
+  };
+}
+
+function savingsData(query: string): object {
+  if (query.includes("accountStatement")) return { accountStatement: statement };
+  if (query.includes("mySavingsAccount")) return { mySavingsAccount: account };
+  if (query.includes("rebuildAccountProjection")) {
+    return { rebuildAccountProjection: { accepted: true, error: null } };
+  }
+  return { savingsAccountByMember: account };
+}
+
 export async function startFakeGateway() {
   let nonce = "";
   let state = "";
@@ -35,39 +97,45 @@ export async function startFakeGateway() {
     response.end(body ? JSON.stringify(body) : undefined);
   };
 
-  const server = createServer((request: IncomingMessage, response) => {
+  const server = createServer(async (request: IncomingMessage, response) => {
     const url = new URL(request.url ?? "/", `http://127.0.0.1:${GATEWAY_PORT}`);
 
     if (url.pathname === "/auth/oauth2/authorize") {
       nonce = url.searchParams.get("nonce") ?? "";
       state = url.searchParams.get("state") ?? "";
       response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      response.end('<!doctype html><a href="/auth/login">Entrar</a>');
+      response.end(
+        '<!doctype html><a href="/auth/login">Entrar</a> ' +
+          '<a href="/auth/login?as=MEMBER">Soy socio</a> ' +
+          '<a href="/auth/login?as=BOARD">Soy de la junta</a>',
+      );
     } else if (url.pathname === "/auth/login") {
       const redirect = new URL(ALLOWED_REDIRECT_URI);
       redirect.searchParams.set("code", "code-1");
       redirect.searchParams.set("state", state);
       response.writeHead(302, {
         location: redirect.toString(),
-        "set-cookie": `${SESSION_COOKIE}=1; Path=/; HttpOnly`,
+        "set-cookie": `${SESSION_COOKIE}=${url.searchParams.get("as") ?? "TELLER"}; Path=/; HttpOnly`,
       });
       response.end();
     } else if (url.pathname === "/auth/oauth2/token") {
       // A visitor without a session cannot refresh one.
-      if (!request.headers.cookie?.includes(`${SESSION_COOKIE}=1`)) {
+      const role = roleOf(request);
+      if (!role) {
         reply(response, 400, { error: "invalid_grant" });
         return;
       }
       const now = Math.floor(Date.now() / 1000);
       reply(response, 200, {
         access_token: jwt({
-          sub: "teller-1",
-          roles: ["TELLER"],
+          sub: `${role.toLowerCase()}-1`,
+          roles: [role],
+          ...(role === "MEMBER" ? { mid: member.memberId } : {}),
           auth_time: now,
           exp: now + 600,
           sid: "s-1",
         }),
-        id_token: jwt({ sub: "teller-1", nonce }),
+        id_token: jwt({ sub: `${role.toLowerCase()}-1`, nonce }),
         token_type: "Bearer",
         expires_in: 600,
       });
@@ -75,15 +143,10 @@ export async function startFakeGateway() {
       response.writeHead(204, { "set-cookie": `${SESSION_COOKIE}=; Path=/; Max-Age=0` });
       response.end();
     } else if (url.pathname === "/api/membership/member-management/graphql") {
-      reply(response, 200, {
-        data: {
-          members: {
-            totalCount: 1,
-            pageInfo: { hasNextPage: false, endCursor: null },
-            edges: [{ node: member }],
-          },
-        },
-      });
+      reply(response, 200, { data: membershipData(await queryOf(request)) });
+    } else if (url.pathname === "/graphql") {
+      // The dev server strips /api/savings/core-savings, like a local MS-03.
+      reply(response, 200, { data: savingsData(await queryOf(request)) });
     } else {
       reply(response, 404);
     }

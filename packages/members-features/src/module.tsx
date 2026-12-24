@@ -5,13 +5,14 @@ import {
   type AppModule,
   type HomeContext,
 } from "@solidariaplus/app-features";
+import type { ComponentType } from "react";
 import type { MemberManagementApi } from "@solidariaplus/member-api";
 import { ActionCard } from "@solidariaplus/ui";
 import { Link as RouterLink, Route } from "react-router";
 import { CAN_LIST_MEMBERS, CAN_REGISTER_CANDIDATES, CAN_VIEW_MEMBER } from "./access";
 import { MemberCountsSection, MyMembershipSection } from "./HomeSections";
 import { MemberApiProvider } from "./MemberApiContext";
-import { MemberDetailPage } from "./MemberDetailPage";
+import { MemberDetailPage, type MemberPanelProps } from "./MemberDetailPage";
 import { MembersPage } from "./MembersPage";
 import { RegisterCandidatePage } from "./RegisterCandidatePage";
 
@@ -53,7 +54,10 @@ function MemberCards({ claims, shownRoles }: HomeContext) {
 }
 
 /** The member register: list, detail, candidate registration and the member's own membership (MS-01). */
-export function createMembersModule(api: MemberManagementApi): AppModule {
+export function createMembersModule(
+  api: MemberManagementApi,
+  { MemberPanel }: { readonly MemberPanel?: ComponentType<MemberPanelProps> } = {},
+): AppModule {
   return {
     id: "members",
     Provider: ({ children }) => <MemberApiProvider api={api}>{children}</MemberApiProvider>,
@@ -79,7 +83,7 @@ export function createMembersModule(api: MemberManagementApi): AppModule {
           path="/members/:memberId"
           element={
             <RequireAuth requirement={CAN_VIEW_MEMBER}>
-              <MemberDetailPage />
+              <MemberDetailPage {...(MemberPanel ? { Panel: MemberPanel } : {})} />
             </RequireAuth>
           }
         />
@@ -87,5 +91,7 @@ export function createMembersModule(api: MemberManagementApi): AppModule {
     ),
     HomeSections: MemberSections,
     HomeCards: MemberCards,
+    navItems: (claims) =>
+      satisfies(claims, CAN_LIST_MEMBERS) ? [{ label: "Socios", to: "/members" }] : [],
   };
 }

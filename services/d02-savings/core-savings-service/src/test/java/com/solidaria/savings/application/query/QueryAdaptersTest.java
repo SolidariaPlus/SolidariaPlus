@@ -101,6 +101,28 @@ class QueryAdaptersTest {
     }
 
     @Test
+    void theAccountOfAMemberCarriesItsBalances() {
+        var view = projection.findByAccountId(ACCOUNT);
+        when(projection.findByMemberId("mem")).thenReturn(view);
+
+        var dto = new GetSavingsAccountUseCase(projection).executeByMember("mem");
+
+        assertThat(dto.balanceCents()).isEqualTo(9_000);
+        assertThat(dto.availableCents()).isEqualTo(7_000);
+        assertThat(dto.heldCents()).isEqualTo(2_000);
+    }
+
+    @Test
+    void aMemberWithoutAccountIsNotFound() {
+        when(projection.findByMemberId("nobody")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> new GetSavingsAccountUseCase(projection).executeByMember("nobody"))
+                .isInstanceOfSatisfying(
+                        SavingsApplicationException.class,
+                        e -> assertThat(e.kind()).isEqualTo(Kind.ACCOUNT_NOT_FOUND));
+    }
+
+    @Test
     void aMissingSavingsAccountIsNotFound() {
         when(projection.findByAccountId("missing")).thenReturn(Optional.empty());
 

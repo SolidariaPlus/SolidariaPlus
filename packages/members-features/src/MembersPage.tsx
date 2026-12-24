@@ -15,13 +15,19 @@ import { BOND_TYPES, MEMBER_STATUSES, type MemberQuery } from "@solidariaplus/me
 import { BackLink, FormField, SurfaceCard } from "@solidariaplus/ui";
 import { useCallback, useState, type FormEvent } from "react";
 import { Link as RouterLink, useSearchParams } from "react-router";
-import { AppShell, PageTitle, formatDate, satisfies, useAuth } from "@solidariaplus/app-features";
+import {
+  AppShell,
+  PageTitle,
+  formatDate,
+  satisfies,
+  useAuth,
+  useRemote,
+} from "@solidariaplus/app-features";
 import { CAN_REGISTER_CANDIDATES } from "./access";
 import { LoadError, Loading, MemberStatusChip } from "./components";
 import { BOND_TYPE_LABELS, STATUS_LABELS } from "./labels";
 import { useMemberApi } from "./MemberApiContext";
 import { SelectField } from "./SelectField";
-import { useRemote } from "./useRemote";
 
 export function MembersPage() {
   const { claims } = useAuth();
@@ -145,10 +151,13 @@ function MemberResults({ query }: { readonly query: MemberQuery }) {
     () => api.listMembers({ status, bondType, memberNumber, after }),
     [api, status, bondType, memberNumber, after],
   );
-  const { data, error, loading, reload } = useRemote(load);
+  const { data, error, reload } = useRemote(
+    load,
+    `members:list:${[status, bondType, memberNumber, after].join("|")}`,
+  );
 
   if (error) return <LoadError error={error} onRetry={reload} />;
-  if (loading || !data) return <Loading label="Cargando socios…" />;
+  if (!data) return <Loading label="Cargando socios…" height={280} />;
   if (data.members.length === 0) {
     return (
       <SurfaceCard dashed>

@@ -1,5 +1,5 @@
 import type { AuthClaims } from "@solidariaplus/auth";
-import type { ComponentType, ReactNode } from "react";
+import { createContext, type ComponentType, type ReactNode } from "react";
 
 /** What a module needs to decide what it adds to a home page. */
 export interface HomeContext {
@@ -8,6 +8,14 @@ export interface HomeContext {
   readonly shownRoles: readonly string[];
   readonly dashboardRole: string | undefined;
 }
+
+export interface NavItem {
+  readonly label: string;
+  readonly to: string;
+}
+
+/** The modules of the client, for the navigation bar of the shell. */
+export const ModulesContext = createContext<readonly AppModule[]>([]);
 
 /**
  * A domain of the application. A client lists the modules it ships in one place, so a release can
@@ -23,6 +31,8 @@ export interface AppModule {
   readonly HomeSections?: ComponentType<HomeContext>;
   /** Cards of the home page. */
   readonly HomeCards?: ComponentType<HomeContext>;
+  /** Entries of the navigation bar for the signed-in user. */
+  readonly navItems?: (claims: AuthClaims | undefined) => readonly NavItem[];
 }
 
 export function ModuleProviders({
@@ -32,8 +42,14 @@ export function ModuleProviders({
   readonly modules: readonly AppModule[];
   readonly children: ReactNode;
 }) {
-  return modules.reduceRight<ReactNode>(
-    (inner, { id, Provider }) => <Provider key={id}>{inner}</Provider>,
-    children,
+  return (
+    <ModulesContext value={modules}>
+      {modules.reduceRight<ReactNode>(
+        (inner, { id, Provider }) => (
+          <Provider key={id}>{inner}</Provider>
+        ),
+        children,
+      )}
+    </ModulesContext>
   );
 }

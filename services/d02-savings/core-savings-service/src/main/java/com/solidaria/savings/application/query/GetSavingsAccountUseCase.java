@@ -1,5 +1,6 @@
 package com.solidaria.savings.application.query;
 
+import com.solidaria.savings.application.AccountProjectionView;
 import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.exception.SavingsApplicationException.Kind;
 import com.solidaria.savings.application.port.output.AccountProjectionPort;
@@ -29,6 +30,9 @@ public class GetSavingsAccountUseCase {
             String status,
             String currencyCode,
             Instant openedAt,
+            long balanceCents,
+            long availableCents,
+            long heldCents,
             StatutoryDisclosure rn0215Disclosure,
             StatutoryDisclosure n09Disclosure,
             StatutoryDisclosure n11Disclosure) {}
@@ -37,19 +41,33 @@ public class GetSavingsAccountUseCase {
     public SavingsAccountDto execute(GetSavingsAccountQuery query) {
         return projection
                 .findByAccountId(query.accountId())
-                .map(account -> {
-                    Instant now = Instant.now();
-                    return new SavingsAccountDto(
-                            account.accountId(),
-                            account.memberId(),
-                            account.status(),
-                            CURRENCY,
-                            account.openedAt(),
-                            new StatutoryDisclosure("RN-02-15", "1.0", now, true),
-                            new StatutoryDisclosure("N-09", "1.0", now, true),
-                            new StatutoryDisclosure("N-11", "1.0", now, true));
-                })
+                .map(GetSavingsAccountUseCase::toDto)
                 .orElseThrow(() -> new SavingsApplicationException(
                         Kind.ACCOUNT_NOT_FOUND, "Account not found: " + query.accountId()));
+    }
+
+    @Transactional(readOnly = true)
+    public SavingsAccountDto executeByMember(String memberId) {
+        return projection
+                .findByMemberId(memberId)
+                .map(GetSavingsAccountUseCase::toDto)
+                .orElseThrow(() ->
+                        new SavingsApplicationException(Kind.ACCOUNT_NOT_FOUND, "The member has no savings account"));
+    }
+
+    private static SavingsAccountDto toDto(AccountProjectionView account) {
+        Instant now = Instant.now();
+        return new SavingsAccountDto(
+                account.accountId(),
+                account.memberId(),
+                account.status(),
+                CURRENCY,
+                account.openedAt(),
+                account.balanceCents(),
+                account.availableCents(),
+                account.heldCents(),
+                new StatutoryDisclosure("RN-02-15", "1.0", now, true),
+                new StatutoryDisclosure("N-09", "1.0", now, true),
+                new StatutoryDisclosure("N-11", "1.0", now, true));
     }
 }

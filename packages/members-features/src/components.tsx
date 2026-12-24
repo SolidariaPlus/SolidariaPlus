@@ -1,6 +1,6 @@
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import { memberErrorMessage, type Member, type MemberStatus } from "@solidariaplus/member-api";
-import { NoticeBanner, SurfaceCard } from "@solidariaplus/ui";
+import { LoadingBlock, NoticeBanner, SurfaceCard } from "@solidariaplus/ui";
 import { useState, type ReactNode } from "react";
 import { formatDate, formatDateTime } from "@solidariaplus/app-features";
 import { BOND_TYPE_LABELS, formatBusinessDate, RESTRICTION_LABELS, STATUS_LABELS } from "./labels";
@@ -18,13 +18,7 @@ export function MemberStatusChip({ status }: { readonly status: MemberStatus }) 
   return <Chip size="small" color={STATUS_COLORS[status]} label={STATUS_LABELS[status]} />;
 }
 
-export function Loading({ label }: { readonly label: string }) {
-  return (
-    <Typography variant="body2" color="text.secondary" role="status">
-      {label}
-    </Typography>
-  );
-}
+export const Loading = LoadingBlock;
 
 export function LoadError({
   error,
