@@ -37,6 +37,10 @@ dependencies {
     // Same release as the grpc-core that the Spring Boot BOM resolves; an older transport fails at start-up
     runtimeOnly("io.grpc:grpc-netty-shaded:1.84.1")
     compileOnly("javax.annotation:javax.annotation-api:1.3.2")
+    constraints {
+        // CVE-2026-102554: grpc-services still brings 33.6.0
+        implementation("com.google.guava:guava:33.7.2-jre")
+    }
 
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.kafka)
