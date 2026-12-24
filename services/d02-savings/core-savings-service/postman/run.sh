@@ -148,7 +148,8 @@ if [ "$MODE" = load ]; then
   # Writes of one account are serialized: the writes go to several accounts, as the members do.
   # The queried account takes none, so the size of its statement does not depend on the load.
   accounts="$other_account"
-  for _ in $(seq 1 "${LOAD_EXTRA_MEMBERS:-5}"); do
+  # 30 accounts: at 150 writes/s, 5 per second for each member
+  for _ in $(seq 1 "${LOAD_EXTRA_MEMBERS:-29}"); do
     accounts="$accounts,$(account_of "$(admit_member)")"
   done
   load_env=(-e GRPC_ADDR=host.docker.internal:9090 -e PLAINTEXT=true -e BASE_URL=http://host.docker.internal:8083

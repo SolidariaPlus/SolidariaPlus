@@ -14,6 +14,7 @@
 // debits (OPENING_CREDIT_CENTS is credited in setup). A call counts only if the movement comes back with an id;
 // INTERNAL, UNAVAILABLE, UNKNOWN and DATA_LOSS fail the run.
 import { check } from "k6";
+import exec from "k6/execution";
 import { Counter } from "k6/metrics";
 import grpc from "k6/net/grpc";
 import { accessToken, serviceToken } from "./lib/auth.js";
@@ -104,12 +105,14 @@ export default function () {
     client.connect(env("GRPC_ADDR"), { plaintext });
     connected = true;
   }
-  const isCredit = __ITER % 2 === 0;
+  // Counted over the whole test, not per VU, so every account gets the same share
+  const iteration = exec.scenario.iterationInTest;
+  const isCredit = iteration % 2 === 0;
   const rpc = isCredit ? "credit" : "debit";
   const method = isCredit ? "CreditAccount" : "DebitAccount";
   const response = client.invoke(
     `solidaria.savings.v1.CoreSavingsCommandService/${method}`,
-    request(amountCents, accountIds[Math.floor(__ITER / 2) % accountIds.length]),
+    request(amountCents, accountIds[Math.floor(iteration / 2) % accountIds.length]),
     params(rpc),
   );
   if (UNEXPECTED.includes(response.status)) {
