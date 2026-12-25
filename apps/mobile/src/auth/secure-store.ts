@@ -48,3 +48,6 @@ export const transactionStore: TransactionStore = {
     return JSON.parse(stored) as AuthorizationTransaction;
   },
 };
+
+/** Display preference of the member: whether amounts are hidden. */
+export const balanceHiddenStore: SecureValue = secureValue("solidaria.balance_hidden");

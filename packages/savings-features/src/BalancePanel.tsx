@@ -1,15 +1,12 @@
 import { Box, Stack, Typography } from "@mui/material";
-import { formatCents, formatDate } from "@solidariaplus/app-features";
-import type { AccountStatus, SavingsAccount } from "@solidariaplus/savings-api";
+import { formatDate } from "@solidariaplus/app-features";
+import {
+  ACCOUNT_STATUS_LABELS,
+  formatCents,
+  type SavingsAccount,
+} from "@solidariaplus/savings-api";
 import { colors, radii } from "@solidariaplus/ui/tokens";
 import type { ReactNode } from "react";
-
-const STATUS_LABELS: Readonly<Record<AccountStatus, string>> = {
-  PENDING: "Pendiente de activación",
-  ACTIVE: "Activa",
-  FROZEN: "Congelada",
-  CLOSED: "Cerrada",
-};
 
 function Figure({ term, value }: { readonly term: string; readonly value: string }) {
   return (
@@ -89,7 +86,7 @@ export function BalancePanel({
           <Figure term="Retenido" value={money(account.heldBalance)} />
         </Box>
         <Typography variant="body2" sx={{ color: colors.onNavyMuted }}>
-          Cuenta {STATUS_LABELS[account.status].toLowerCase()}, terminada en{" "}
+          Cuenta {ACCOUNT_STATUS_LABELS[account.status].toLowerCase()}, terminada en{" "}
           {account.accountId.slice(-6).toUpperCase()}, abierta el {formatDate(account.openedAt)}.
           {updating && " Actualizando…"}
         </Typography>
