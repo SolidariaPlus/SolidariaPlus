@@ -2,7 +2,13 @@
 spring:
   config:
     import:
+      - aws-secretsmanager:/solidaria/qa/interest-and-contributions-service/db?prefix=db.
+      - aws-secretsmanager:/solidaria/qa/interest-and-contributions-service/m2m-client?prefix=m2m.
+      - aws-parameterstore:/solidaria/qa/interest-and-contributions-service/rabbitmq/?prefix=rabbitmq.
       - aws-secretsmanager:/solidaria/qa/kafka/users/interest-and-contributions-service?prefix=kafka.
       - aws-parameterstore:/solidaria/qa/interest-and-contributions-service/kafka/?prefix=kafka.
       - aws-parameterstore:/solidaria/qa/interest-and-contributions-service/identity/?prefix=identity.
       - aws-parameterstore:/solidaria/qa/pki/?prefix=pki.
+  flyway:
+    # QA also loads the synthetic data
+    locations: classpath:db/migration,classpath:db/seed

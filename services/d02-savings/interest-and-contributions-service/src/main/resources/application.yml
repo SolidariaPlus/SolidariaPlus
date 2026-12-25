@@ -17,6 +17,17 @@ spring:
   grpc:
     server:
       port: ${GRPC_SERVER_PORT:9090}
+    client:
+      channels:
+        core-savings:
+          # MS-03 in the same cluster
+          address: ${CORE_SAVINGS_GRPC_ADDRESS:localhost:9090}
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/interest_contributions}
+    username: ${DB_USERNAME:interest_and_contributions_service}
+    password: ${DB_PASSWORD:}
+  flyway:
+    locations: classpath:db/migration
   batch:
     job:
       # Only the CronJobs run a job (helm/values.yaml)
@@ -75,8 +86,15 @@ logging:
 solidaria:
   contributions:
     inbound:
-      # Turned on in KAN-149, with the adapters the use cases need
-      enabled: false
+      enabled: true
+    core-savings:
+      # Longest a page of balances of MS-03 may take (ADR-011)
+      deadline: 5s
+    m2m:
+      # MS-17 client credentials, for MS-03 and RabbitMQ
+      token-uri: ${M2M_TOKEN_URI:http://localhost:8097/auth/oauth2/token}
+      client-id: ${M2M_CLIENT_ID:solidaria-services}
+      client-secret: ${M2M_CLIENT_SECRET:local-services-secret}
   security:
     jwk-set-uri: ${SOLIDARIA_SECURITY_JWK_SET_URI:http://localhost:8080/oauth2/jwks}
     audience: solidaria-api

@@ -2,6 +2,9 @@
 spring:
   config:
     import:
+      - aws-secretsmanager:/solidaria/prod/interest-and-contributions-service/db?prefix=db.
+      - aws-secretsmanager:/solidaria/prod/interest-and-contributions-service/m2m-client?prefix=m2m.
+      - aws-parameterstore:/solidaria/prod/interest-and-contributions-service/rabbitmq/?prefix=rabbitmq.
       - aws-secretsmanager:/solidaria/prod/kafka/users/interest-and-contributions-service?prefix=kafka.
       - aws-parameterstore:/solidaria/prod/interest-and-contributions-service/kafka/?prefix=kafka.
       - aws-parameterstore:/solidaria/prod/interest-and-contributions-service/identity/?prefix=identity.

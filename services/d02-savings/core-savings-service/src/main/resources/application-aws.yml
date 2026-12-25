@@ -41,5 +41,7 @@ savings:
     auth: oauth2
     oauth2:
       token-uri: ${identity.origin}/auth/oauth2/token
+      # The only scope MS-17 issues to services; the broker maps it to permissions
+      scope: solidaria.internal
       client-id: ${m2m.clientId}
       client-secret: ${m2m.clientSecret}

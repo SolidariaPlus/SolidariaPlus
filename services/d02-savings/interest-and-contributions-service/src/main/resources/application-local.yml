@@ -1,9 +1,44 @@
-# Localhost: MS-17 on the workstation (./gradlew :identity-access-service:bootRun)
+# Localhost: the stores and brokers of compose.yaml and MS-17 on the workstation
+# (./gradlew :identity-access-service:bootRun). LocalStack holds the secrets.
 spring:
+  config:
+    import:
+      - aws-secretsmanager:/solidaria/local/interest-and-contributions-service/db?prefix=db.
+      - aws-secretsmanager:/solidaria/local/kafka/users/interest-and-contributions-service?prefix=kafka.
+  cloud:
+    aws:
+      endpoint: http://localhost:4566
+      region:
+        static: us-west-2
+      credentials:
+        access-key: localstack
+        secret-key: localstack
+  datasource:
+    url: jdbc:postgresql://localhost:5432/${db.dbname}
+    username: ${db.username}
+    password: ${db.password}
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+  grpc:
+    server:
+      # MS-03 takes 9090 on the workstation
+      port: ${GRPC_SERVER_PORT:9095}
+  kafka:
+    bootstrap-servers: localhost:9094
+    security:
+      protocol: SASL_PLAINTEXT
+    properties:
+      "[sasl.mechanism]": SCRAM-SHA-512
+      "[sasl.jaas.config]": org.apache.kafka.common.security.scram.ScramLoginModule required username="interest-and-contributions-service" password="${kafka.interest-and-contributions-service}";
   graphql:
     graphiql:
       enabled: true
 
 solidaria:
+  contributions:
+    amqp:
+      # The administrator of the local broker
+      username: admin
+      password: ${RABBITMQ_ADMIN_PASSWORD:local-rabbitmq-admin}
   security:
     jwk-set-uri: ${SOLIDARIA_SECURITY_JWK_SET_URI:http://localhost:8097/auth/oauth2/jwks}

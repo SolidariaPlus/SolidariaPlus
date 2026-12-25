@@ -3,7 +3,7 @@
 - Bounded context: `d02-savings` (AWS account A2)
 - Stack: Java 21 · Spring Boot 4
 - Base package: `com.solidariaplus.savings.interestandcontributions`
-- Local ports: HTTP `8084`, gRPC `9090`
+- Local ports: HTTP `8084`, gRPC `9095` with the `local` profile (MS-03 takes `9090`)
 
 ## Estructura
 
@@ -24,3 +24,10 @@ ArchUnit verifies the dependency direction.
 ```
 
 Health: <http://localhost:8084/actuator/health> · Metrics: <http://localhost:8084/actuator/prometheus>
+
+## Jobs
+
+`--spring.batch.job.enabled=true --spring.batch.job.name=<job>`: `daily-accrual` (optional `date=YYYY-MM-DD`),
+`monthly-credit` (optional `month=YYYY-MM`) or `ordinary-dues-issue` (optional `period=YYYY-MM`). All are safe to repeat.
+
+The `local` and `qa` profiles also load synthetic data (`db/seed`).
