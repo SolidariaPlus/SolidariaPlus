@@ -13,6 +13,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
@@ -20,7 +21,10 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<JwtDecoder> jwtDecoderProvider)
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            ObjectProvider<JwtDecoder> jwtDecoderProvider,
+            ObjectProvider<RevokedSessionPort> revokedSessions)
             throws Exception {
         JwtDecoder jwtDecoder = jwtDecoderProvider.getIfAvailable();
         http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -37,6 +41,8 @@ public class SecurityConfig {
                         resourceServer.jwt(Customizer.withDefaults());
                     }
                 });
+        revokedSessions.ifAvailable(
+                port -> http.addFilterAfter(new SessionRevocationFilter(port), BearerTokenAuthenticationFilter.class));
         return http.build();
     }
 

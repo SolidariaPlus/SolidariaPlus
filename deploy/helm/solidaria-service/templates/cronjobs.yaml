@@ -19,7 +19,9 @@ spec:
       template:
         metadata:
           labels:
-            {{- include "solidaria.labels" $ | nindent 12 }}
+            # A name of their own keeps the job pods out of the Service of the Deployment
+            app.kubernetes.io/name: {{ include "solidaria.name" $ }}-job
+            {{- omit (include "solidaria.labels" $ | fromYaml) "app.kubernetes.io/name" | toYaml | nindent 12 }}
         spec:
           restartPolicy: Never
           serviceAccountName: {{ include "solidaria.serviceAccountName" $ }}

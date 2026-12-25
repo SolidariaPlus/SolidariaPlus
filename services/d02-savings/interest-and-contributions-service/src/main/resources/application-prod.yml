@@ -2,4 +2,7 @@
 spring:
   config:
     import:
+      - aws-secretsmanager:/solidaria/prod/kafka/users/interest-and-contributions-service?prefix=kafka.
+      - aws-parameterstore:/solidaria/prod/interest-and-contributions-service/kafka/?prefix=kafka.
       - aws-parameterstore:/solidaria/prod/interest-and-contributions-service/identity/?prefix=identity.
+      - aws-parameterstore:/solidaria/prod/pki/?prefix=pki.

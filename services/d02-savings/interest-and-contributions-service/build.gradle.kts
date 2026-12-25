@@ -16,6 +16,8 @@ val bufBreakingRef = providers.gradleProperty("bufBreakingRef").orElse("HEAD^")
 dependencies {
     implementation(project(":security"))
     implementation(libs.spring.boot.starter.graphql)
+    implementation(libs.spring.boot.starter.kafka)
+    implementation(libs.spring.boot.starter.batch)
     implementation(libs.graphql.java.extended.scalars)
     implementation(libs.sentry.spring.boot.starter)
     implementation(libs.spring.cloud.aws.starter.parameter.store)
@@ -33,6 +35,7 @@ dependencies {
     }
 
     testImplementation(libs.json.schema.validator)
+    testImplementation(libs.testcontainers.kafka)
 }
 
 // The protobuf plugin does not support the configuration cache yet
