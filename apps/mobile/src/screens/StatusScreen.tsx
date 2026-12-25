@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "../ui/AppText";
 import { BrandLogo } from "../ui/BrandLogo";
 import { Card } from "../ui/Card";
@@ -10,11 +11,11 @@ import { Button } from "../ui/Button";
 export const PRIVACY_NOTICE =
   "Tus datos personales se tratan conforme a la Ley Orgánica de Protección de Datos Personales del Ecuador.";
 
-const TONES: Readonly<Record<NoticeTone, { icon: IconName; color: string }>> = {
-  info: { icon: "shield-lock-outline", color: colors.primary },
-  success: { icon: "check-circle-outline", color: colors.success },
-  warning: { icon: "alert-outline", color: colors.warning },
-  error: { icon: "alert-circle-outline", color: colors.danger },
+const TONES: Readonly<Record<NoticeTone, { icon: IconName; color: string; surface: string }>> = {
+  info: { icon: "shield-lock-outline", color: colors.primary, surface: colors.infoSurface },
+  success: { icon: "check-circle-outline", color: colors.success, surface: colors.successSurface },
+  warning: { icon: "alert-outline", color: colors.warning, surface: colors.warningSurface },
+  error: { icon: "alert-circle-outline", color: colors.danger, surface: colors.dangerSurface },
 };
 
 export interface StatusScreenProps {
@@ -28,21 +29,27 @@ export interface StatusScreenProps {
 
 /** One message and one main action; the action stays within reach of the thumb. */
 export function StatusScreen(props: StatusScreenProps) {
-  const { icon, color } = TONES[props.tone];
+  const { icon, color, surface } = TONES[props.tone];
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <BrandLogo />
-        <Icon name={icon} color={color} size={56} />
+        <BrandLogo size={48} />
+        <View style={[styles.badge, { backgroundColor: surface }]}>
+          <Icon name={icon} color={color} size={32} />
+        </View>
         <AppText variant="display">{props.title}</AppText>
         <AppText>{props.description}</AppText>
         {props.hint && (
           <Card>
             <AppText variant="title">{props.hint.title}</AppText>
             {props.hint.items.map((item) => (
-              <AppText key={item} variant="label">
-                • {item}
-              </AppText>
+              <View key={item} style={styles.item}>
+                <Icon name="chevron-right" color={colors.primary} size={20} />
+                <AppText variant="label" style={styles.itemText}>
+                  {item}
+                </AppText>
+              </View>
             ))}
           </Card>
         )}
@@ -62,4 +69,14 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, justifyContent: "center", padding: space.lg, gap: space.md },
   footer: { paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.md },
   privacy: { textAlign: "center" },
+  badge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: space.lg,
+  },
+  item: { flexDirection: "row", gap: space.xs },
+  itemText: { flex: 1 },
 });

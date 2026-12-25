@@ -18,6 +18,7 @@ const MESSAGES_ES: Readonly<Record<string, string>> = {
   CONCURRENT_MODIFICATION: "La cuenta cambió mientras consultabas. Intenta de nuevo.",
   DEPENDENCY_UNAVAILABLE: "El servicio de ahorros no está disponible por el momento.",
   RATE_LIMITED: "Hay demasiadas consultas seguidas. Espera un momento e intenta de nuevo.",
+  server_error: "El servicio de ahorros no está disponible por el momento.",
   network_error: "No pudimos conectar con el servicio de ahorros.",
   invalid_response: "Recibimos una respuesta inválida del servicio de ahorros.",
 };

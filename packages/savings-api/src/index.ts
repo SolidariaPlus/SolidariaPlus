@@ -10,3 +10,14 @@ export type {
   SavingsAccount,
   StatementPeriod,
 } from "./models.js";
+export {
+  ACCOUNT_STATUS_LABELS,
+  businessDate,
+  formatCents,
+  formatSignedCents,
+  MOVEMENT_TYPE_LABELS,
+  NOT_INSURED_NOTICE,
+  presetPeriods,
+  runningBalances,
+} from "./presentation.js";
+export type { PeriodPreset, StatementRow } from "./presentation.js";

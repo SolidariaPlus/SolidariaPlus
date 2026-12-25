@@ -1,5 +1,5 @@
 import { Button, Stack, Typography } from "@mui/material";
-import { formatCents } from "@solidariaplus/app-features";
+import { formatCents } from "@solidariaplus/savings-api";
 import { savingsErrorMessage, type SavingsAccount } from "@solidariaplus/savings-api";
 import { NoticeBanner, SurfaceCard } from "@solidariaplus/ui";
 import { useState } from "react";

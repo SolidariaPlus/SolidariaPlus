@@ -1,109 +1,190 @@
-import { memberErrorMessage } from "@solidariaplus/member-api";
+import { useNavigation } from "@react-navigation/native";
+import { memberErrorMessage, type Member } from "@solidariaplus/member-api";
+import {
+  presetPeriods,
+  runningBalances,
+  type SavingsAccount,
+  type StatementRow,
+} from "@solidariaplus/savings-api";
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CertificateCard } from "../member/CertificateCard";
+import { STATUS_LABELS } from "../member/labels";
 import { useMemberApi } from "../member/MemberApiContext";
-import { MembershipDetails } from "../member/MembershipDetails";
-import { useRemote } from "../member/useRemote";
+import { NotInsured, RestrictionNotice, SavingsFailure } from "../savings/AccountNotices";
+import { BalanceCard } from "../savings/BalanceCard";
+import { MovementRow } from "../savings/MovementRow";
+import { MovementSheet } from "../savings/MovementSheet";
+import { useAccount, useStatement } from "../savings/useAccount";
+import { useRemote } from "../shared/useRemote";
 import { AppText } from "../ui/AppText";
 import { BrandLogo } from "../ui/BrandLogo";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Icon } from "../ui/Icon";
 import { Notice } from "../ui/Notice";
-import { SignOutSheet } from "../ui/SignOutSheet";
+import { ScreenHeader } from "../ui/ScreenHeader";
+import { Skeleton } from "../ui/Skeleton";
 import { colors, radii, space, TOUCH_TARGET } from "../ui/theme";
+import type { TabNavigation } from "./tabs";
 
-/** Placeholder with the shape of the cards, so the content does not jump when it arrives. */
-function Skeleton() {
+const RECENT = 3;
+
+function RecentMovements({
+  account,
+  statement,
+  accountFailed,
+}: {
+  /** The failure of the account is already on screen. */
+  readonly accountFailed: boolean;
+  readonly account: SavingsAccount;
+  readonly statement: ReturnType<typeof useStatement>;
+}) {
+  const navigation = useNavigation<TabNavigation>();
+  const [selected, setSelected] = useState<StatementRow>();
+  const { data, error, reload } = statement;
+  const rows = data ? runningBalances(data).slice(-RECENT).reverse() : [];
+
   return (
-    <View
-      accessible
-      accessibilityLabel="Consultando tu membresía…"
-      accessibilityState={{ busy: true }}
-    >
-      <Card>
-        {["60%", "90%", "75%", "85%"].map((width) => (
-          <View key={width} style={[styles.bar, { width: width as `${number}%` }]} />
-        ))}
-      </Card>
+    <View style={styles.section}>
+      <AppText variant="title">Movimientos recientes</AppText>
+      {error !== undefined && !accountFailed && <SavingsFailure error={error} onRetry={reload} />}
+      {!data && error === undefined && <Skeleton label="Cargando movimientos…" lines={3} />}
+      {data && (
+        <View style={styles.list}>
+          {rows.map((row) => (
+            <MovementRow
+              key={row.movement.movementId}
+              row={row}
+              currencyCode={account.currencyCode}
+              withDate
+              onPress={() => setSelected(row)}
+            />
+          ))}
+          {rows.length === 0 && (
+            <AppText variant="label" style={styles.empty}>
+              Sin movimientos este mes.
+            </AppText>
+          )}
+        </View>
+      )}
+      <Button
+        label="Ver estado de cuenta"
+        variant="secondary"
+        icon="format-list-bulleted"
+        onPress={() => navigation.navigate("Ahorros")}
+      />
+      <MovementSheet
+        row={selected}
+        currencyCode={account.currencyCode}
+        onClose={() => setSelected(undefined)}
+      />
     </View>
   );
 }
 
+function MembershipRow({ member }: { readonly member: Member }) {
+  const navigation = useNavigation<TabNavigation>();
+  return (
+    <Card>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint="Ver mi perfil"
+        onPress={() => navigation.navigate("Perfil")}
+        android_ripple={{ color: colors.infoBorder }}
+        style={styles.member}
+      >
+        <Icon name="card-account-details-outline" color={colors.primary} />
+        <View style={styles.memberText}>
+          <AppText>Socio {member.memberNumber}</AppText>
+          <AppText variant="caption">Membresía: {STATUS_LABELS[member.status]}</AppText>
+        </View>
+        <Icon name="chevron-right" color={colors.textMuted} />
+      </Pressable>
+    </Card>
+  );
+}
+
 export function HomeScreen() {
-  const api = useMemberApi();
-  const insets = useSafeAreaInsets();
-  const [signingOut, setSigningOut] = useState(false);
-  const load = useCallback(() => api.getMyMembership(), [api]);
-  const { data, error, loading, reload } = useRemote(load);
+  const memberApi = useMemberApi();
+  const loadMember = useCallback(() => memberApi.getMyMembership(), [memberApi]);
+  const member = useRemote(loadMember);
+  const account = useAccount();
+  const [month] = useState(() => presetPeriods()[0]);
+  const statement = useStatement(account.data?.accountId, month);
+
+  const refresh = () => {
+    member.reload();
+    account.reload();
+    statement.reload();
+  };
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.header, { paddingTop: insets.top + space.sm }]}>
-        <BrandLogo inverted />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Cerrar sesión"
-          onPress={() => setSigningOut(true)}
-          android_ripple={{ color: colors.navyRaised, borderless: true }}
-          style={styles.signOut}
-        >
-          <Icon name="logout" color={colors.onNavy} />
-        </Pressable>
-      </View>
+      <ScreenHeader>
+        <BrandLogo />
+      </ScreenHeader>
       <ScrollView
-        testID="membership-scroll"
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.lg }]}
+        testID="home-scroll"
+        contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
-            refreshing={loading && data !== undefined}
-            onRefresh={reload}
+            refreshing={account.loading && account.data !== undefined}
+            onRefresh={refresh}
             colors={[colors.primary]}
           />
         }
       >
-        <AppText variant="display">Inicio del socio</AppText>
-        {error !== undefined && (
-          <View style={styles.error}>
-            <Notice tone="error">{memberErrorMessage(error)}</Notice>
-            <Button label="Reintentar" variant="secondary" icon="refresh" onPress={reload} />
-          </View>
+        <RestrictionNotice member={member.data} />
+        {account.error !== undefined && (
+          <SavingsFailure error={account.error} onRetry={account.reload} />
         )}
-        {data ? (
+        {account.data ? (
           <>
-            <MembershipDetails member={data} />
-            {data.status === "ACTIVE" && data.certificateNumber !== undefined && (
-              <CertificateCard memberId={data.memberId} />
-            )}
+            <BalanceCard account={account.data} />
+            <RecentMovements
+              account={account.data}
+              statement={statement}
+              accountFailed={account.error !== undefined}
+            />
           </>
         ) : (
-          error === undefined && <Skeleton />
+          account.error === undefined && <Skeleton label="Consultando tu cuenta…" />
         )}
+        {member.error !== undefined && (
+          <View style={styles.section}>
+            <Notice tone="error">{memberErrorMessage(member.error)}</Notice>
+            <Button
+              label="Reintentar membresía"
+              variant="secondary"
+              icon="refresh"
+              onPress={member.reload}
+            />
+          </View>
+        )}
+        {member.data && <MembershipRow member={member.data} />}
+        <NotInsured />
       </ScrollView>
-      <SignOutSheet visible={signingOut} onClose={() => setSigningOut(false)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: {
+  content: { padding: space.md, gap: space.lg },
+  section: { gap: space.sm },
+  list: {
+    backgroundColor: colors.surface,
+    borderColor: colors.borderSubtle,
+    borderWidth: 1,
+    borderRadius: radii.card,
+    overflow: "hidden",
+  },
+  empty: { padding: space.md },
+  member: {
+    minHeight: TOUCH_TARGET,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: space.md,
-    paddingBottom: space.sm,
-    backgroundColor: colors.navy,
+    gap: space.sm,
   },
-  signOut: {
-    width: TOUCH_TARGET,
-    height: TOUCH_TARGET,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  content: { padding: space.md, gap: space.md },
-  error: { gap: space.sm },
-  bar: { height: 16, borderRadius: radii.control, backgroundColor: colors.surfaceMuted },
+  memberText: { flex: 1 },
 });

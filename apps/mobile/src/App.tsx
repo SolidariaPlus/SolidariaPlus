@@ -4,15 +4,19 @@ import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
 import { PlusJakartaSans_600SemiBold } from "@expo-google-fonts/plus-jakarta-sans/600SemiBold";
 import { PlusJakartaSans_700Bold } from "@expo-google-fonts/plus-jakarta-sans/700Bold";
 import { createMemberManagementApi } from "@solidariaplus/member-api";
+import { createSavingsApi, type SavingsApi } from "@solidariaplus/savings-api";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import { AuthProvider, useAuth } from "./auth/AuthContext";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { AuthProvider } from "./auth/AuthContext";
 import { createMobileSession, type MobileSession } from "./auth/create-session";
+import { balanceHiddenStore } from "./auth/secure-store";
 import { loadConfig } from "./config/runtime-config";
 import { MemberApiContext } from "./member/MemberApiContext";
+import { BalanceVisibilityProvider } from "./savings/BalanceVisibility";
+import { SavingsApiContext } from "./savings/SavingsApiContext";
 import { RootScreen } from "./screens/RootScreen";
 import { colors } from "./ui/theme";
 
@@ -25,34 +29,34 @@ function createServices() {
       apiEndpoint: config.apiEndpoint,
       fetch: session.client.fetch,
     }),
+    savingsApi: createSavingsApi({
+      apiEndpoint: config.apiEndpoint,
+      fetch: session.client.fetch,
+    }),
   };
-}
-
-/** Keeps content clear of the system bars; the home screen paints its own header behind them. */
-function Frame() {
-  const insets = useSafeAreaInsets();
-  const { state } = useAuth();
-  const home = state.status === "authenticated" && state.claims.roles.includes("MEMBER");
-  return (
-    <View style={[styles.frame, !home && { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      <StatusBar style={home ? "light" : "dark"} />
-      <RootScreen />
-    </View>
-  );
 }
 
 export function AppProviders({
   session,
   memberApi,
+  savingsApi,
 }: {
   readonly session: MobileSession;
   readonly memberApi: ReturnType<typeof createMemberManagementApi>;
+  readonly savingsApi: SavingsApi;
 }) {
   return (
     <SafeAreaProvider>
       <AuthProvider session={session}>
         <MemberApiContext value={memberApi}>
-          <Frame />
+          <SavingsApiContext value={savingsApi}>
+            <BalanceVisibilityProvider store={balanceHiddenStore}>
+              <View style={styles.frame}>
+                <StatusBar style="dark" />
+                <RootScreen />
+              </View>
+            </BalanceVisibilityProvider>
+          </SavingsApiContext>
         </MemberApiContext>
       </AuthProvider>
     </SafeAreaProvider>

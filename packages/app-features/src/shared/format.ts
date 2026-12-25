@@ -29,14 +29,3 @@ export function formatDateTime(date: Date): string {
 export function hoursBetween(from: Date, to: Date): number {
   return Math.round((to.getTime() - from.getTime()) / 3_600_000);
 }
-
-export function formatCents(cents: number, currencyCode = "USD"): string {
-  return new Intl.NumberFormat("es-EC", { style: "currency", currency: currencyCode }).format(
-    cents / 100,
-  );
-}
-
-/** Business date (YYYY-MM-DD) in America/Guayaquil. */
-export function businessDate(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(date);
-}
