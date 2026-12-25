@@ -67,7 +67,7 @@ environments:
         contents: platform, D-01 membership, D-07 identity
         services: [member-management-service, smart-kyc-onboarding-service, identity-access-service]
       A2:
-        enabled: false
+        enabled: true
         runner: prod-A2
         account_id: "412449687925"
         vpc_cidr: 10.21.0.0/16
