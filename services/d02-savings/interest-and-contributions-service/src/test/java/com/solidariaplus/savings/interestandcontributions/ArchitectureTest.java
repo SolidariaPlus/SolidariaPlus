@@ -54,4 +54,13 @@ class ArchitectureTest {
             .dependOnClassesThat()
             .resideInAPackage("..interestandcontributions.adapter..")
             .allowEmptyShould(true);
+
+    @ArchTest
+    static final ArchRule APPLICATION_IS_PURE_JAVA = ArchRuleDefinition.classes()
+            .that()
+            .resideInAPackage("..interestandcontributions.application..")
+            .should()
+            .onlyDependOnClassesThat()
+            .resideInAnyPackage(
+                    "java..", "..interestandcontributions.application..", "..interestandcontributions.domain..", "");
 }
