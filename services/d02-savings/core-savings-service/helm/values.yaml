@@ -30,3 +30,16 @@ service:
   type: ClusterIP
   port: 80
   grpcPort: 9090
+
+# MS-04 and its CronJobs read the closing balances over gRPC
+networkPolicy:
+  extraIngress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [interest-and-contributions-service, interest-and-contributions-service-job]
+      ports:
+        - port: grpc
+          protocol: TCP

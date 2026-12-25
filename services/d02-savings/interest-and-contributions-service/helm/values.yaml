@@ -33,10 +33,28 @@ service:
 cronJobs:
   - name: daily-accrual
     schedule: "30 0 * * *"
-    args: ["--spring.main.web-application-type=none", "--spring.batch.job.name=daily-accrual"]
+    args:
+      [
+        "--spring.main.web-application-type=none",
+        "--spring.batch.job.enabled=true",
+        "--spring.batch.job.name=daily-accrual",
+        "--spring.kafka.listener.auto-startup=false",
+      ]
   - name: monthly-credit
     schedule: "0 2 1 * *"
-    args: ["--spring.main.web-application-type=none", "--spring.batch.job.name=monthly-credit"]
+    args:
+      [
+        "--spring.main.web-application-type=none",
+        "--spring.batch.job.enabled=true",
+        "--spring.batch.job.name=monthly-credit",
+        "--spring.kafka.listener.auto-startup=false",
+      ]
   - name: ordinary-dues
     schedule: "0 3 1 * *"
-    args: ["--spring.main.web-application-type=none", "--spring.batch.job.name=ordinary-dues-issue"]
+    args:
+      [
+        "--spring.main.web-application-type=none",
+        "--spring.batch.job.enabled=true",
+        "--spring.batch.job.name=ordinary-dues-issue",
+        "--spring.kafka.listener.auto-startup=false",
+      ]

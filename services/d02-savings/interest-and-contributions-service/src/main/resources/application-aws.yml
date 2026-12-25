@@ -11,6 +11,14 @@ spring:
       introspection:
         enabled: false
 
+  kafka:
+    bootstrap-servers: ${kafka.bootstrap-servers}
+    security:
+      protocol: SASL_SSL
+    properties:
+      "[sasl.mechanism]": SCRAM-SHA-512
+      "[sasl.jaas.config]": org.apache.kafka.common.security.scram.ScramLoginModule required username="interest-and-contributions-service" password="${kafka.interest-and-contributions-service}";
+
 server:
   error:
     include-message: never
