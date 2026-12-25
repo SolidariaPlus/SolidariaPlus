@@ -190,6 +190,12 @@ jobs:
               projects="${projects:+$projects }:core-savings-service"
             fi
           fi
+          # MS-04 is tested while its chart is still disabled.
+          if grep -Eq '^services/d02-savings/interest-and-contributions-service/|^contracts/(proto/solidariaplus/deposits/contributions/|graphql/interest-and-contributions\.graphql|asyncapi/interest-and-contributions\.asyncapi\.yaml)' <<< "$changed"; then
+            if [[ " $projects " != *" :interest-and-contributions-service "* ]]; then
+              projects="${projects:+$projects }:interest-and-contributions-service"
+            fi
+          fi
           echo "services=$services" >> "$GITHUB_OUTPUT"
           echo "projects=$projects" >> "$GITHUB_OUTPUT"
           echo "Affected services: $services"
@@ -240,9 +246,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The Gradle services have their own backend jobs; their thin package.json must not run here.
       - name: Lint, typecheck and build
-        run: pnpm exec turbo run lint typecheck build --affected --filter='!@solidariaplus/desktop' --filter='!@solidariaplus/core-savings-service'
+        run: pnpm exec turbo run lint typecheck build --affected --filter='!@solidariaplus/desktop' --filter='!@solidariaplus/core-savings-service' --filter='!@solidariaplus/interest-and-contributions-service'
       - name: Unit tests with coverage
-        run: pnpm exec turbo run test --affected --filter='!@solidariaplus/desktop' --filter='!@solidariaplus/core-savings-service' -- --coverage
+        run: pnpm exec turbo run test --affected --filter='!@solidariaplus/desktop' --filter='!@solidariaplus/core-savings-service' --filter='!@solidariaplus/interest-and-contributions-service' -- --coverage
       # The desktop client has its own Windows workflow (desktop-ci.yml). The web end-to-end tests run
       # only when the web or one of its dependencies changed.
       - name: Web end-to-end tests (fake gateway)
@@ -476,8 +482,9 @@ jobs:
           node-version-file: .tool-versions
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Build affected Core Savings Turbo package
-        run: pnpm exec turbo run build --affected --filter=@solidariaplus/core-savings-service
+      - name: Build affected savings Turbo packages
+        # One Gradle build at a time: two of them on the same workspace collide while generating the gRPC code.
+        run: pnpm exec turbo run build --affected --concurrency=1 --filter=@solidariaplus/core-savings-service --filter=@solidariaplus/interest-and-contributions-service
 
   # Run by name in every project that has them; unit-tests is skipped when only contracts/ changed.
   contract-tests:

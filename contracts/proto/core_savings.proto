@@ -149,6 +149,31 @@ message GetClosingBalanceSnapshotsResponse {
   ErrorDetail error = 2;
 }
 
+// Page request for the closing balances of every account on a past business date (America/Guayaquil).
+message ListClosingBalancesRequest {
+  // ISO-8601 date, YYYY-MM-DD.
+  string business_date = 1;
+  // At most 500; 100 when unset.
+  int32 page_size = 2;
+  // next_page_token of the previous page; empty for the first one.
+  string page_token = 3;
+}
+
+// Closing balance of one account.
+message AccountClosingBalance {
+  string account_id = 1;
+  string member_id = 2;
+  Money balance = 3;
+  google.protobuf.Timestamp closed_at = 4;
+}
+
+// One page of closing balances; an empty next_page_token marks the last page.
+message ListClosingBalancesResponse {
+  repeated AccountClosingBalance balances = 1;
+  string next_page_token = 2;
+  ErrorDetail error = 3;
+}
+
 // Request for a settlement position at a point in time.
 message GetSettlementPositionRequest {
   string account_id = 1;
@@ -188,6 +213,8 @@ service CoreSavingsCommandService {
 service CoreSavingsQueryService {
   // Returns closing-balance snapshots for an account and time range.
   rpc GetClosingBalanceSnapshots(GetClosingBalanceSnapshotsRequest) returns (GetClosingBalanceSnapshotsResponse);
+  // Returns the closing balance of every account for a business date; service token only (MS-04).
+  rpc ListClosingBalances(ListClosingBalancesRequest) returns (ListClosingBalancesResponse);
   // Returns the settlement position for an account.
   rpc GetSettlementPosition(GetSettlementPositionRequest) returns (GetSettlementPositionResponse);
 }

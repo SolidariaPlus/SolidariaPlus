@@ -1,16 +1,24 @@
 package com.solidaria.savings.adapter.in.grpc;
 
+import com.solidaria.savings.application.exception.SavingsApplicationException;
 import com.solidaria.savings.application.query.GetClosingBalanceSnapshotsUseCase;
 import com.solidaria.savings.application.query.GetSettlementPositionUseCase;
+import com.solidaria.savings.application.query.ListClosingBalancesUseCase;
+import com.solidaria.savings.contract.v1.AccountClosingBalance;
 import com.solidaria.savings.contract.v1.ClosingBalanceSnapshot;
 import com.solidaria.savings.contract.v1.CoreSavingsQueryServiceGrpc;
 import com.solidaria.savings.contract.v1.GetClosingBalanceSnapshotsRequest;
 import com.solidaria.savings.contract.v1.GetClosingBalanceSnapshotsResponse;
 import com.solidaria.savings.contract.v1.GetSettlementPositionRequest;
 import com.solidaria.savings.contract.v1.GetSettlementPositionResponse;
+import com.solidaria.savings.contract.v1.ListClosingBalancesRequest;
+import com.solidaria.savings.contract.v1.ListClosingBalancesResponse;
 import com.solidaria.savings.contract.v1.SettlementPosition;
 import io.grpc.stub.StreamObserver;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.grpc.server.service.GrpcService;
 
@@ -24,10 +32,57 @@ public class CoreSavingsQueryGrpcService extends CoreSavingsQueryServiceGrpc.Cor
     private final GetSettlementPositionUseCase settlementPosition;
     private final GetClosingBalanceSnapshotsUseCase snapshots;
 
+    private final ListClosingBalancesUseCase closingBalances;
+
     public CoreSavingsQueryGrpcService(
-            GetSettlementPositionUseCase settlementPosition, GetClosingBalanceSnapshotsUseCase snapshots) {
+            GetSettlementPositionUseCase settlementPosition,
+            GetClosingBalanceSnapshotsUseCase snapshots,
+            ListClosingBalancesUseCase closingBalances) {
         this.settlementPosition = settlementPosition;
         this.snapshots = snapshots;
+        this.closingBalances = closingBalances;
+    }
+
+    @Override
+    public void listClosingBalances(
+            ListClosingBalancesRequest request, StreamObserver<ListClosingBalancesResponse> observer) {
+        reply(observer, () -> {
+            ListClosingBalancesUseCase.Page page = closingBalances.execute(
+                    businessDate(request.getBusinessDate()),
+                    request.getPageToken().isEmpty() ? null : accountId(request.getPageToken()),
+                    request.getPageSize());
+            ListClosingBalancesResponse.Builder response = ListClosingBalancesResponse.newBuilder();
+            page.balances()
+                    .forEach(balance -> response.addBalances(AccountClosingBalance.newBuilder()
+                            .setAccountId(balance.snapshot().accountId())
+                            .setMemberId(balance.memberId())
+                            .setBalance(GrpcErrors.money(
+                                    balance.snapshot().balanceCents(),
+                                    balance.snapshot().currencyCode()))
+                            .setClosedAt(GrpcErrors.timestamp(balance.snapshot().closedAt()))));
+            if (page.nextAccountId() != null) {
+                response.setNextPageToken(page.nextAccountId());
+            }
+            return response.build();
+        });
+    }
+
+    private static LocalDate businessDate(String value) {
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new SavingsApplicationException(
+                    SavingsApplicationException.Kind.VALIDATION_FAILED, "business_date must be YYYY-MM-DD", e);
+        }
+    }
+
+    private static String accountId(String pageToken) {
+        try {
+            return UUID.fromString(pageToken).toString();
+        } catch (IllegalArgumentException e) {
+            throw new SavingsApplicationException(
+                    SavingsApplicationException.Kind.VALIDATION_FAILED, "page_token is not valid", e);
+        }
     }
 
     @Override

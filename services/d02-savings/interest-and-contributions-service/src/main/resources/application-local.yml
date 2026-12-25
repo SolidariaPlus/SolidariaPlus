@@ -1,0 +1,9 @@
+# Localhost: MS-17 on the workstation (./gradlew :identity-access-service:bootRun)
+spring:
+  graphql:
+    graphiql:
+      enabled: true
+
+solidaria:
+  security:
+    jwk-set-uri: ${SOLIDARIA_SECURITY_JWK_SET_URI:http://localhost:8097/auth/oauth2/jwks}

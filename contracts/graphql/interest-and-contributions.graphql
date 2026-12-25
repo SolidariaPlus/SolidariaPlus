@@ -1,0 +1,111 @@
+"""
+Interest and contributions GraphQL API contract. Monetary values are integer cents, never floating point; rates are
+exact decimal strings.
+"""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar UUID
+scalar DateTime
+scalar Date
+scalar Cents
+"Decimal number as a string, for example \"0.036500\"."
+scalar Decimal
+
+enum DueType {
+  ORDINARY
+  EXTRAORDINARY
+}
+
+enum ContributionsErrorCode {
+  UNAUTHENTICATED
+  FORBIDDEN
+  VALIDATION_FAILED
+  DEPENDENCY_UNAVAILABLE
+  MEMBER_NOT_FOUND
+  RATE_ABOVE_LEGAL_MAXIMUM
+  INVALID_MINUTES_REFERENCE
+}
+
+type Due {
+  dueId: UUID!
+  memberId: UUID!
+  dueType: DueType!
+  "YYYY-MM for ordinary dues; the minutes number for extraordinary ones."
+  period: String!
+  dueDate: Date!
+  amount: Cents!
+  outstanding: Cents!
+  minutesNumber: String
+  minutesDate: Date
+}
+
+type ArrearsStatus {
+  inArrears: Boolean!
+  overdueDuesCount: Int!
+  overdueAmount: Cents!
+  since: Date
+}
+
+type MemberDues {
+  dues: [Due!]!
+  totalOutstanding: Cents!
+  arrears: ArrearsStatus!
+}
+
+type InterestRate {
+  productCode: String!
+  annualRate: Decimal!
+  effectiveFrom: Date!
+  setAt: DateTime!
+}
+
+type InterestReconciliation {
+  "YYYY-MM"
+  periodMonth: String!
+  accrued: Decimal!
+  credited: Cents!
+  "credited minus accrued, in cents"
+  difference: Decimal!
+  tolerance: Decimal!
+  withinTolerance: Boolean!
+}
+
+input SetInterestRateInput {
+  productCode: String!
+  annualRate: Decimal!
+  effectiveFrom: Date!
+}
+
+input IssueExtraordinaryDueInput {
+  amount: Cents!
+  dueDate: Date!
+  "Number of the minutes of the assembly that approved the due."
+  minutesNumber: String!
+  minutesDate: Date!
+}
+
+type IssueExtraordinaryDuePayload {
+  issuedCount: Int!
+  alreadyIssuedCount: Int!
+}
+
+type Query {
+  "Dues of the member in the caller's token (claim mid). Role MEMBER."
+  myDues: MemberDues!
+  "Roles TELLER and BOARD."
+  dues(memberId: UUID!): MemberDues!
+  "Roles BOARD and ACCOUNTANT."
+  interestRates(productCode: String): [InterestRate!]!
+  "Role ACCOUNTANT."
+  interestReconciliation(periodMonth: String!): InterestReconciliation!
+}
+
+type Mutation {
+  "Role BOARD."
+  setInterestRate(input: SetInterestRateInput!): InterestRate!
+  "Role BOARD."
+  issueExtraordinaryDue(input: IssueExtraordinaryDueInput!): IssueExtraordinaryDuePayload!
+}

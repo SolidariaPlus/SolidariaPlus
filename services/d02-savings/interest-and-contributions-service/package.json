@@ -1,0 +1,11 @@
+{
+  "name": "@solidariaplus/interest-and-contributions-service",
+  "private": true,
+  "scripts": {
+    "build": "node ../../../scripts/gradle-task.mjs :interest-and-contributions-service:build",
+    "lint": "node ../../../scripts/gradle-task.mjs :interest-and-contributions-service:checkstyleMain :interest-and-contributions-service:checkstyleTest :interest-and-contributions-service:spotlessCheck",
+    "typecheck": "node ../../../scripts/gradle-task.mjs :interest-and-contributions-service:compileJava :interest-and-contributions-service:compileTestJava",
+    "test": "node ../../../scripts/gradle-task.mjs :interest-and-contributions-service:test",
+    "clean": "node ../../../scripts/gradle-task.mjs :interest-and-contributions-service:clean"
+  }
+}

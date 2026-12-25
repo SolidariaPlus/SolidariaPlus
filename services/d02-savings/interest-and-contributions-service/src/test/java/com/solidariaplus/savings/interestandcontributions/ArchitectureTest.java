@@ -11,6 +11,7 @@ import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTag;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition;
 
 @ArchTag("architecture")
 @AnalyzeClasses(
@@ -35,5 +36,22 @@ class ArchitectureTest {
                     "com.solidariaplus.savings.interestandcontributions.(*)..")
             .should()
             .beFreeOfCycles()
+            .allowEmptyShould(true);
+
+    @ArchTest
+    static final ArchRule DOMAIN_IS_PURE_JAVA = ArchRuleDefinition.classes()
+            .that()
+            .resideInAPackage("..interestandcontributions.domain..")
+            .should()
+            .onlyDependOnClassesThat()
+            .resideInAnyPackage("java..", "..interestandcontributions.domain..", "");
+
+    @ArchTest
+    static final ArchRule APPLICATION_DOES_NOT_KNOW_ADAPTERS = ArchRuleDefinition.noClasses()
+            .that()
+            .resideInAPackage("..interestandcontributions.application..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("..interestandcontributions.adapter..")
             .allowEmptyShould(true);
 }
