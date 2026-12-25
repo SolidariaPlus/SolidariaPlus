@@ -1,0 +1,22 @@
+# Shared by the qa and prod profiles (account A2). MS-17 lives in account A1 and is reached through its public origin,
+# written to Parameter Store by the A2 root of Terraform.
+spring:
+  graphql:
+    http:
+      # The ingress forwards this prefix of the HTTP API (helm/values.yaml)
+      path: /api/savings/interest-and-contributions/graphql
+    graphiql:
+      enabled: false
+    schema:
+      introspection:
+        enabled: false
+
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+
+solidaria:
+  security:
+    issuer-uri: ${identity.origin}/auth
+    jwk-set-uri: ${identity.origin}/auth/oauth2/jwks

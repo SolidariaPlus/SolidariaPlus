@@ -382,6 +382,28 @@ class JdbcAdaptersIntegrationTest {
         assertThat(second).extracting(ClosingSnapshotView::balanceCents).containsExactly(300L, 400L);
     }
 
+    @Test
+    void closingBalancesOfADateCarryTheOwnerAndReportWhatIsMissing() {
+        ClosingSnapshotPort snapshots = ctx.bean(ClosingSnapshotPort.class);
+        String account = id();
+        String member = id();
+        ctx.transaction()
+                .executeWithoutResult(
+                        s -> ctx.bean(AccountProjectionPort.class).saveProjection(openAccount(account, member, 500)));
+        // A date no other test writes; the accounts were opened before this cut-off
+        java.time.LocalDate date = java.time.LocalDate.parse("2030-01-15");
+        Instant cutoff = new BusinessDate(date).endOfDayCutoff();
+
+        assertThat(snapshots.hasMissing(date, cutoff)).isTrue();
+        snapshots.save(new ClosingSnapshotView(account, date, 500, 0, "USD", cutoff));
+
+        assertThat(snapshots.findByDate(date, null, 10)).singleElement().satisfies(found -> {
+            assertThat(found.memberId()).isEqualTo(member);
+            assertThat(found.snapshot().balanceCents()).isEqualTo(500);
+        });
+        assertThat(snapshots.findByDate(date, account, 10)).isEmpty();
+    }
+
     // ---- revoked sessions / processed events ----
 
     @Test

@@ -1,0 +1,5 @@
+# QA, account A2 (profile group: qa -> aws).
+spring:
+  config:
+    import:
+      - aws-parameterstore:/solidaria/qa/interest-and-contributions-service/identity/?prefix=identity.

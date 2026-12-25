@@ -43,6 +43,11 @@ spec:
             - name: http
               containerPort: {{ .Values.containerPort }}
               protocol: TCP
+            {{- with .Values.service.grpcPort }}
+            - name: grpc
+              containerPort: {{ . }}
+              protocol: TCP
+            {{- end }}
           env:
             - name: SERVER_PORT
               value: {{ .Values.containerPort | quote }}

@@ -8,6 +8,8 @@ env:
   # qa and prod both load application-aws.yml through the profile group
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-opentelemetry-collector.observability.svc.cluster.local:4318/v1/traces
   TRACE_SAMPLING_PROBABILITY: "0.1"
+  # Scope of the machine-to-machine client of MS-17
+  SOLIDARIA_SECURITY_GRPC_M2M_SCOPE: solidaria.internal
 
 ingress:
   enabled: true
@@ -27,3 +29,4 @@ resources:
 service:
   type: ClusterIP
   port: 80
+  grpcPort: 9090

@@ -2,7 +2,9 @@ package com.solidaria.savings.adapter.config;
 
 import com.solidaria.savings.adapter.in.grpc.DualTokenServerInterceptor;
 import com.solidaria.savings.application.port.output.RevokedSessionPort;
+import com.solidaria.savings.contract.v1.CoreSavingsQueryServiceGrpc;
 import com.solidariaplus.security.SolidariaJwtAuthenticationConverter;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -56,6 +58,10 @@ public class SecurityConfig {
             ObjectProvider<RevokedSessionPort> revokedSessions,
             @Value("${solidaria.security.grpc.m2m-scope}") String requiredScope) {
         return new DualTokenServerInterceptor(
-                jwtDecoderProvider.getIfAvailable(), requiredScope, revokedSessions.getIfAvailable());
+                jwtDecoderProvider.getIfAvailable(),
+                requiredScope,
+                revokedSessions.getIfAvailable(),
+                Set.of(CoreSavingsQueryServiceGrpc.getListClosingBalancesMethod()
+                        .getFullMethodName()));
     }
 }
