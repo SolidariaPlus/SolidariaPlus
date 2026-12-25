@@ -143,3 +143,41 @@ val asyncApiValidate =
 tasks.named("check") {
     dependsOn(bufLint, bufBreaking, graphqlInspector, asyncApiValidate)
 }
+
+// Gate of the business packages, on top of the line coverage of the whole service (KAN-146).
+val domainApplicationCoverage =
+    tasks.register<JacocoCoverageVerification>("domainApplicationCoverage") {
+        group = LifecycleBasePlugin.VERIFICATION_GROUP
+        description = "Requires 85 % line and branch coverage of the domain and application packages."
+        dependsOn(tasks.named("test"))
+        executionData.setFrom(layout.buildDirectory.file("jacoco/test.exec"))
+        sourceDirectories.setFrom(
+            sourceSets.main
+                .get()
+                .allJava.srcDirs,
+        )
+        classDirectories.setFrom(
+            sourceSets.main.get().output.classesDirs.asFileTree.matching {
+                include(
+                    "com/solidariaplus/savings/interestandcontributions/domain/**",
+                    "com/solidariaplus/savings/interestandcontributions/application/**",
+                )
+            },
+        )
+        violationRules {
+            rule {
+                limit {
+                    counter = "LINE"
+                    minimum = "0.85".toBigDecimal()
+                }
+                limit {
+                    counter = "BRANCH"
+                    minimum = "0.85".toBigDecimal()
+                }
+            }
+        }
+    }
+
+tasks.named("check") {
+    dependsOn(domainApplicationCoverage)
+}

@@ -39,13 +39,12 @@ class ArchitectureTest {
             .allowEmptyShould(true);
 
     @ArchTest
-    static final ArchRule DOMAIN_HAS_NO_FRAMEWORK = ArchRuleDefinition.noClasses()
+    static final ArchRule DOMAIN_IS_PURE_JAVA = ArchRuleDefinition.classes()
             .that()
             .resideInAPackage("..interestandcontributions.domain..")
             .should()
-            .dependOnClassesThat()
-            .resideInAnyPackage("org.springframework..", "jakarta..", "io.grpc..", "..application..", "..adapter..")
-            .allowEmptyShould(true);
+            .onlyDependOnClassesThat()
+            .resideInAnyPackage("java..", "..interestandcontributions.domain..", "");
 
     @ArchTest
     static final ArchRule APPLICATION_DOES_NOT_KNOW_ADAPTERS = ArchRuleDefinition.noClasses()
