@@ -9,11 +9,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.solidaria.savings.application.port.output.RevokedSessionPort;
+import com.solidaria.savings.contract.v1.CoreSavingsQueryServiceGrpc;
+import com.solidaria.savings.contract.v1.ListClosingBalancesRequest;
+import com.solidaria.savings.contract.v1.ListClosingBalancesResponse;
 import io.grpc.Metadata;
 import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
 import io.grpc.Status;
 import java.time.Instant;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -114,6 +118,23 @@ class DualTokenServerInterceptorTests {
         interceptor.interceptCall(call, headers("service-token", "no-sid"), next);
 
         verify(next).startCall(any(), any());
+    }
+
+    @Test
+    void aServiceOnlyMethodNeedsNoUserToken() {
+        String method =
+                CoreSavingsQueryServiceGrpc.getListClosingBalancesMethod().getFullMethodName();
+        ServerCall<ListClosingBalancesRequest, ListClosingBalancesResponse> jobCall = mock(ServerCall.class);
+        ServerCallHandler<ListClosingBalancesRequest, ListClosingBalancesResponse> handler =
+                mock(ServerCallHandler.class);
+        when(jobCall.getMethodDescriptor()).thenReturn(CoreSavingsQueryServiceGrpc.getListClosingBalancesMethod());
+        Metadata headers = new Metadata();
+        headers.put(DualTokenServerInterceptor.AUTHORIZATION, "Bearer service-token");
+
+        new DualTokenServerInterceptor(decoder, "savings.command", revoked, Set.of(method))
+                .interceptCall(jobCall, headers, handler);
+
+        verify(handler).startCall(jobCall, headers);
     }
 
     private static final Instant ISSUED_AT = Instant.parse("2026-12-11T10:00:00Z");

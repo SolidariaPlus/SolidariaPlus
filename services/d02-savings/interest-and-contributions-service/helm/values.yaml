@@ -1,5 +1,42 @@
 # Helm values of interest-and-contributions-service for the shared chart deploy/helm/solidaria-service (KAN-33).
-# The service is not deployed yet: enabled stays false until its first release.
+# It runs in slot A2 of each environment. enabled stays false until the backend is complete (KAN-150).
 enabled: false
 nameOverride: interest-and-contributions-service
 containerPort: 8084
+env:
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-opentelemetry-collector.observability.svc.cluster.local:4318/v1/traces
+  TRACE_SAMPLING_PROBABILITY: "0.1"
+  SOLIDARIA_SECURITY_GRPC_M2M_SCOPE: solidaria.internal
+  # MS-03 in the same cluster
+  CORE_SAVINGS_GRPC_ADDRESS: core-savings-service:9090
+
+ingress:
+  enabled: true
+  paths:
+    - path: /api/savings/interest-and-contributions
+      pathType: Prefix
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 512Mi
+  limits:
+    memory: 1Gi
+
+# gRPC (port 9090) is private to the VPC of the account: MS-08 calls it through the Service, not the ALB
+service:
+  type: ClusterIP
+  port: 80
+  grpcPort: 9090
+
+# America/Guayaquil (the chart's default time zone). Every job is idempotent and resumes from its checkpoint.
+cronJobs:
+  - name: daily-accrual
+    schedule: "30 0 * * *"
+    args: ["--spring.main.web-application-type=none", "--spring.batch.job.name=daily-accrual"]
+  - name: monthly-credit
+    schedule: "0 2 1 * *"
+    args: ["--spring.main.web-application-type=none", "--spring.batch.job.name=monthly-credit"]
+  - name: ordinary-dues
+    schedule: "0 3 1 * *"
+    args: ["--spring.main.web-application-type=none", "--spring.batch.job.name=ordinary-dues-issue"]

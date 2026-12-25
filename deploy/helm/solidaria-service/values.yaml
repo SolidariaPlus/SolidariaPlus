@@ -54,6 +54,8 @@ metrics:
 service:
   type: ClusterIP
   port: 80
+  # gRPC port of the pods, published by the Service and admitted by the NetworkPolicy; 0 when there is none.
+  grpcPort: 0
 
 serviceAccount:
   create: true

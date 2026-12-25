@@ -1,9 +1,11 @@
 package com.solidaria.savings.adapter.output.jdbc;
 
 import com.solidaria.savings.application.ClosingSnapshotView;
+import com.solidaria.savings.application.MemberClosingSnapshotView;
 import com.solidaria.savings.application.port.output.ClosingSnapshotPort;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -65,6 +67,43 @@ public class JdbcClosingSnapshotAdapter implements ClosingSnapshotPort {
                 .param("limit", limit)
                 .query(JdbcClosingSnapshotAdapter::toView)
                 .list();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<MemberClosingSnapshotView> findByDate(LocalDate date, String afterAccountId, int limit) {
+        return jdbc.sql("""
+                        SELECT s.account_id, s.business_date, s.balance_cents, s.held_cents, s.currency_code,
+                               s.closed_at, a.member_id
+                        FROM closing_balance_snapshots s
+                        JOIN savings_accounts a ON a.account_id = s.account_id
+                        WHERE s.business_date = :date
+                          AND (CAST(:after AS UUID) IS NULL OR s.account_id > CAST(:after AS UUID))
+                        ORDER BY s.account_id
+                        LIMIT :limit
+                        """)
+                .param("date", date)
+                .param("after", afterAccountId)
+                .param("limit", limit)
+                .query((rs, row) -> new MemberClosingSnapshotView(rs.getString("member_id"), toView(rs, row)))
+                .list();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasMissing(LocalDate date, Instant openedUntil) {
+        return jdbc.sql("""
+                        SELECT EXISTS (
+                            SELECT 1 FROM savings_accounts a
+                            WHERE a.opened_at <= :openedUntil
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM closing_balance_snapshots s
+                                  WHERE s.account_id = a.account_id AND s.business_date = :date))
+                        """)
+                .param("openedUntil", OffsetDateTime.ofInstant(openedUntil, ZoneOffset.UTC))
+                .param("date", date)
+                .query(Boolean.class)
+                .single();
     }
 
     @Override

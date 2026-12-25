@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package solidariaplus.deposits.contributions.v1;
+
+option java_multiple_files = true;
+option java_package = "com.solidariaplus.savings.interestandcontributions.contract.v1";
+option java_outer_classname = "ContributionsContracts";
+
+import "google/protobuf/timestamp.proto";
+
+// Stable machine-readable error codes of the service.
+enum ContributionsErrorCode {
+  CONTRIBUTIONS_ERROR_CODE_UNSPECIFIED = 0;
+  CONTRIBUTIONS_ERROR_CODE_UNAUTHENTICATED = 1;
+  CONTRIBUTIONS_ERROR_CODE_FORBIDDEN = 2;
+  CONTRIBUTIONS_ERROR_CODE_VALIDATION_FAILED = 3;
+  CONTRIBUTIONS_ERROR_CODE_DEPENDENCY_UNAVAILABLE = 4;
+  CONTRIBUTIONS_ERROR_CODE_MEMBER_NOT_FOUND = 5;
+}
+
+// Error detail carried in the gRPC status details.
+message ContributionsErrorDetail {
+  ContributionsErrorCode code = 1;
+  string message = 2;
+  string correlation_id = 3;
+}
+
+enum DueType {
+  DUE_TYPE_UNSPECIFIED = 0;
+  DUE_TYPE_ORDINARY = 1;
+  DUE_TYPE_EXTRAORDINARY = 2;
+}
+
+// A due that still has an amount to pay.
+message OutstandingDue {
+  string due_id = 1;
+  DueType due_type = 2;
+  // YYYY-MM for ordinary dues; the minutes number for extraordinary ones.
+  string period = 3;
+  // ISO-8601 date, YYYY-MM-DD.
+  string due_date = 4;
+  int64 amount_cents = 5;
+  int64 outstanding_cents = 6;
+}
+
+message GetOutstandingDuesRequest {
+  string member_id = 1;
+}
+
+// Dues of a member ordered by due date, oldest first.
+message OutstandingDues {
+  string member_id = 1;
+  repeated OutstandingDue dues = 2;
+  int64 total_outstanding_cents = 3;
+  google.protobuf.Timestamp as_of = 4;
+}
+
+// Outstanding dues for the teller window (RF-04-11). Fails with NOT_FOUND and MEMBER_NOT_FOUND.
+service ContributionsService {
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc GetOutstandingDues(GetOutstandingDuesRequest) returns (OutstandingDues);
+}

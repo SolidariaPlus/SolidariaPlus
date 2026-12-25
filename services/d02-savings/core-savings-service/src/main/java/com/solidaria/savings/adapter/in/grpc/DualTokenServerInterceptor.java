@@ -8,13 +8,15 @@ import io.grpc.ServerInterceptor;
 import io.grpc.Status;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Set;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 
 /**
  * Requires the service token (M2M, with the scope of the service) and the token of the user on whose behalf it calls.
- * Both must be valid, and the session of the user token must not have been revoked (ADR-083).
+ * Both must be valid, and the session of the user token must not have been revoked (ADR-083). The methods called by
+ * scheduled jobs, which act for no user, need the service token only.
  */
 public final class DualTokenServerInterceptor implements ServerInterceptor {
     static final Metadata.Key<String> AUTHORIZATION =
@@ -24,8 +26,18 @@ public final class DualTokenServerInterceptor implements ServerInterceptor {
     private final JwtDecoder jwtDecoder;
     private final String requiredScope;
     private final RevokedSessionPort revokedSessions;
+    private final Set<String> serviceOnlyMethods;
 
     public DualTokenServerInterceptor(JwtDecoder jwtDecoder, String requiredScope, RevokedSessionPort revokedSessions) {
+        this(jwtDecoder, requiredScope, revokedSessions, Set.of());
+    }
+
+    public DualTokenServerInterceptor(
+            JwtDecoder jwtDecoder,
+            String requiredScope,
+            RevokedSessionPort revokedSessions,
+            Set<String> serviceOnlyMethods) {
+        this.serviceOnlyMethods = serviceOnlyMethods;
         this.jwtDecoder = jwtDecoder;
         this.requiredScope = requiredScope;
         this.revokedSessions = revokedSessions;
@@ -41,7 +53,11 @@ public final class DualTokenServerInterceptor implements ServerInterceptor {
 
         String authorization = headers.get(AUTHORIZATION);
         String userToken = headers.get(USER_TOKEN);
-        if (authorization == null || !authorization.startsWith("Bearer ") || userToken == null || userToken.isBlank()) {
+        boolean needsUser = call.getMethodDescriptor() == null
+                || !serviceOnlyMethods.contains(call.getMethodDescriptor().getFullMethodName());
+        if (authorization == null
+                || !authorization.startsWith("Bearer ")
+                || needsUser && (userToken == null || userToken.isBlank())) {
             call.close(
                     Status.UNAUTHENTICATED.withDescription("Both service and user tokens are required"),
                     new Metadata());
@@ -59,6 +75,10 @@ public final class DualTokenServerInterceptor implements ServerInterceptor {
         if (!hasRequiredScope(serviceJwt)) {
             call.close(Status.PERMISSION_DENIED.withDescription("Required service scope is missing"), new Metadata());
             return new ServerCall.Listener<>() {};
+        }
+
+        if (!needsUser) {
+            return next.startCall(call, headers);
         }
 
         Jwt userJwt;

@@ -256,18 +256,24 @@ module "service_settings" {
     } : {},
   )
   # Secrets that no other module writes (db: aurora, cache: valkey).
-  secrets = local.ms03 ? {
+  secrets = merge(local.ms03 ? {
     "core-savings-service/m2m-client" = "Credentials of the M2M client solidaria-services of account A1 (copy of identity-access-service/m2m-client there, set by hand): clientId, clientSecret"
     # The SCRAM password is created in A1 by the messaging module (kafka/users); copy the same value here by hand
     "kafka/users/core-savings-service" = "SCRAM-SHA-512 password of the Kafka user core-savings-service (copy of the secret of account A1, set by hand)"
-  } : {}
-  initial_values = local.ms03 ? {
+    } : {}, local.ms04 ? {
+    "interest-and-contributions-service/m2m-client"  = "Credentials of the M2M client solidaria-services of account A1 (copy of identity-access-service/m2m-client there, set by hand): clientId, clientSecret"
+    "kafka/users/interest-and-contributions-service" = "SCRAM-SHA-512 password of the Kafka user interest-and-contributions-service (copy of the secret of account A1, set by hand)"
+  } : {})
+  initial_values = merge(local.ms03 ? {
     "core-savings-service/m2m-client" = jsonencode({ clientId = "solidaria-services", clientSecret = "PENDING" })
-  } : {}
+    } : {}, local.ms04 ? {
+    "interest-and-contributions-service/m2m-client" = jsonencode({ clientId = "solidaria-services", clientSecret = "PENDING" })
+  } : {})
 }
 
 locals {
   ms03 = contains(var.services, "core-savings-service")
+  ms04 = contains(var.services, "interest-and-contributions-service")
 }
 
 # Values that the workflows and the platform root read (no account ids in workflows).

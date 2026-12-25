@@ -793,6 +793,8 @@ importers:
 
   services/d02-savings/core-savings-service: {}
 
+  services/d02-savings/interest-and-contributions-service: {}
+
 packages:
 
   2g@1.0.1:

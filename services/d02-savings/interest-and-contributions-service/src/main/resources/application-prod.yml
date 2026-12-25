@@ -1,0 +1,5 @@
+# Production, account A2 (profile group: prod -> aws).
+spring:
+  config:
+    import:
+      - aws-parameterstore:/solidaria/prod/interest-and-contributions-service/identity/?prefix=identity.
