@@ -100,3 +100,5 @@ apps/mobile/ios/
 playwright-report/
 test-results/
 .github\hooks\impeccable.json
+
+# Certificate
