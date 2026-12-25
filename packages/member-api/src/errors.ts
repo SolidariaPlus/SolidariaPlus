@@ -40,6 +40,7 @@ const MESSAGES_ES: Readonly<Record<string, string>> = {
   CONCURRENT_MODIFICATION: "Otra persona modificó este registro. Actualiza e intenta de nuevo.",
   DEPENDENCY_UNAVAILABLE: "El servicio de socios no está disponible por el momento.",
   ACCESS_RECORD_FAILED: "No pudimos registrar el acceso, así que no se entregó el documento.",
+  server_error: "El servicio de socios no está disponible por el momento.",
   network_error: "No pudimos conectar con el servicio de socios.",
   invalid_response: "Recibimos una respuesta inválida del servicio de socios.",
 };

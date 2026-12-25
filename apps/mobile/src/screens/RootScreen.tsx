@@ -2,7 +2,7 @@ import { hasRole, toUserMessage } from "@solidariaplus/auth";
 import { useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { SignOutSheet } from "../ui/SignOutSheet";
-import { HomeScreen } from "./HomeScreen";
+import { MemberTabs } from "./MemberTabs";
 import { ProgressScreen } from "./ProgressScreen";
 import { StatusScreen } from "./StatusScreen";
 
@@ -99,13 +99,13 @@ export function RootScreen() {
         <StatusScreen
           tone="info"
           title="Tu caja en el teléfono"
-          description="Consulta tu membresía, tus derechos vigentes y tu certificado de aportación."
+          description="Consulta tu saldo, tus movimientos, tu membresía y tu certificado de aportación."
           actionLabel="Iniciar sesión"
           onAction={start}
           hint={FIRST_TIME}
         />
       );
     case "authenticated":
-      return hasRole(state.claims, MEMBER_ROLE) ? <HomeScreen /> : <NotAMemberScreen />;
+      return hasRole(state.claims, MEMBER_ROLE) ? <MemberTabs /> : <NotAMemberScreen />;
   }
 }

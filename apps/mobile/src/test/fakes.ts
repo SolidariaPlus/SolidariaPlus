@@ -1,5 +1,6 @@
 import { AuthError, type AuthClaims, type AuthClient } from "@solidariaplus/auth";
 import type { Member, MemberManagementApi } from "@solidariaplus/member-api";
+import type { Movement, SavingsAccount, SavingsApi } from "@solidariaplus/savings-api";
 import type { MobileSession } from "../auth/create-session";
 
 export function claims(roles: string[] = ["MEMBER"]): AuthClaims {
@@ -68,4 +69,46 @@ export function fakeMemberApi(api: Partial<MemberManagementApi> = {}) {
     })),
     ...api,
   } as unknown as jest.Mocked<MemberManagementApi>;
+}
+
+export function savingsAccount(overrides: Partial<SavingsAccount> = {}): SavingsAccount {
+  return {
+    accountId: "account-abc123",
+    status: "ACTIVE",
+    currencyCode: "USD",
+    openedAt: new Date("2026-03-05T15:00:00Z"),
+    balance: 15000,
+    availableBalance: 12000,
+    heldBalance: 3000,
+    ...overrides,
+  };
+}
+
+export const MOVEMENTS: readonly Movement[] = [
+  {
+    movementId: "movement-1",
+    type: "CREDIT",
+    recordedAt: new Date("2026-03-10T15:00:00Z"),
+    amount: 7000,
+    descriptionCode: "DEP-WINDOW",
+  },
+  {
+    movementId: "movement-2",
+    type: "DEBIT",
+    recordedAt: new Date("2026-03-11T16:00:00Z"),
+    amount: -2000,
+    descriptionCode: undefined,
+  },
+];
+
+export function fakeSavingsApi(api: Partial<SavingsApi> = {}) {
+  return {
+    getMyAccount: jest.fn(async () => savingsAccount()),
+    getStatement: jest.fn(async () => ({
+      openingBalance: 10000,
+      closingBalance: 15000,
+      movements: MOVEMENTS,
+    })),
+    ...api,
+  } as unknown as jest.Mocked<SavingsApi>;
 }

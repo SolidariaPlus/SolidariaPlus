@@ -72,7 +72,7 @@ function copyRepository() {
     for (const path of ["apps/mobile/src", "apps/mobile/environments", "apps/mobile/scripts"]) {
       remove(join(buildRoot, path));
     }
-    for (const name of ["auth", "member-api", "ui"]) {
+    for (const name of ["auth", "member-api", "savings-api", "ui"]) {
       remove(join(buildRoot, "packages", name, "src"));
       remove(join(buildRoot, "packages", name, "dist"));
     }
@@ -104,7 +104,7 @@ function copyRepository() {
 function buildSharedPackages() {
   const require = createRequire(join(buildRoot, "package.json"));
   const tsc = join(dirname(require.resolve("typescript/package.json")), "bin/tsc");
-  for (const name of ["auth", "member-api"]) {
+  for (const name of ["auth", "member-api", "savings-api"]) {
     node(join(buildRoot, "packages", name), [tsc, "-p", "tsconfig.build.json"]);
   }
 }

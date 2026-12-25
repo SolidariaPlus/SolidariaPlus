@@ -1,20 +1,23 @@
-import { StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
 import { AppText } from "./AppText";
 import { colors, fonts, space } from "./theme";
 
-/** The mark of the web client: a rounded square with a plus sign. */
-export function BrandLogo({ inverted = false }: { readonly inverted?: boolean }) {
-  const mark = inverted ? colors.onNavy : colors.navy;
-  const cross = inverted ? colors.navy : colors.onNavy;
+// Metro resolves bundled images through require.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const MARK = require("../../assets/logo-mark.png") as number;
+/** Width over height of the shield in the official logo. */
+const MARK_RATIO = 790 / 860;
+
+export function BrandLogo({ size = 32 }: { readonly size?: number }) {
   return (
     <View accessible accessibilityLabel="Solidaria+" style={styles.logo}>
-      <View style={[styles.mark, { backgroundColor: mark }]}>
-        <View style={[styles.horizontal, { backgroundColor: cross }]} />
-        <View style={[styles.vertical, { backgroundColor: cross }]} />
-      </View>
-      <AppText style={[styles.name, { color: inverted ? colors.onNavy : colors.navy }]}>
+      <Image source={MARK} style={{ width: size * MARK_RATIO, height: size }} />
+      <AppText style={[styles.name, { fontSize: size * 0.6, lineHeight: size * 0.85 }]}>
         Solidaria
-        <AppText style={[styles.name, { color: inverted ? colors.navyAccent : colors.primary }]}>
+        <AppText
+          style={[styles.name, { fontSize: size * 0.6, color: colors.success }]}
+          accessible={false}
+        >
           +
         </AppText>
       </AppText>
@@ -24,8 +27,5 @@ export function BrandLogo({ inverted = false }: { readonly inverted?: boolean })
 
 const styles = StyleSheet.create({
   logo: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  mark: { width: 30, height: 30, borderRadius: 7, alignItems: "center", justifyContent: "center" },
-  horizontal: { position: "absolute", width: 16, height: 3, borderRadius: 2 },
-  vertical: { position: "absolute", width: 3, height: 16, borderRadius: 2 },
-  name: { fontFamily: fonts.headingBold, fontSize: 19 },
+  name: { fontFamily: fonts.headingBold, color: colors.navy },
 });

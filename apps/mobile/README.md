@@ -2,6 +2,10 @@
 
 Android app for members, built with Expo and React Native. Staff accounts get "access denied".
 
+Three tabs: **Inicio** (available balance, latest movements), **Ahorros** (account statement by
+period, movement detail) and **Perfil** (membership, certificate, sign-out). Savings are read-only:
+deposits and withdrawals happen at the teller window. Amounts can be hidden.
+
 - **Auth:** OAuth 2.0 Authorization Code + PKCE against MS-17, in a browser tab.
   Client `solidaria-mobile`, redirect `ec.solidariaplus.mobile:/oauth2/callback`.
 - **Tokens:** refresh token in `expo-secure-store`, access token in memory.
@@ -12,18 +16,21 @@ Android app for members, built with Expo and React Native. Staff accounts get "a
 ```text
 apps/mobile/
 ├── app.json          # Expo config: package, scheme, icons, plugins
-├── assets/           # launcher icons
+├── assets/           # logo and launcher icons
+├── plugins/          # native theme: light only, brand colour
 ├── scripts/          # APK build and signing key
 └── src/
     ├── auth/         # session, PKCE, secure storage
     ├── config/       # runtime configuration
     ├── member/       # membership data and certificate
-    ├── screens/      # app screens
+    ├── savings/      # balance, statement and movement detail (MS-03)
+    ├── screens/      # app screens and tabs
+    ├── shared/       # data loading
     ├── test/         # test fakes
     └── ui/           # shared components and theme
 ```
 
-Shared packages: `@solidariaplus/auth`, `@solidariaplus/member-api`.
+Shared packages: `@solidariaplus/auth`, `@solidariaplus/member-api`, `@solidariaplus/savings-api`.
 
 ## Requirements
 
@@ -41,7 +48,8 @@ adb devices
 
 ## Development (local backend)
 
-Start the backend and the web client first ([`apps/web/README.md`](../web/README.md)).
+Start the backend and the web client first ([`apps/web/README.md`](../web/README.md)). The savings
+screens also need `core-savings-service` (8083), reached through the same Vite proxy.
 
 ```powershell
 adb reverse tcp:5173 tcp:5173   # web, auth, APIs (Vite proxy)
@@ -130,6 +138,14 @@ gh secret set MOBILE_KEYSTORE_PASSWORD --env $env_name --body "$password"
 **Versioning:** semantic, from Conventional Commits (`.github/scripts/version.sh`). First release
 `1.0.0`; `fix` → patch, `feat` → minor, breaking change → major. Git tag: `mobile-v<version>`.
 `versionCode` = major × 10000 + minor × 100 + patch. Production builds the tag released in QA.
+
+### Savings in production
+
+Not available yet. Before a production APK can show balances:
+
+1. Enable slot `A2` of `prod` in `infra/accounts.yml` and apply its infrastructure.
+2. Forward `/api/savings` from the A1 gateway (`infra/terraform/envs/prod/a1/terraform.tfvars`).
+3. Release `core-savings-service` and this app to `main` (`tools/slice`).
 
 ## APK storage (AWS S3)
 

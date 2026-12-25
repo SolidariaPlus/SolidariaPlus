@@ -1,5 +1,6 @@
 import { Box, Button, Stack, Typography } from "@mui/material";
-import { formatCents, useRemote } from "@solidariaplus/app-features";
+import { useRemote } from "@solidariaplus/app-features";
+import { formatCents } from "@solidariaplus/savings-api";
 import type { MemberPanelProps } from "@solidariaplus/members-features";
 import { LoadingBlock, SurfaceCard } from "@solidariaplus/ui";
 import { useCallback } from "react";

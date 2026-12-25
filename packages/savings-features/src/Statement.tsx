@@ -10,11 +10,15 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import { formatCents, formatDateTime, useRemote } from "@solidariaplus/app-features";
+import { formatDateTime, useRemote } from "@solidariaplus/app-features";
 import {
+  formatCents,
+  formatSignedCents,
+  MOVEMENT_TYPE_LABELS,
+  NOT_INSURED_NOTICE,
+  runningBalances,
   STATEMENT_MOVEMENT_LIMIT,
   type AccountStatement,
-  type MovementType,
   type SavingsAccount,
   type StatementPeriod,
 } from "@solidariaplus/savings-api";
@@ -22,15 +26,9 @@ import { FormField, LoadingBlock, NoticeBanner, SurfaceCard } from "@solidariapl
 import { colors } from "@solidariaplus/ui/tokens";
 import { useCallback, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
-import { NOT_INSURED_NOTICE, SavingsError } from "./components";
+import { SavingsError } from "./components";
 import { periodFrom, presetPeriods } from "./period";
 import { useSavingsApis } from "./SavingsContext";
-
-const TYPE_LABELS: Readonly<Record<MovementType, string>> = {
-  CREDIT: "Depósito o abono",
-  DEBIT: "Retiro o débito",
-  INTEREST: "Interés acreditado",
-};
 
 const businessDay = (date: string) => date.split("-").reverse().join("/");
 
@@ -125,13 +123,8 @@ function Passbook({
   readonly currencyCode: string;
 }) {
   const money = (cents: number) => formatCents(cents, currencyCode);
-  const signed = (cents: number) => `${cents < 0 ? "−" : "+"}${money(Math.abs(cents))}`;
-  const rows = statement.movements.map((movement, index) => ({
-    movement,
-    balance: statement.movements
-      .slice(0, index + 1)
-      .reduce((sum, { amount }) => sum + amount, statement.openingBalance),
-  }));
+  const signed = (cents: number) => formatSignedCents(cents, currencyCode);
+  const rows = runningBalances(statement);
 
   return (
     <TableContainer>
@@ -153,7 +146,7 @@ function Passbook({
             <TableRow key={movement.movementId} hover>
               <TableCell>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {TYPE_LABELS[movement.type]}
+                  {MOVEMENT_TYPE_LABELS[movement.type]}
                 </Typography>
                 <Typography variant="caption" component="p">
                   {formatDateTime(movement.recordedAt)}

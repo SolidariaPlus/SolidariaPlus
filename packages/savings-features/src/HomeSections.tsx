@@ -5,7 +5,8 @@ import { colors } from "@solidariaplus/ui/tokens";
 import { Link as RouterLink } from "react-router";
 import { useOwnAccountLoaders } from "./AccountView";
 import { BalancePanel } from "./BalancePanel";
-import { isMissingAccount, NOT_INSURED_NOTICE, SavingsError } from "./components";
+import { NOT_INSURED_NOTICE } from "@solidariaplus/savings-api";
+import { isMissingAccount, SavingsError } from "./components";
 
 /** The balance is the first thing a member sees. */
 export function MySavingsSection() {
