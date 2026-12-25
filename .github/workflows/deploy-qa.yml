@@ -188,32 +188,7 @@ jobs:
           environment: qa
           slot: ${{ matrix.target.slot }}
       - name: Wire the HTTP API to the ALB of the Ingress
-        run: |
-          set -euo pipefail
-          cluster="solidaria-qa-$SLOT_LOWER"
-          endpoint=$(aws ssm get-parameter --name "/solidaria/qa/$SLOT_LOWER/platform/http-api-endpoint" --query Parameter.Value --output text)
-          api_id=${endpoint#https://}; api_id=${api_id%%.*}
-
-          alb=""
-          for _ in $(seq 1 40); do
-            alb=$(aws resourcegroupstaggingapi get-resources --resource-type-filters elasticloadbalancing:loadbalancer \
-              --tag-filters "Key=elbv2.k8s.aws/cluster,Values=$cluster" \
-              --query 'ResourceTagMappingList[0].ResourceARN' --output text)
-            [ -n "$alb" ] && [ "$alb" != "None" ] && break
-            echo "Waiting for the ALB of the Ingress"; sleep 15
-          done
-          { [ -n "$alb" ] && [ "$alb" != "None" ]; } || { echo "::error::The ALB of the Ingress was not created"; exit 1; }
-          listener=$(aws elbv2 describe-listeners --load-balancer-arn "$alb" --output json \
-            | jq -r '.Listeners[] | select(.Port == 80) | .ListenerArn')
-          wired=$(aws apigatewayv2 get-integrations --api-id "$api_id" --output json \
-            | jq -r --arg l "$listener" 'first(.Items[].IntegrationUri | select(. == $l)) // ""')
-          routes=$(aws apigatewayv2 get-routes --api-id "$api_id" --query 'length(Items)' --output text)
-          echo "ALB listener: $listener"; echo "Wired to: ${wired:-nothing} ($routes routes)"
-          if [ "$wired" = "$listener" ] && [ "$routes" -ge 1 ]; then
-            echo "The HTTP API already points to this ALB"
-          else
-            .github/scripts/tf.sh qa "$SLOT" infra apply -var session=on
-          fi
+        run: bash .github/scripts/wire-entry.sh "$SLOT"
 
   smoke:
     needs: [affected, entry]
@@ -353,6 +328,7 @@ jobs:
     env:
       SERVICE: web
       SLOT: A1
+      TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -387,6 +363,9 @@ jobs:
           slot: A1
       - name: Deploy by digest
         run: .github/scripts/helm-deploy.sh qa A1 web "$WEB_DIGEST"
+      # A change of the clients only skips the entry job, and the web Ingress may be the first one.
+      - name: Wire the HTTP API to the ALB of the Ingress
+        run: bash .github/scripts/wire-entry.sh "$SLOT"
       - name: Smoke test
         run: .github/scripts/smoke.sh qa web
 
