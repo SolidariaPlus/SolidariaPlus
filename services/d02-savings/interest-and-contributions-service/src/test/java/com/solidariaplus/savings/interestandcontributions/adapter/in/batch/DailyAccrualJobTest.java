@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest(
         properties = {InboundAdapterTest.INBOUND, "spring.grpc.server.port=0"},
         args = {
+            "--spring.main.web-application-type=none",
             "--spring.batch.job.enabled=true",
             "--spring.batch.job.name=daily-accrual",
             "--spring.kafka.listener.auto-startup=false",

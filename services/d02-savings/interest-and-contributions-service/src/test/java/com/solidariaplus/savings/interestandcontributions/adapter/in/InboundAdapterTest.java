@@ -19,9 +19,11 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /** The inbound adapters switched on, with every use case mocked. */
+@ActiveProfiles("nodb")
 public abstract class InboundAdapterTest {
 
     public static final String INBOUND = "solidaria.contributions.inbound.enabled=true";
