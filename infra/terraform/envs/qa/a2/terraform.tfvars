@@ -32,6 +32,6 @@ log_retention_days         = 14
 
 # Brokers and MS-17 live in QA-A1. The broker keeps its address; the CA is in a1-ca.crt.
 # Update these if the A1 account is replaced.
-broker_external_kafka_bootstrap = "35.166.34.108:9094"
-broker_external_amqps_endpoint  = "amqps://35.166.34.108:5671/solidaria"
-identity_origin                 = "https://bki2l06hla.execute-api.us-west-2.amazonaws.com"
+broker_external_kafka_bootstrap = "32.190.219.195:9094"
+broker_external_amqps_endpoint  = "amqps://32.190.219.195:5671/solidaria"
+identity_origin                 = "https://i0mmqaihld.execute-api.us-west-2.amazonaws.com"
