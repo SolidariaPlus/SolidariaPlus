@@ -8,7 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.solidariaplus.savings.interestandcontributions.application.port.out.RevokedSessionPort;
+import com.solidariaplus.savings.interestandcontributions.application.port.output.RevokedSessionPort;
 import io.grpc.Metadata;
 import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;

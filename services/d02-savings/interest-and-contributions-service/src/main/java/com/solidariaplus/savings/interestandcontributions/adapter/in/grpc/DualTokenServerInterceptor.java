@@ -1,6 +1,6 @@
 package com.solidariaplus.savings.interestandcontributions.adapter.in.grpc;
 
-import com.solidariaplus.savings.interestandcontributions.application.port.out.RevokedSessionPort;
+import com.solidariaplus.savings.interestandcontributions.application.port.output.RevokedSessionPort;
 import io.grpc.Metadata;
 import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
