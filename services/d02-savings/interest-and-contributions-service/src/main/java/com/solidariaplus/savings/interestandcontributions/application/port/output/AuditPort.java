@@ -5,7 +5,14 @@ import java.time.Instant;
 /** Audit records for MS-15. */
 public interface AuditPort {
 
-    record Entry(String action, String actor, String entityType, String entityId, Long amountCents, Instant at) {}
+    record Entry(
+            String action,
+            String actor,
+            String actorRole,
+            String entityType,
+            String entityId,
+            Long amountCents,
+            Instant at) {}
 
     void record(Entry entry);
 }

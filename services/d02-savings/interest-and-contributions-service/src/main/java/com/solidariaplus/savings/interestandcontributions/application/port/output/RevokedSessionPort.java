@@ -6,4 +6,9 @@ import java.time.Instant;
 public interface RevokedSessionPort {
 
     boolean isRevoked(String sessionId, String subject, Instant issuedAt);
+
+    void save(String sessionId, Instant expiresAt);
+
+    /** Revokes every session of the subject that was issued up to {@code revokedAt}. */
+    void saveSubject(String subject, Instant revokedAt, Instant expiresAt);
 }
