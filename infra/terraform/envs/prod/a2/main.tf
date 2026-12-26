@@ -130,13 +130,15 @@ locals {
 module "network" {
   source = "../../../modules/network"
 
-  name                 = local.name
-  vpc_id               = data.aws_vpc.this.id
-  vpc_cidr             = data.aws_vpc.this.cidr_block
-  availability_zones   = local.availability_zones
-  public_subnet_ids    = local.public_subnet_ids
-  session_on           = local.session_on
-  nat_gateway_count    = var.nat_gateway_count
+  name               = local.name
+  vpc_id             = data.aws_vpc.this.id
+  vpc_cidr           = data.aws_vpc.this.cidr_block
+  availability_zones = local.availability_zones
+  public_subnet_ids  = local.public_subnet_ids
+  session_on         = local.session_on
+  nat_gateway_count  = var.nat_gateway_count
+  # The broker of A1 admits these addresses, so they stay between sessions
+  keep_nat_addresses   = true
   enable_ssm_endpoints = false
   cluster_name         = local.name
 }
@@ -279,25 +281,19 @@ module "service_settings" {
       for service in var.services : "${service}/identity/origin" => var.identity_origin
     } : {},
   )
-  # Secrets that no other module writes (db: aurora, cache: valkey).
-  secrets = merge(local.ms03 ? {
-    "core-savings-service/m2m-client" = "Credentials of the M2M client solidaria-services of account A1 (copy of identity-access-service/m2m-client there, set by hand): clientId, clientSecret"
-    # The SCRAM password is created in A1 by the messaging module (kafka/users); copy the same value here by hand
-    "kafka/users/core-savings-service" = "SCRAM-SHA-512 password of the Kafka user core-savings-service (copy of the secret of account A1, set by hand)"
-    } : {}, local.ms04 ? {
-    "interest-and-contributions-service/m2m-client"  = "Credentials of the M2M client solidaria-services of account A1 (copy of identity-access-service/m2m-client there, set by hand): clientId, clientSecret"
-    "kafka/users/interest-and-contributions-service" = "SCRAM-SHA-512 password of the Kafka user interest-and-contributions-service (copy of the secret of account A1, set by hand)"
-  } : {})
-  initial_values = merge(local.ms03 ? {
-    "core-savings-service/m2m-client" = jsonencode({ clientId = "solidaria-services", clientSecret = "PENDING" })
-    } : {}, local.ms04 ? {
-    "interest-and-contributions-service/m2m-client" = jsonencode({ clientId = "solidaria-services", clientSecret = "PENDING" })
-  } : {})
+  # Secrets that no other module writes (db: aurora, cache: valkey). A1 holds the same values.
+  secrets = merge([for service in local.broker_clients : {
+    "${service}/m2m-client"  = "M2M client solidaria-services of account A1: clientId, clientSecret"
+    "kafka/users/${service}" = "SCRAM-SHA-512 password of the Kafka user ${service}"
+  }]...)
+  managed_values = merge([for service in local.broker_clients : {
+    "${service}/m2m-client"  = jsonencode({ clientId = "solidaria-services", clientSecret = sha256("${var.shared_secret_seed}/${var.environment}/m2m/solidaria-services") })
+    "kafka/users/${service}" = sha256("${var.shared_secret_seed}/${var.environment}/kafka/${service}")
+  }]...)
 }
 
 locals {
-  ms03 = contains(var.services, "core-savings-service")
-  ms04 = contains(var.services, "interest-and-contributions-service")
+  broker_clients = [for service in var.services : service if contains(["core-savings-service", "interest-and-contributions-service"], service)]
 }
 
 # Values that the workflows and the platform root read (no account ids in workflows).
@@ -317,13 +313,19 @@ resource "aws_ssm_parameter" "platform" {
 }
 
 # CA of A1: the services validate the TLS certificate of the broker with it.
+locals {
+  # Public certificate of the CA of A1, versioned so that the pipelines apply the same value.
+  ca_file        = "${path.root}/a1-ca.crt"
+  ca_certificate = var.ca_certificate_pem != "" ? var.ca_certificate_pem : (fileexists(local.ca_file) ? file(local.ca_file) : "")
+}
+
 resource "aws_ssm_parameter" "ca_certificate" {
-  count = var.ca_certificate_pem != "" ? 1 : 0
+  count = local.ca_certificate != "" ? 1 : 0
 
   name  = "/solidaria/${var.environment}/pki/ca-certificate"
   type  = "String"
   tier  = "Advanced"
-  value = var.ca_certificate_pem
+  value = local.ca_certificate
 }
 
 resource "aws_ssm_parameter" "session_state" {

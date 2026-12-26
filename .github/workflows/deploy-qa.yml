@@ -180,6 +180,7 @@ jobs:
     env:
       SLOT: ${{ matrix.target.slot }}
       SLOT_LOWER: ${{ matrix.target.slot_lower }}
+      TF_VAR_shared_secret_seed: ${{ secrets.SHARED_SECRET_SEED }}
       TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -364,6 +365,7 @@ jobs:
       SERVICE: web
       SLOT: A1
       TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+      TF_VAR_shared_secret_seed: ${{ secrets.SHARED_SECRET_SEED }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -117,7 +117,7 @@ locals {
 # Secrets (SecureString parameters: the data subnet reaches Systems Manager only)
 # ---------------------------------------------------------------------------------------------
 resource "random_password" "ad" {
-  for_each = toset(["safe-mode-password", "staff-initial-password", "ldaps-pfx-password"])
+  for_each = toset(["safe-mode-password", "staff-initial-password", "ldaps-pfx-password", "ms17-bind-password"])
 
   length           = 24
   special          = true
@@ -361,6 +361,17 @@ output "private_ip" {
 output "ldaps_url" {
   description = "LDAPS URL for MS-17. The private address is in the certificate, so no DNS record is needed."
   value       = "ldaps://${aws_instance.dc.private_ip}:636"
+}
+
+output "bind_username" {
+  description = "Account that MS-17 binds with (New-StaffAccounts.ps1 creates it)."
+  value       = "svc-ms17@${var.domain_name}"
+}
+
+output "bind_password" {
+  description = "Password of the bind account of MS-17."
+  value       = random_password.ad["ms17-bind-password"].result
+  sensitive   = true
 }
 
 output "domain_name" {

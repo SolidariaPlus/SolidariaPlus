@@ -159,3 +159,20 @@ variable "log_retention_days" {
   type        = number
   default     = 14
 }
+
+variable "remote_apis" {
+  description = "Path prefix to the HTTP API of the account that serves it."
+  type        = map(string)
+  default     = {}
+}
+
+variable "shared_secret_seed" {
+  description = "Seed of the passwords that A1 and A2 share (secret SHARED_SECRET_SEED of the GitHub environment)."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(var.shared_secret_seed) >= 32
+    error_message = "shared_secret_seed needs 32 characters or more: set the secret SHARED_SECRET_SEED (infra/README.md)."
+  }
+}

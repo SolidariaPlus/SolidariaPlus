@@ -255,25 +255,19 @@ module "service_settings" {
       for service in var.services : "${service}/identity/origin" => var.identity_origin
     } : {},
   )
-  # Secrets that no other module writes (db: aurora, cache: valkey).
-  secrets = merge(local.ms03 ? {
-    "core-savings-service/m2m-client" = "Credentials of the M2M client solidaria-services of account A1 (copy of identity-access-service/m2m-client there, set by hand): clientId, clientSecret"
-    # The SCRAM password is created in A1 by the messaging module (kafka/users); copy the same value here by hand
-    "kafka/users/core-savings-service" = "SCRAM-SHA-512 password of the Kafka user core-savings-service (copy of the secret of account A1, set by hand)"
-    } : {}, local.ms04 ? {
-    "interest-and-contributions-service/m2m-client"  = "Credentials of the M2M client solidaria-services of account A1 (copy of identity-access-service/m2m-client there, set by hand): clientId, clientSecret"
-    "kafka/users/interest-and-contributions-service" = "SCRAM-SHA-512 password of the Kafka user interest-and-contributions-service (copy of the secret of account A1, set by hand)"
-  } : {})
-  initial_values = merge(local.ms03 ? {
-    "core-savings-service/m2m-client" = jsonencode({ clientId = "solidaria-services", clientSecret = "PENDING" })
-    } : {}, local.ms04 ? {
-    "interest-and-contributions-service/m2m-client" = jsonencode({ clientId = "solidaria-services", clientSecret = "PENDING" })
-  } : {})
+  # Secrets that no other module writes (db: aurora, cache: valkey). A1 holds the same values.
+  secrets = merge([for service in local.broker_clients : {
+    "${service}/m2m-client"  = "M2M client solidaria-services of account A1: clientId, clientSecret"
+    "kafka/users/${service}" = "SCRAM-SHA-512 password of the Kafka user ${service}"
+  }]...)
+  managed_values = merge([for service in local.broker_clients : {
+    "${service}/m2m-client"  = jsonencode({ clientId = "solidaria-services", clientSecret = sha256("${var.shared_secret_seed}/${var.environment}/m2m/solidaria-services") })
+    "kafka/users/${service}" = sha256("${var.shared_secret_seed}/${var.environment}/kafka/${service}")
+  }]...)
 }
 
 locals {
-  ms03 = contains(var.services, "core-savings-service")
-  ms04 = contains(var.services, "interest-and-contributions-service")
+  broker_clients = [for service in var.services : service if contains(["core-savings-service", "interest-and-contributions-service"], service)]
 }
 
 # Values that the workflows and the platform root read (no account ids in workflows).
