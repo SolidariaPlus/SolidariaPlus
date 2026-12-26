@@ -54,6 +54,7 @@ jobs:
       SLOT_LOWER: ${{ matrix.target.slot_lower }}
       # Repository variable (Settings > Secrets and variables > Actions > Variables); not committed.
       TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+      TF_VAR_shared_secret_seed: ${{ secrets.SHARED_SECRET_SEED }}
       ACTION: ${{ inputs.action }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,18 +112,6 @@ jobs:
       - name: Terraform session=on (second pass, HTTP API to ALB)
         if: inputs.action == 'start'
         run: .github/scripts/tf.sh "$ENVIRONMENT" "$SLOT" infra apply -var session=on
-      # cloud-init runs the setup of the broker once: run it again if it never finished
-      - name: Broker installed
-        if: inputs.action == 'start' && matrix.target.slot == 'A1'
-        run: |
-          instance=$(aws ec2 describe-instances --filters "Name=tag:role,Values=broker" "Name=instance-state-name,Values=running" \
-            --query 'Reservations[0].Instances[0].InstanceId' --output text)
-          command=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript \
-            --parameters 'commands=["systemctl cat solidaria-broker >/dev/null 2>&1 || bash /var/lib/cloud/instance/scripts/part-001"]' \
-            --query Command.CommandId --output text)
-          aws ssm wait command-executed --command-id "$command" --instance-id "$instance" ||
-            echo "::warning::The setup of the broker did not finish; see /var/log/solidaria-broker-setup.log"
-
       - name: Broker ready
         if: inputs.action == 'start' && matrix.target.slot == 'A1'
         run: |

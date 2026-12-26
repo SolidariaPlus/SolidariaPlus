@@ -56,4 +56,16 @@ foreach ($person in $staff) {
     Add-ADGroupMember -Identity $person.group -Members $person.sam
 }
 
+# Account that MS-17 binds with: outside OU=Staff, so it cannot sign in as staff
+$bindPassword = ConvertTo-SecureString `
+    (Get-SSMParameter -Name "$SecretPrefix/ms17-bind-password" -WithDecryption $true -Region $Region).Value `
+    -AsPlainText -Force
+if (-not (Get-ADUser -Filter "SamAccountName -eq 'svc-ms17'")) {
+    New-ADUser -SamAccountName 'svc-ms17' -UserPrincipalName "svc-ms17@$($domain.DNSRoot)" -Name 'svc-ms17' `
+        -AccountPassword $bindPassword -Enabled $true -PasswordNeverExpires $true
+    Write-Output 'user   svc-ms17'
+} else {
+    Set-ADAccountPassword -Identity 'svc-ms17' -Reset -NewPassword $bindPassword
+}
+
 Write-Output "Staff directory ready: $($staff.Count) accounts"

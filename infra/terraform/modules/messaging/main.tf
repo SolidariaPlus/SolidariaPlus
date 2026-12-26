@@ -29,17 +29,25 @@ locals {
   artifacts_bucket = "${var.name}-broker-${data.aws_caller_identity.current.account_id}"
   kafka_users      = [for line in split("\n", file("${var.messaging_dir}/kafka/users.conf")) : trimspace(line) if trimspace(line) != "" && !startswith(trimspace(line), "#")]
   upload_files     = fileset(var.messaging_dir, "**")
+  # Derived from the seed that A1 and A2 share, so both accounts hold the same passwords
+  kafka_passwords = { for user in local.kafka_users : user => sha256("${var.shared_secret_seed}/${var.environment}/kafka/${user}") }
+  setup_script = replace(templatefile("${path.module}/templates/broker-setup.sh.tftpl", {
+    environment         = var.environment
+    region              = data.aws_region.current.region
+    artifact_bucket     = local.artifacts_bucket
+    kafka_image         = var.kafka_image
+    rabbitmq_image      = var.rabbitmq_image
+    jwks_url            = var.rabbitmq_jwks_url
+    credentials_version = nonsensitive(sha256(join(",", values(local.kafka_passwords))))
+  }), "\r", "")
 }
 
 # ---------------------------------------------------------------------------------------------
 # Definitions and scripts, uploaded from infra/messaging; the instance syncs them at every boot.
 # ---------------------------------------------------------------------------------------------
 
-# Learner Lab SCP denies s3:GetBucketObjectLockConfiguration. The bucket is created once
-# via the CLI (same pattern as the state bucket) and referenced by name here to avoid the
-# blocked API call. Create the bucket before the first apply:
-#   aws s3api create-bucket --bucket <artifacts_bucket> --region us-west-2 \
-#     --create-bucket-configuration LocationConstraint=us-west-2
+# Learner Lab SCP denies s3:GetBucketObjectLockConfiguration: tf.sh creates the bucket (releases-bucket.sh)
+# and it is referenced by name here.
 
 resource "aws_s3_bucket_public_access_block" "artifacts" {
   bucket = local.artifacts_bucket
@@ -109,15 +117,8 @@ resource "aws_secretsmanager_secret_version" "broker" {
   secret_string = each.value.result
 }
 
-resource "random_password" "kafka_user" {
-  for_each = toset(local.kafka_users)
-
-  length  = 32
-  special = false
-}
-
 resource "aws_secretsmanager_secret" "kafka_user" {
-  for_each = random_password.kafka_user
+  for_each = toset(local.kafka_users)
 
   name                    = "/solidaria/${var.environment}/kafka/users/${each.key}"
   description             = "SCRAM-SHA-512 password of the Kafka user ${each.key}."
@@ -125,10 +126,10 @@ resource "aws_secretsmanager_secret" "kafka_user" {
 }
 
 resource "aws_secretsmanager_secret_version" "kafka_user" {
-  for_each = random_password.kafka_user
+  for_each = local.kafka_passwords
 
   secret_id     = aws_secretsmanager_secret.kafka_user[each.key].id
-  secret_string = each.value.result
+  secret_string = each.value
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -216,14 +217,7 @@ resource "aws_instance" "broker" {
   vpc_security_group_ids = [aws_security_group.broker.id]
   iam_instance_profile   = "LabInstanceProfile"
 
-  user_data = templatefile("${path.module}/templates/broker-user-data.sh.tftpl", {
-    environment     = var.environment
-    region          = data.aws_region.current.region
-    artifact_bucket = local.artifacts_bucket
-    kafka_image     = var.kafka_image
-    rabbitmq_image  = var.rabbitmq_image
-    jwks_url        = var.rabbitmq_jwks_url
-  })
+  user_data                   = local.setup_script
   user_data_replace_on_change = false
 
   metadata_options {
@@ -360,4 +354,46 @@ resource "aws_ec2_instance_state" "broker" {
     aws_ssm_parameter.public_address,
     aws_secretsmanager_secret_version.private_key,
   ]
+}
+
+# ---------------------------------------------------------------------------------------------
+# Installation, checked at every session: the user data runs only once and can be interrupted
+# ---------------------------------------------------------------------------------------------
+resource "aws_ssm_document" "setup" {
+  name            = "${var.name}-broker-setup"
+  document_type   = "Command"
+  document_format = "JSON"
+
+  content = jsonencode({
+    schemaVersion = "2.2"
+    description   = "Install and start the broker service if it is not (idempotent)"
+    mainSteps = [{
+      action = "aws:runShellScript"
+      name   = "Setup"
+      inputs = {
+        timeoutSeconds = "900"
+        runCommand = concat(
+          ["cat > /tmp/broker-setup.sh <<'SOLIDARIA'"],
+          split("\n", local.setup_script),
+          ["SOLIDARIA", "bash /tmp/broker-setup.sh"],
+        )
+      }
+    }]
+  })
+}
+
+resource "aws_ssm_association" "setup" {
+  count = var.session_on ? 1 : 0
+
+  name             = aws_ssm_document.setup.name
+  association_name = "${var.name}-broker-setup"
+
+  targets {
+    key    = "InstanceIds"
+    values = [aws_instance.broker.id]
+  }
+
+  wait_for_success_timeout_seconds = 900
+
+  depends_on = [aws_ec2_instance_state.broker, aws_s3_object.messaging, aws_secretsmanager_secret_version.kafka_user]
 }
