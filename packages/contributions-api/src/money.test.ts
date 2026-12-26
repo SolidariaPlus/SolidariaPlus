@@ -18,6 +18,12 @@ describe("money and rates", () => {
     expect(formatPercent("0")).toBe("0 %");
   });
 
+  it("trims a long run of zeros in linear time", () => {
+    const rate = `0.${"0".repeat(100_000)}1`;
+
+    expect(formatPercent(rate).endsWith("1 %")).toBe(true);
+  }, 1_000);
+
   it("reads an amount in dollars as cents", () => {
     expect(parseAmountToCents("10")).toBe(1000);
     expect(parseAmountToCents("10,5")).toBe(1050);

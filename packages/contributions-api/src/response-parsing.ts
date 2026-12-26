@@ -8,6 +8,7 @@ import {
   type InterestReconciliation,
   type MemberDues,
 } from "./models.js";
+import { trimTrailingZeros } from "./money.js";
 
 type JsonRecord = Readonly<Record<string, unknown>>;
 
@@ -57,7 +58,9 @@ function requireDecimal(record: JsonRecord, key: string): string {
   if (typeof text !== "string" || !/^-?\d+(\.\d+)?$/.test(text)) {
     throw invalid(`${key} is not a decimal`);
   }
-  return text.includes(".") ? text.replace(/\.?0+$/, "") : text;
+  if (!text.includes(".")) return text;
+  const trimmed = trimTrailingZeros(text);
+  return trimmed.endsWith(".") ? trimmed.slice(0, -1) : trimmed;
 }
 
 function parseDue(value: unknown): Due {

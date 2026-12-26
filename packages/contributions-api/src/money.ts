@@ -16,6 +16,13 @@ export function formatDecimalCents(cents: string): string {
   return money(Number(cents), 4);
 }
 
+// A loop instead of /0+$/, which backtracks quadratically on long runs of "0".
+export function trimTrailingZeros(digits: string): string {
+  let end = digits.length;
+  while (digits[end - 1] === "0") end -= 1;
+  return digits.slice(0, end);
+}
+
 /** Moves the decimal point of a non-negative decimal string. */
 function shiftPoint(value: string, places: number): string {
   const [integer = "0", fraction = ""] = value.split(".");
@@ -24,7 +31,7 @@ function shiftPoint(value: string, places: number): string {
   const padded = "0".repeat(Math.max(0, 1 - point)) + digits.padEnd(point, "0");
   const at = Math.max(point, 1);
   const whole = padded.slice(0, at).replace(/^0+(?=\d)/, "");
-  const rest = padded.slice(at).replace(/0+$/, "");
+  const rest = trimTrailingZeros(padded.slice(at));
   return rest ? `${whole}.${rest}` : whole;
 }
 
