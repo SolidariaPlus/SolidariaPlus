@@ -71,7 +71,6 @@ bash .github/scripts/gradle.sh :identity-access-service:bootJar :member-manageme
   :core-savings-service:bootJar :interest-and-contributions-service:bootJar --console=plain
 
 rm -rf "$WORK" && mkdir -p "$WORK" "$REPORTS"
-export TOTP_DIR="$WORK"
 trap cleanup EXIT
 compose down -v >/dev/null 2>&1 || true
 # The Kafka provisioner creates one ACL per JVM and can outlast its health check on a slow workstation
@@ -128,7 +127,8 @@ wait_sql() {
 }
 
 newman() { npx --yes newman@6 run "$@"; }
-sign_in() { node "$SERVICE_DIR/postman/sign-in.mjs" "$@"; }
+# The database is new on every run, so the staff enrol here
+sign_in() { TOTP_ENROL=true node "$SERVICE_DIR/postman/sign-in.mjs" "$@"; }
 teller=$(sign_in staff "${TELLER_USER:-ana.prue01}")
 board=$(sign_in staff "${BOARD_USER:-fernanda.prue19}")
 accountant=$(sign_in staff isabel.ejem21)

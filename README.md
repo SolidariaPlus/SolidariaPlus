@@ -205,16 +205,16 @@ contributions). The other services are skeletons and are not needed.
    tokens taken from MS-17 directly; leave it out to use the web client, whose tokens come from
    `http://localhost:5173/auth`.
 
-4. Get a staff token (synthetic users of the `local` profile):
+4. Get a staff token (synthetic users of the `local` profile, password `local-staff-password`). Staff need a
+   second factor: sign in once at <http://localhost:8097/auth/login> and add the key shown there to an
+   authenticator app. Then pass its current code:
 
    ```bash
    cd services/d02-savings/interest-and-contributions-service/postman
-   TOTP_DIR=. node sign-in.mjs staff ana.prue01        # teller; fernanda.prue19 board, isabel.ejem21 accountant
+   TOTP_CODE=<6 digits> node sign-in.mjs staff ana.prue01   # teller; fernanda.prue19 board, isabel.ejem21 accountant
    ```
 
-   The first sign-in enrols the authenticator and `TOTP_DIR` keeps its secret (`*.totp`, ignored by Git) for the
-   next ones. A member signs in after MS-01 admits them and a teller issues an activation code
-   (`sign-in.mjs activate`).
+   A member signs in after MS-01 admits them and a teller issues an activation code (`sign-in.mjs activate`).
 
 5. Stop: `Ctrl+C` in each terminal, then `docker compose --profile identity down` (`-v` also deletes the data).
 

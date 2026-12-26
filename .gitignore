@@ -102,6 +102,3 @@ test-results/
 .github\hooks\impeccable.json
 
 # Certificate
-
-# TOTP secrets of the local test users (sign-in.mjs)
-*.totp
