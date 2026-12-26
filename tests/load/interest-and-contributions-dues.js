@@ -31,14 +31,14 @@ const url = `${env("BASE_URL")}${env("GRAPHQL_PATH", "/api/savings/interest-and-
 const body = JSON.stringify({ query: "{ myDues { totalOutstanding arrears { inArrears } } }" });
 
 export function setup() {
-  accessToken();
+  return { token: accessToken() };
 }
 
-export default function () {
+export default function (data) {
   const response = http.post(url, body, {
     headers: edgeHeaders({
       "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken()}`,
+      Authorization: `Bearer ${data.token}`,
     }),
     tags: { endpoint: "dues" },
   });
