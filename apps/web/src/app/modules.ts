@@ -3,11 +3,10 @@ import type { AuthClient } from "@solidariaplus/auth";
 import { createContributionsApi, type ContributionsApi } from "@solidariaplus/contributions-api";
 import { createContributionsModule, MemberDuesPanel } from "@solidariaplus/contributions-features";
 import { createIdentityAccessApi, type IdentityAccessApi } from "@solidariaplus/identity-api";
-import { createMembersModule, type MemberPanelProps } from "@solidariaplus/members-features";
+import { combineMemberPanels, createMembersModule } from "@solidariaplus/members-features";
 import { createSavingsApi, type SavingsApi } from "@solidariaplus/savings-api";
 import { createSavingsModule, MemberSavingsPanel } from "@solidariaplus/savings-features";
 import { createMemberManagementApi, type MemberManagementApi } from "@solidariaplus/member-api";
-import { createElement, Fragment } from "react";
 
 // The domains that this client ships. A partial release lists only the deployed ones.
 export interface ModuleApis {
@@ -18,14 +17,7 @@ export interface ModuleApis {
 }
 
 /** What the savings domain adds to the register page of a member. */
-function MemberPanels(props: MemberPanelProps) {
-  return createElement(
-    Fragment,
-    null,
-    createElement(MemberSavingsPanel, props),
-    createElement(MemberDuesPanel, props),
-  );
-}
+const MemberPanels = combineMemberPanels(MemberSavingsPanel, MemberDuesPanel);
 
 export function createModules(
   client: AuthClient,
