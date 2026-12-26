@@ -22,7 +22,7 @@ export function resolveEnvironment(env = process.env) {
   const origin = env["SOLIDARIA_PUBLIC_ORIGIN"]?.replace(/\/+$/, "");
   const issuer = origin ? `${origin}/auth` : file.issuer;
   const apiEndpoint = origin ? `${origin}/api` : file.apiEndpoint;
-  // MS-03 runs in account slot A2, behind its own HTTP API.
+  // MS-03 and MS-04 run in account slot A2, behind its own HTTP API.
   const savingsOrigin = env["SOLIDARIA_SAVINGS_ORIGIN"]?.replace(/\/+$/, "");
   const savingsApiEndpoint = savingsOrigin ? `${savingsOrigin}/api` : apiEndpoint;
   if (!issuer || !apiEndpoint) {

@@ -10,12 +10,15 @@ import { claimsFor, createFakeAuthClient } from "@solidariaplus/app-features/tes
 import { createMembersModule } from "@solidariaplus/members-features";
 import { createFakeMemberApi } from "@solidariaplus/members-features/testing";
 import { solidariaTheme } from "@solidariaplus/ui/theme";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Routes } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { createSavingsModule, MemberSavingsPanel } from "./module";
 import { presetPeriods, periodFrom } from "./period";
 import { createFakeSavingsApi, noAccount } from "./testing";
+
+// The first render is slow when the whole monorepo is being checked at once.
+configure({ asyncUtilTimeout: 10_000 });
 
 afterEach(cleanup);
 

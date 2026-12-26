@@ -1,7 +1,7 @@
 import { Box, LinearProgress, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
 
-export const TOTP_STEP_SECONDS = 30;
+const TOTP_STEP_SECONDS = 30;
 
 export function secondsUntilNextCode(nowMs: number): number {
   const elapsed = Math.floor(nowMs / 1000) % TOTP_STEP_SECONDS;

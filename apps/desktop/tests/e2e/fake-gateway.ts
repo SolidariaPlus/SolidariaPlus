@@ -1,7 +1,7 @@
-// Stands in for the API Gateway: just enough of MS-17 and MS-01 to drive the application.
+// Stands in for the API Gateway: just enough of the services to drive the application.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-export const GATEWAY_PORT = 5199;
+const GATEWAY_PORT = 5199;
 const ALLOWED_REDIRECT_URI = "http://127.0.0.1/callback";
 
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -47,6 +47,53 @@ const accountStatement = {
     },
   ],
 };
+
+const dues = {
+  dues: [
+    {
+      dueId: "0193a1b2-0000-7000-8000-0000000000c1",
+      dueType: "ORDINARY",
+      period: "2026-12",
+      dueDate: "2026-12-15",
+      amount: 500,
+      outstanding: 500,
+      minutesNumber: null,
+      minutesDate: null,
+    },
+  ],
+  totalOutstanding: 500,
+  arrears: { inArrears: false, overdueDuesCount: 0, overdueAmount: 0, since: null },
+};
+
+const rate = {
+  productCode: "SAVINGS",
+  annualRate: "0.0365",
+  effectiveFrom: "2025-11-01",
+  setAt: "2025-10-15T15:00:00Z",
+};
+
+const contributions = {
+  myDues: dues,
+  dues,
+  interestRates: [rate],
+  setInterestRate: rate,
+  interestReconciliation: {
+    periodMonth: "2025-11",
+    accrued: "500",
+    credited: 500,
+    difference: "0",
+    tolerance: "2",
+    withinTolerance: true,
+  },
+};
+
+async function readBody(request: IncomingMessage) {
+  let body = "";
+  for await (const chunk of request) body += chunk;
+  return body;
+}
+
+export type FakeRole = "MEMBER" | "TELLER" | "BOARD" | "ACCOUNTANT";
 
 export async function startFakeGateway() {
   const requests: { path: string; authorization: string | undefined }[] = [];
@@ -113,6 +160,14 @@ export async function startFakeGateway() {
       reply(response, 200, {
         data: { mySavingsAccount: account, savingsAccountByMember: account, accountStatement },
       });
+    } else if (url.pathname === "/api/savings/interest-and-contributions/graphql") {
+      void readBody(request).then((body) => {
+        const { query } = JSON.parse(body) as { query: string };
+        const data = Object.entries(contributions).find(([field]) =>
+          new RegExp(`\\b${field}\\b\\s*[({]`).test(query),
+        );
+        reply(response, 200, { data: Object.fromEntries(data ? [data] : []) });
+      });
     } else {
       reply(response, 404);
     }
@@ -121,7 +176,7 @@ export async function startFakeGateway() {
   await new Promise<void>((resolve) => server.listen(GATEWAY_PORT, "127.0.0.1", resolve));
   return {
     requests,
-    signInAs: (next: "MEMBER" | "TELLER") => {
+    signInAs: (next: FakeRole) => {
       role = next;
     },
     close: () => {

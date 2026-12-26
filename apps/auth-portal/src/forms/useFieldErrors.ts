@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-export type FieldValidator<TValues> = (values: TValues) => string | undefined;
+type FieldValidator<TValues> = (values: TValues) => string | undefined;
 
 export type FieldValidators<TValues, TField extends string> = Readonly<
   Record<TField, FieldValidator<TValues>>

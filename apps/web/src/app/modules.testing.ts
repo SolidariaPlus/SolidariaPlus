@@ -1,4 +1,5 @@
 import { createFakeIdentityApi } from "@solidariaplus/app-features/testing";
+import { createFakeContributionsApi } from "@solidariaplus/contributions-features/testing";
 import { createFakeMemberApi } from "@solidariaplus/members-features/testing";
 import { createFakeSavingsApi } from "@solidariaplus/savings-features/testing";
 import type { ModuleApis } from "./modules";
@@ -9,5 +10,6 @@ export function createFakeApis(): ModuleApis {
     identityApi: createFakeIdentityApi(),
     memberApi: createFakeMemberApi(),
     savingsApi: createFakeSavingsApi(),
+    contributionsApi: createFakeContributionsApi(),
   };
 }

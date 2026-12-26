@@ -1,4 +1,5 @@
 import { AuthError, type AuthClaims, type AuthClient } from "@solidariaplus/auth";
+import type { ContributionsApi, MemberDues } from "@solidariaplus/contributions-api";
 import type { Member, MemberManagementApi } from "@solidariaplus/member-api";
 import type { Movement, SavingsAccount, SavingsApi } from "@solidariaplus/savings-api";
 import type { MobileSession } from "../auth/create-session";
@@ -84,7 +85,7 @@ export function savingsAccount(overrides: Partial<SavingsAccount> = {}): Savings
   };
 }
 
-export const MOVEMENTS: readonly Movement[] = [
+const MOVEMENTS: readonly Movement[] = [
   {
     movementId: "movement-1",
     type: "CREDIT",
@@ -111,4 +112,41 @@ export function fakeSavingsApi(api: Partial<SavingsApi> = {}) {
     })),
     ...api,
   } as unknown as jest.Mocked<SavingsApi>;
+}
+
+export function memberDues(overrides: Partial<MemberDues> = {}): MemberDues {
+  return {
+    dues: [
+      {
+        dueId: "due-1",
+        type: "ORDINARY",
+        period: "2026-01",
+        dueDate: "2026-01-15",
+        amount: 500,
+        outstanding: 500,
+        minutesNumber: undefined,
+        minutesDate: undefined,
+      },
+      {
+        dueId: "due-2",
+        type: "EXTRAORDINARY",
+        period: "ASM-2026/001",
+        dueDate: "2099-02-15",
+        amount: 1000,
+        outstanding: 750,
+        minutesNumber: "ASM-2026/001",
+        minutesDate: "2026-01-10",
+      },
+    ],
+    totalOutstanding: 1250,
+    arrears: { inArrears: true, overdueDuesCount: 1, overdueAmount: 500, since: "2026-01-21" },
+    ...overrides,
+  };
+}
+
+export function fakeDuesApi(api: Partial<ContributionsApi> = {}) {
+  return {
+    getMyDues: jest.fn(async () => memberDues()),
+    ...api,
+  } as unknown as jest.Mocked<ContributionsApi>;
 }

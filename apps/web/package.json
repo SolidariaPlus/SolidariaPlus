@@ -21,6 +21,8 @@
     "@mui/material": "^9.6.0",
     "@solidariaplus/app-features": "workspace:*",
     "@solidariaplus/auth": "workspace:*",
+    "@solidariaplus/contributions-api": "workspace:*",
+    "@solidariaplus/contributions-features": "workspace:*",
     "@solidariaplus/identity-api": "workspace:*",
     "@solidariaplus/member-api": "workspace:*",
     "@solidariaplus/members-features": "workspace:*",

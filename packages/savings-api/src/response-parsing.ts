@@ -75,6 +75,6 @@ export function parseStatement(value: unknown): AccountStatement {
   };
 }
 
-export function invalid(detail: string): SavingsApiError {
+function invalid(detail: string): SavingsApiError {
   return new SavingsApiError("invalid_response", detail);
 }

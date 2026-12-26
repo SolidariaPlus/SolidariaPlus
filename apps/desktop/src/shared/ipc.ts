@@ -14,7 +14,7 @@ export const IPC = {
 /** Raised when the user closes the sign-in window; the sign-in screen does not treat it as a failure. */
 export const SIGN_IN_CANCELLED = "sign_in_cancelled";
 
-export interface IpcFailure {
+interface IpcFailure {
   readonly code: string;
   readonly message: string;
   readonly status?: number | undefined;
@@ -39,7 +39,7 @@ export interface ApiResponse {
 }
 
 export interface DesktopConfig extends AuthRuntimeConfig {
-  /** Base of the MS-03 API, which may live on another gateway. */
+  /** Base of the MS-03 and MS-04 APIs, which may live on another gateway. */
   readonly savingsApiEndpoint: string;
 }
 

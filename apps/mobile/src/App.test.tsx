@@ -6,6 +6,7 @@ import { AppProviders } from "./App";
 import { SignInCancelled } from "./auth/platform-adapter";
 import {
   claims,
+  fakeDuesApi,
   fakeMemberApi,
   fakeSavingsApi,
   fakeSession,
@@ -35,9 +36,17 @@ async function renderApp(
   { session }: ReturnType<typeof fakeSession> = fakeSession(),
   memberApi = fakeMemberApi(),
   savingsApi = fakeSavingsApi(),
+  contributionsApi = fakeDuesApi(),
 ) {
-  await render(<AppProviders session={session} memberApi={memberApi} savingsApi={savingsApi} />);
-  return { session, memberApi, savingsApi };
+  await render(
+    <AppProviders
+      session={session}
+      memberApi={memberApi}
+      savingsApi={savingsApi}
+      contributionsApi={contributionsApi}
+    />,
+  );
+  return { session, memberApi, savingsApi, contributionsApi };
 }
 
 beforeEach(() => mockStored.clear());

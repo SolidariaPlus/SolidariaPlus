@@ -6,7 +6,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { MfaEnrolPage } from "./pages/MfaEnrolPage";
 import { MfaVerifyPage } from "./pages/MfaVerifyPage";
 
-export function PortalPage({ data }: { readonly data: PageData }) {
+function PortalPage({ data }: { readonly data: PageData }) {
   switch (data.page) {
     case "login":
       return <LoginPage data={data} />;

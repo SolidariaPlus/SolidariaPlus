@@ -1,7 +1,9 @@
 import { createIdentityModule, type AppModule } from "@solidariaplus/app-features";
 import type { AuthClient } from "@solidariaplus/auth";
+import { createContributionsApi, type ContributionsApi } from "@solidariaplus/contributions-api";
+import { createContributionsModule, MemberDuesPanel } from "@solidariaplus/contributions-features";
 import { createIdentityAccessApi, type IdentityAccessApi } from "@solidariaplus/identity-api";
-import { createMembersModule } from "@solidariaplus/members-features";
+import { combineMemberPanels, createMembersModule } from "@solidariaplus/members-features";
 import { createSavingsApi, type SavingsApi } from "@solidariaplus/savings-api";
 import { createSavingsModule, MemberSavingsPanel } from "@solidariaplus/savings-features";
 import { createMemberManagementApi, type MemberManagementApi } from "@solidariaplus/member-api";
@@ -11,7 +13,11 @@ export interface ModuleApis {
   readonly identityApi: IdentityAccessApi;
   readonly memberApi: MemberManagementApi;
   readonly savingsApi: SavingsApi;
+  readonly contributionsApi: ContributionsApi;
 }
+
+/** What the savings domain adds to the register page of a member. */
+const MemberPanels = combineMemberPanels(MemberSavingsPanel, MemberDuesPanel);
 
 export function createModules(
   client: AuthClient,
@@ -27,10 +33,15 @@ export function createModules(
       apiEndpoint: client.config.apiEndpoint,
       fetch: client.fetch,
     }),
+    contributionsApi = createContributionsApi({
+      apiEndpoint: client.config.apiEndpoint,
+      fetch: client.fetch,
+    }),
   } = overrides;
   return [
     createSavingsModule({ savingsApi, memberApi }),
-    createMembersModule(memberApi, { MemberPanel: MemberSavingsPanel }),
+    createContributionsModule({ contributionsApi, memberApi }),
+    createMembersModule(memberApi, { MemberPanel: MemberPanels }),
     createIdentityModule(identityApi),
   ];
 }

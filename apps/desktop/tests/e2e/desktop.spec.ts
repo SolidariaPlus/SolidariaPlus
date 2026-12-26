@@ -8,7 +8,7 @@ import {
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startFakeGateway } from "./fake-gateway";
+import { startFakeGateway, type FakeRole } from "./fake-gateway";
 
 const APP_PATH = join(__dirname, "../../out/main/index.js");
 
@@ -30,6 +30,22 @@ test.describe.serial("desktop client against a fake gateway", () => {
     await signIn.waitForLoadState();
     return signIn;
   };
+
+  /** Ends the current session and signs in again with another role. */
+  const signInAs = async (role: FakeRole) => {
+    gateway.signInAs(role);
+    await page.getByRole("button", { name: "Cerrar sesión" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Cerrar sesión" }).click();
+    await expect(page.getByRole("heading", { name: "Cerraste sesión" })).toBeVisible();
+    await app.close();
+    await launch();
+    const signIn = await openSignInWindow();
+    await signIn.getByRole("link", { name: "Entrar" }).click({ noWaitAfter: true });
+    await expect(page.getByRole("navigation", { name: "Principal" })).toBeVisible();
+  };
+
+  const section = (name: string) =>
+    page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name });
 
   test.beforeAll(async () => {
     gateway = await startFakeGateway();
@@ -129,5 +145,34 @@ test.describe.serial("desktop client against a fake gateway", () => {
     await page.getByRole("link", { name: "Mi cuenta" }).click();
     await expect(page.getByRole("region", { name: "Saldo de la cuenta" })).toContainText("950,50");
     await expect(page.getByRole("table", { name: "Movimientos" })).toContainText("Saldo inicial");
+  });
+
+  test("shows a member their dues through the main process", async () => {
+    await section("Mis cuotas").click();
+
+    await expect(page.getByRole("table", { name: "Cuotas pendientes" })).toContainText("5,00");
+    const call = gateway.requests.find((request) =>
+      request.path.includes("/interest-and-contributions/"),
+    );
+    expect(call?.authorization).toMatch(/^Bearer /);
+  });
+
+  test("lets the board confirm an interest rate", async () => {
+    await signInAs("BOARD");
+    await section("Tasas de interés").click();
+    await expect(page.getByRole("table", { name: "Historial de tasas" })).toContainText("3,65 %");
+
+    await page.getByLabel("Tasa anual (%)").fill("4");
+    await page.getByRole("button", { name: "Revisar tasa" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Fijar tasa" }).click();
+
+    await expect(page.getByText(/rige desde el/)).toBeVisible();
+  });
+
+  test("reconciles the interest of a month for the accountant", async () => {
+    await signInAs("ACCOUNTANT");
+    await section("Conciliación").click();
+
+    await expect(page.getByText("Cuadra", { exact: true })).toBeVisible();
   });
 });
