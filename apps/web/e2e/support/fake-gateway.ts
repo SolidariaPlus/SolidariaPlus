@@ -1,4 +1,4 @@
-// Stands in for the API Gateway: just enough of MS-17, MS-01 and MS-03 to drive the web client.
+// Stands in for the API Gateway: just enough of MS-17, MS-01, MS-03 and MS-04 to drive the web client.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 export const GATEWAY_PORT = 5198;
@@ -54,6 +54,51 @@ const statement = {
   ],
 };
 
+const dues = {
+  dues: [
+    {
+      dueId: "0193a1b2-0000-7000-8000-000000000201",
+      dueType: "ORDINARY",
+      period: "2026-12",
+      dueDate: "2026-12-15",
+      amount: 500,
+      outstanding: 500,
+      minutesNumber: null,
+      minutesDate: null,
+    },
+  ],
+  totalOutstanding: 500,
+  arrears: { inArrears: false, overdueDuesCount: 0, overdueAmount: 0, since: null },
+};
+
+const rate = {
+  productCode: "SAVINGS",
+  annualRate: 0.0365,
+  effectiveFrom: "2025-11-01",
+  setAt: "2025-10-15T15:00:00Z",
+};
+
+const isContributionsQuery = (query: string) =>
+  /MyDues|MemberDues|Interest|ExtraordinaryDue/.test(query);
+
+function contributionsData(query: string): object {
+  if (query.includes("MyDues")) return { myDues: dues };
+  if (query.includes("MemberDues")) return { dues };
+  if (query.includes("interestReconciliation")) {
+    return {
+      interestReconciliation: {
+        periodMonth: "2025-11",
+        accrued: 500,
+        credited: 500,
+        difference: 0,
+        tolerance: 2,
+        withinTolerance: true,
+      },
+    };
+  }
+  return { interestRates: [rate] };
+}
+
 /** The session cookie carries the role that signed in; the teller is the default. */
 function roleOf(request: IncomingMessage): string | undefined {
   return new RegExp(`${SESSION_COOKIE}=([A-Z_]+)`).exec(request.headers.cookie ?? "")?.[1];
@@ -107,7 +152,8 @@ export async function startFakeGateway() {
       response.end(
         '<!doctype html><a href="/auth/login">Entrar</a> ' +
           '<a href="/auth/login?as=MEMBER">Soy socio</a> ' +
-          '<a href="/auth/login?as=BOARD">Soy de la junta</a>',
+          '<a href="/auth/login?as=BOARD">Soy de la junta</a> ' +
+          '<a href="/auth/login?as=ACCOUNTANT">Soy de contabilidad</a>',
       );
     } else if (url.pathname === "/auth/login") {
       const redirect = new URL(ALLOWED_REDIRECT_URI);
@@ -145,8 +191,10 @@ export async function startFakeGateway() {
     } else if (url.pathname === "/api/membership/member-management/graphql") {
       reply(response, 200, { data: membershipData(await queryOf(request)) });
     } else if (url.pathname === "/graphql") {
-      // The dev server strips /api/savings/core-savings, like a local MS-03.
-      reply(response, 200, { data: savingsData(await queryOf(request)) });
+      // The dev server strips the prefix of MS-03 and MS-04, like the local services.
+      const query = await queryOf(request);
+      const data = isContributionsQuery(query) ? contributionsData(query) : savingsData(query);
+      reply(response, 200, { data });
     } else {
       reply(response, 404);
     }

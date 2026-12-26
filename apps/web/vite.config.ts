@@ -22,6 +22,11 @@ export default defineConfig(({ mode }) => {
           target: env["CORE_SAVINGS_URL"] ?? "http://localhost:8083",
           rewrite: (path) => path.replace("/api/savings/core-savings", ""),
         },
+        // MS-04 interest-and-contributions-service; a local run serves GraphQL at /graphql.
+        "/api/savings/interest-and-contributions": {
+          target: env["INTEREST_AND_CONTRIBUTIONS_URL"] ?? "http://localhost:8084",
+          rewrite: (path) => path.replace("/api/savings/interest-and-contributions", ""),
+        },
         "/auth": {
           target: identityAccessService,
           changeOrigin: false,

@@ -37,6 +37,7 @@ ingress:
       - /auth/actuator
       - /api/membership/member-management/actuator
       - /api/savings/core-savings/actuator
+      - /api/savings/interest-and-contributions/actuator
 
 networkPolicy:
   enabled: true

@@ -59,7 +59,8 @@ function NavigationBar({ items }: { readonly items: readonly NavItem[] }) {
           key={to}
           component={NavLink}
           to={to}
-          end={to === "/savings"}
+          // An entry with entries below it is active only on its own screen.
+          end={items.some((other) => other.to.startsWith(`${to}/`))}
           sx={{
             display: "inline-flex",
             alignItems: "center",

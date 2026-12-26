@@ -14,7 +14,7 @@ export const IPC = {
 /** Raised when the user closes the sign-in window; the sign-in screen does not treat it as a failure. */
 export const SIGN_IN_CANCELLED = "sign_in_cancelled";
 
-export interface IpcFailure {
+interface IpcFailure {
   readonly code: string;
   readonly message: string;
   readonly status?: number | undefined;

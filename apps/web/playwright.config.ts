@@ -8,6 +8,7 @@ const domains = [
   { name: "auth", testDir: "./e2e/auth" },
   { name: "members", testDir: "../../packages/members-features/e2e" },
   { name: "savings", testDir: "../../packages/savings-features/e2e" },
+  { name: "contributions", testDir: "../../packages/contributions-features/e2e" },
 ].filter(({ testDir }) => existsSync(testDir));
 const baseURL = process.env["BASE_URL"] ?? "http://localhost:5173";
 const gateway = `http://127.0.0.1:${GATEWAY_PORT}`;
@@ -43,6 +44,7 @@ export default defineConfig({
           IDENTITY_ACCESS_URL: gateway,
           MEMBER_MANAGEMENT_URL: gateway,
           CORE_SAVINGS_URL: gateway,
+          INTEREST_AND_CONTRIBUTIONS_URL: gateway,
         },
       },
 });

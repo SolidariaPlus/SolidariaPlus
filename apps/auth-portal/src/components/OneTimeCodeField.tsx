@@ -2,7 +2,7 @@ import { FormField } from "@solidariaplus/ui";
 import { fontFamilies } from "@solidariaplus/ui/tokens";
 import type { ReactNode } from "react";
 
-export const OTP_LENGTH = 6;
+const OTP_LENGTH = 6;
 
 export interface OneTimeCodeFieldProps {
   readonly label: string;
