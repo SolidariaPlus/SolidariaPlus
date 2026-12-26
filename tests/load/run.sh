@@ -8,6 +8,7 @@
 # Production takes only identity-access: it reads public endpoints and signs nobody in.
 #   tests/load/run.sh qa <identity-access|member-eligibility|both>          on the runner of A1
 #   tests/load/run.sh qa <core-savings-statement|core-savings-grpc|savings> on the runner of A2
+#   tests/load/run.sh qa interest-and-contributions-dues                     on the runner of A2
 #
 # Slot A2 reads its own API and secrets. The private address of the gRPC port (GRPC_ADDR) comes from
 # the environment of the job.
@@ -20,7 +21,7 @@ case "$ENVIRONMENT:$WHICH" in
 esac
 
 case "$WHICH" in
-  core-savings-* | savings) SLOT=a2 ;;
+  core-savings-* | savings | interest-and-contributions-*) SLOT=a2 ;;
   *) SLOT=a1 ;;
 esac
 
@@ -31,7 +32,12 @@ ORIGIN_VERIFY="$(aws secretsmanager get-secret-value --secret-id "/solidaria/${E
   --query SecretString --output text 2>/dev/null || true)"
 export BASE_URL ORIGIN_VERIFY
 
-if [ "$SLOT" = a2 ]; then
+# MS-04 only needs the sign-in of MS-17, which lives in A1
+if [[ "$WHICH" == interest-and-contributions-* ]]; then
+  AUTH_ORIGIN="${AUTH_ORIGIN:-$(aws ssm get-parameter --name "/solidaria/${ENVIRONMENT}/interest-and-contributions-service/identity/origin" \
+    --query Parameter.Value --output text)}"
+  export AUTH_ORIGIN
+elif [ "$SLOT" = a2 ]; then
   : "${ACCOUNT_ID:?ACCOUNT_ID (savings account with funds) is required}"
   # MS-17 lives in A1; Terraform of A2 publishes its public origin.
   AUTH_ORIGIN="${AUTH_ORIGIN:-$(aws ssm get-parameter --name "/solidaria/${ENVIRONMENT}/core-savings-service/identity/origin" \

@@ -1,7 +1,7 @@
 name: LoadTest
 
 # k6 against QA only (KAN-98): 150 req/s for 667 s is about 100 000 requests per script.
-# The scripts of MS-01 and MS-17 run in slot A1; those of MS-03 (savings) run in slot A2.
+# The scripts of MS-01 and MS-17 run in slot A1; those of MS-03 and MS-04 run in slot A2.
 on:
   workflow_dispatch:
     inputs:
@@ -16,6 +16,7 @@ on:
             core-savings-statement,
             core-savings-grpc,
             savings,
+            interest-and-contributions-dues,
           ]
         default: both
       rate:
@@ -61,7 +62,7 @@ jobs:
           if-no-files-found: ignore
 
   k6-a2:
-    if: ${{ contains(fromJSON('["core-savings-statement","core-savings-grpc","savings"]'), inputs.script) }}
+    if: ${{ contains(fromJSON('["core-savings-statement","core-savings-grpc","savings","interest-and-contributions-dues"]'), inputs.script) }}
     runs-on: [self-hosted, qa-A2]
     environment: qa
     timeout-minutes: 45

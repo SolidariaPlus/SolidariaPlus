@@ -53,12 +53,16 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 
+existing="$("$BIN/kafka-topics.sh" --bootstrap-server "$KAFKA_BOOTSTRAP" --command-config "$ADMIN_CONFIG" --list)"
 while read -r topic partitions retention; do
-  "$BIN/kafka-topics.sh" --bootstrap-server "$KAFKA_BOOTSTRAP" --command-config "$ADMIN_CONFIG" \
-    --create --if-not-exists --topic "$topic" --partitions "$partitions" --replication-factor 1 \
-    --config "retention.ms=${retention}" >/dev/null
-  "$BIN/kafka-configs.sh" --bootstrap-server "$KAFKA_BOOTSTRAP" --command-config "$ADMIN_CONFIG" \
-    --alter --entity-type topics --entity-name "$topic" --add-config "retention.ms=${retention}" >/dev/null
+  if grep -qxF "$topic" <<< "$existing"; then
+    "$BIN/kafka-configs.sh" --bootstrap-server "$KAFKA_BOOTSTRAP" --command-config "$ADMIN_CONFIG" \
+      --alter --entity-type topics --entity-name "$topic" --add-config "retention.ms=${retention}" >/dev/null
+  else
+    "$BIN/kafka-topics.sh" --bootstrap-server "$KAFKA_BOOTSTRAP" --command-config "$ADMIN_CONFIG" \
+      --create --if-not-exists --topic "$topic" --partitions "$partitions" --replication-factor 1 \
+      --config "retention.ms=${retention}" >/dev/null
+  fi
   echo "topic   ${topic}"
 done < <(records "$DEFS/topics.conf")
 
@@ -70,19 +74,38 @@ while read -r user; do
   echo "user    ${user}"
 done < <(records "$DEFS/users.conf")
 
+# One JVM per line takes many minutes: lines that share user, resource type, pattern and operations go in one call,
+# which adds every operation to every name.
+group_acls() {
+  records "$1" | awk '
+    { key = $1 " " $3 " " $5 " " $4; ops[key] = ops[key] (ops[key] ? "," : "") $2 }
+    END {
+      for (key in ops) {
+        split(key, part, " "); group = part[1] " " part[2] " " part[3] " " ops[key]
+        names[group] = names[group] (names[group] ? "," : "") part[4]
+      }
+      for (group in names) print group, names[group]
+    }' | sort
+}
+
 apply_acls() {
-  while read -r user operation type name pattern; do
-    case "$type" in
-      topic) resource=(--topic "$name") ;;
-      group) resource=(--group "$name") ;;
-      cluster) resource=(--cluster) ;;
-      *) echo "Unknown resource type '$type' in $1" >&2; exit 1 ;;
-    esac
+  while read -r user type pattern operations names; do
+    args=()
+    IFS=, read -ra list <<< "$operations"
+    for operation in "${list[@]}"; do args+=(--operation "$operation"); done
+    IFS=, read -ra list <<< "$names"
+    for name in "${list[@]}"; do
+      case "$type" in
+        topic) args+=(--topic "$name") ;;
+        group) args+=(--group "$name") ;;
+        cluster) args+=(--cluster) ;;
+        *) echo "Unknown resource type '$type' in $1" >&2; exit 1 ;;
+      esac
+    done
     "$BIN/kafka-acls.sh" --bootstrap-server "$KAFKA_BOOTSTRAP" --command-config "$ADMIN_CONFIG" \
-      --add --allow-principal "User:${user}" --operation "$operation" \
-      "${resource[@]}" --resource-pattern-type "$pattern" >/dev/null
-    echo "acl     ${user} ${operation} ${type}:${name} (${pattern})"
-  done < <(records "$1")
+      --add --allow-principal "User:${user}" "${args[@]}" --resource-pattern-type "$pattern" >/dev/null
+    echo "acl     ${user} ${operations} ${type}:${names} (${pattern})"
+  done < <(group_acls "$1")
 }
 
 apply_acls "$DEFS/acls.conf"

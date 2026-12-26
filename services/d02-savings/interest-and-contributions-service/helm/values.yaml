@@ -1,6 +1,6 @@
 # Helm values of interest-and-contributions-service for the shared chart deploy/helm/solidaria-service (KAN-33).
-# It runs in slot A2 of each environment. enabled stays false until the backend is complete (KAN-150).
-enabled: false
+# It runs in slot A2 of each environment.
+enabled: true
 nameOverride: interest-and-contributions-service
 containerPort: 8084
 env:
