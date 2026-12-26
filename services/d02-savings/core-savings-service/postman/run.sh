@@ -97,7 +97,7 @@ done
 token() { curl -fsS "$ISSUER_URL/token?$1"; }
 teller=$(token "role=TELLER&ttl=3600")
 board=$(token "role=BOARD&ttl=3600")
-service=$(token "role=SERVICE&scope=savings.command&ttl=3600")
+service=$(token "role=SERVICE&scope=solidaria.internal&ttl=3600")
 
 sql() { compose exec -T postgres psql -U postgres -d core_savings -tAc "$1" | tr -d '\r'; }
 
@@ -166,6 +166,10 @@ if [ "$MODE" = load ]; then
   k6_run "${load_env[@]}" -e ACCOUNT_IDS="$account" -e RATE=10 -e DURATION="${STATEMENT_SEED:-10s}" -e P95_MS=10000 \
     --quiet tests/load/core-savings-grpc.js
   echo "Movements in the queried statement: $(sql "SELECT count(*) FROM savings_account_events WHERE account_id = '$account'")"
+  # The full statement and the measured rate run code paths that the light warm-up does not reach
+  for script in core-savings-grpc core-savings-statement; do
+    k6_run "${load_env[@]}" -e RATE="${RATE:-150}" -e DURATION=20s -e P95_MS=10000 --quiet "tests/load/$script.js"
+  done
   status=0
   for script in core-savings-grpc core-savings-statement; do
     k6_run "${load_env[@]}" -e RATE="${RATE:-150}" -e DURATION="${DURATION:-60s}" \

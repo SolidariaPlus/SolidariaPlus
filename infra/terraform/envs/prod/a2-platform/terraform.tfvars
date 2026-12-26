@@ -5,5 +5,6 @@ region      = "us-east-1"
 enable_xray = false
 
 database_services = {
-  "core-savings-service" = "core_savings"
+  "core-savings-service"               = "core_savings"
+  "interest-and-contributions-service" = "interest_contributions"
 }

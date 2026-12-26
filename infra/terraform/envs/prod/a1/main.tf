@@ -253,6 +253,7 @@ module "messaging" {
   messaging_dir             = local.messaging_dir
   ca_cert_pem               = module.pki[0].ca_cert_pem
   ca_private_key_pem        = module.pki[0].ca_private_key_pem
+  shared_secret_seed        = var.shared_secret_seed
 }
 
 module "directory" {
@@ -315,6 +316,7 @@ module "http_api" {
   subnet_ids             = module.network.private_app_subnet_ids
   alb_security_group_id  = aws_security_group.alb.id
   alb_listener_arn       = try(data.aws_lb_listener.ingress_http[0].arn, "")
+  remote_apis            = var.remote_apis
   cors_allow_origins     = var.cors_allow_origins
   throttling_rate_limit  = var.api_throttling_rate_limit
   throttling_burst_limit = var.api_throttling_burst_limit
@@ -429,8 +431,16 @@ module "service_settings" {
     "identity-access-service/signing-key" = "ES256 signing key of the authorization server: kid, privateKey (PKCS#8 DER, Base64), publicKey (SPKI DER, Base64)"
     "identity-access-service/clients"     = "Credentials of the M2M client solidaria-services as read by MS-17: services-secret = {bcrypt}<hash>"
     "identity-access-service/m2m-client"  = "Plain credentials of the M2M client solidaria-services for the calling services: clientId, clientSecret"
-    "identity-access-service/ldap"        = "Bind account of MS-17 in the staff directory: username, password (set by hand)"
+    "identity-access-service/ldap"        = "Bind account of MS-17 in the staff directory: username, password (written by Terraform)"
   } : {})
+  managed_values = local.ms17 ? {
+    "identity-access-service/m2m-client" = jsonencode({ clientId = "solidaria-services", clientSecret = local.m2m_secret })
+    "identity-access-service/ldap"       = jsonencode({ username = try(module.directory[0].bind_username, ""), password = try(module.directory[0].bind_password, "") })
+  } : {}
+  hashed_values = local.ms17 ? {
+    "identity-access-service/clients" = jsonencode({ "services-secret" = "{bcrypt}${bcrypt(local.m2m_secret, 10)}" })
+  } : {}
+  hashed_versions = local.ms17 ? { "identity-access-service/clients" = nonsensitive(sha256(local.m2m_secret)) } : {}
   initial_values = merge(local.ms01 ? {
     "member-management-service/field-encryption-key" = jsonencode({
       aesKey        = base64encode(random_password.ms01_field_key[0].result)
@@ -438,9 +448,6 @@ module "service_settings" {
     })
     } : {}, local.ms17 ? {
     "identity-access-service/signing-key" = local.ms17_signing_key
-    "identity-access-service/clients"     = jsonencode({ "services-secret" = "{bcrypt}${bcrypt(random_password.ms17_services_client[0].result, 10)}" })
-    "identity-access-service/m2m-client"  = jsonencode({ clientId = "solidaria-services", clientSecret = random_password.ms17_services_client[0].result })
-    "identity-access-service/ldap"        = jsonencode({ username = "PENDING", password = "PENDING" })
   } : {})
 }
 
@@ -474,6 +481,8 @@ resource "random_password" "ms01_blind_index_key" {
 # ---------------------------------------------------------------------------------------------
 locals {
   ms17 = contains(var.services, "identity-access-service")
+  # M2M client of MS-17 and its plain copy, from the seed that A1 and A2 share
+  m2m_secret = sha256("${var.shared_secret_seed}/${var.environment}/m2m/solidaria-services")
   ms17_signing_key = local.ms17 ? jsonencode({
     kid = "${var.environment}-${substr(sha256(tls_private_key.ms17_signing[0].public_key_pem), 0, 8)}"
     # PEM body without the BEGIN/END lines and the line breaks = DER in Base64.
@@ -503,13 +512,6 @@ resource "aws_kms_alias" "ms17" {
 
   name          = "alias/solidaria-${var.environment}-identity-access-service"
   target_key_id = aws_kms_key.ms17[0].key_id
-}
-
-resource "random_password" "ms17_services_client" {
-  count = local.ms17 ? 1 : 0
-
-  length  = 48
-  special = false
 }
 
 # Values that the workflows and the platform root read (no account ids in workflows).

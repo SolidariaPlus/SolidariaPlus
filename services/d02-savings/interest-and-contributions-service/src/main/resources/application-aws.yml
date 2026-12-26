@@ -11,12 +11,33 @@ spring:
       introspection:
         enabled: false
 
+  datasource:
+    url: jdbc:postgresql://${db.host}:${db.port}/${db.dbname}?sslmode=require
+    username: ${db.username}
+    password: ${db.password}
+  kafka:
+    bootstrap-servers: ${kafka.bootstrap-servers}
+    security:
+      protocol: SASL_SSL
+    properties:
+      "[sasl.mechanism]": SCRAM-SHA-512
+      "[sasl.jaas.config]": org.apache.kafka.common.security.scram.ScramLoginModule required username="interest-and-contributions-service" password="${kafka.interest-and-contributions-service}";
+
 server:
   error:
     include-message: never
     include-stacktrace: never
 
 solidaria:
+  contributions:
+    m2m:
+      token-uri: ${identity.origin}/auth/oauth2/token
+      client-id: ${m2m.clientId}
+      client-secret: ${m2m.clientSecret}
+    amqp:
+      # amqps://<host>:5671/solidaria; the broker accepts the access tokens of MS-17
+      endpoint: ${rabbitmq.endpoint}
+      auth: oauth2
   security:
     issuer-uri: ${identity.origin}/auth
     jwk-set-uri: ${identity.origin}/auth/oauth2/jwks

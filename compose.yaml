@@ -115,8 +115,17 @@ services:
       DEFINITIONS_DIR: /opt/solidaria/messaging/kafka
       KAFKA_NONPROD_ACLS: "true"
       KAFKA_HEAP_OPTS: -Xmx256m
+      # Many short-lived tools: start fast
+      KAFKA_JVM_PERFORMANCE_OPTS: -XX:+UseSerialGC -XX:TieredStopAtLevel=1
     volumes:
       - ./infra/messaging:/opt/solidaria/messaging:ro
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/provisioned"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      # One JVM per topic, user and group of ACLs
+      start_period: 600s
     depends_on:
       kafka:
         condition: service_healthy
@@ -137,10 +146,10 @@ services:
       - ./infra/messaging/rabbitmq/conf.d/20-solidaria.conf:/etc/rabbitmq/conf.d/20-solidaria.conf:ro
       - ./infra/local/rabbitmq/30-local-oauth.conf:/etc/rabbitmq/conf.d/30-local-oauth.conf:ro
     healthcheck:
-      test:
-        [
+      test: [
           "CMD-SHELL",
-          "rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_local_alarms",
+          # As rabbitmq: run as root, it can create the Erlang cookie before the broker does
+          "su-exec rabbitmq rabbitmq-diagnostics -q check_running && su-exec rabbitmq rabbitmq-diagnostics -q check_local_alarms",
         ]
       interval: 10s
       timeout: 10s

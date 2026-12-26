@@ -1,6 +1,7 @@
 package com.solidariaplus.savings.interestandcontributions.application.port.output;
 
 import com.solidariaplus.savings.interestandcontributions.domain.dues.Due;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,4 +17,7 @@ public interface DuePort {
     List<Due> findOutstanding(UUID memberId);
 
     void updateOutstanding(Due due);
+
+    /** Members after {@code afterMemberId} with an unpaid due dated before {@code date}, ordered by id. */
+    List<UUID> membersWithUnpaidDuesBefore(LocalDate date, UUID afterMemberId, int size);
 }

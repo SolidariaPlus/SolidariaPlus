@@ -1,0 +1,9 @@
+# Contexts that start without a database, brokers or remote clients
+spring:
+  autoconfigure:
+    exclude: org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+
+solidaria:
+  contributions:
+    persistence:
+      enabled: false

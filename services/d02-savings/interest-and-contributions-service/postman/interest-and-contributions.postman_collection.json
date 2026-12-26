@@ -1,0 +1,577 @@
+{
+  "info": {
+    "name": "interest-and-contributions-service (MS-04) local",
+    "description": "Run by postman/run.sh, which signs in with MS-17 and prepares the member, the dues and the accrual.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health and security",
+      "item": [
+        {
+          "name": "Liveness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"is up\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health/liveness"
+          }
+        },
+        {
+          "name": "Readiness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"is up\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health/readiness"
+          }
+        },
+        {
+          "name": "Anonymous is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test(\"401\", () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"{ __typename }\"}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Interest rates",
+      "item": [
+        {
+          "name": "The board sets a rate",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"rate stored\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "  pm.expect(Number(body.data.setInterestRate.annualRate)).to.eql(0.0365);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: SetInterestRateInput!) { setInterestRate(input: $input) { productCode annualRate effectiveFrom setAt } }\", \"variables\": {\"input\": {\"productCode\": \"SAVINGS\", \"annualRate\": \"0.036500\", \"effectiveFrom\": \"{{rateFrom}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "A rate above the legal maximum is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"answers RATE_ABOVE_LEGAL_MAXIMUM\", () => pm.expect(pm.response.json().errors[0].extensions.code).to.eql(\"RATE_ABOVE_LEGAL_MAXIMUM\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: SetInterestRateInput!) { setInterestRate(input: $input) { productCode annualRate effectiveFrom setAt } }\", \"variables\": {\"input\": {\"productCode\": \"SAVINGS\", \"annualRate\": \"0.500000\", \"effectiveFrom\": \"{{rateFrom}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "A member cannot set a rate",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"answers FORBIDDEN\", () => pm.expect(pm.response.json().errors[0].extensions.code).to.eql(\"FORBIDDEN\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: SetInterestRateInput!) { setInterestRate(input: $input) { productCode annualRate effectiveFrom setAt } }\", \"variables\": {\"input\": {\"productCode\": \"SAVINGS\", \"annualRate\": \"0.010000\", \"effectiveFrom\": \"{{rateFrom}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "The accountant lists the rates",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"rates listed\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "  pm.expect(body.data.interestRates).to.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accountantAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"{ interestRates(productCode: \\\"SAVINGS\\\") { annualRate effectiveFrom } }\"}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dues",
+      "item": [
+        {
+          "name": "The member reads their own dues",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"in arrears\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "  const dues = body.data.myDues;",
+                  "  pm.expect(dues.totalOutstanding).to.eql(500);",
+                  "  pm.expect(dues.arrears.inArrears).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"{ myDues { dues { dueId dueType period dueDate amount outstanding } totalOutstanding arrears { inArrears overdueDuesCount overdueAmount since } } }\"}"
+            }
+          }
+        },
+        {
+          "name": "The teller reads the dues of the member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"same dues\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "  pm.expect(body.data.dues.totalOutstanding).to.eql(500);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!) { dues(memberId: $id) { dues { dueId dueType period dueDate amount outstanding } totalOutstanding arrears { inArrears overdueDuesCount overdueAmount since } } }\", \"variables\": {\"id\": \"{{memberId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "A member cannot read by id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"answers FORBIDDEN\", () => pm.expect(pm.response.json().errors[0].extensions.code).to.eql(\"FORBIDDEN\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!) { dues(memberId: $id) { totalOutstanding } }\", \"variables\": {\"id\": \"{{memberId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "An unknown member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"answers MEMBER_NOT_FOUND\", () => pm.expect(pm.response.json().errors[0].extensions.code).to.eql(\"MEMBER_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"{ dues(memberId: \\\"00000000-0000-4000-8000-000000000999\\\") { totalOutstanding } }\"}"
+            }
+          }
+        },
+        {
+          "name": "The board issues an extraordinary due",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"issued to the active member\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "  pm.expect(body.data.issueExtraordinaryDue.issuedCount).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: IssueExtraordinaryDueInput!) { issueExtraordinaryDue(input: $input) { issuedCount alreadyIssuedCount } }\", \"variables\": {\"input\": {\"amount\": 100, \"dueDate\": \"{{dueDate}}\", \"minutesNumber\": \"{{minutesNumber}}\", \"minutesDate\": \"{{minutesDate}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "The same minutes issue nothing twice",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"nothing new\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "  pm.expect(body.data.issueExtraordinaryDue.issuedCount).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: IssueExtraordinaryDueInput!) { issueExtraordinaryDue(input: $input) { issuedCount alreadyIssuedCount } }\", \"variables\": {\"input\": {\"amount\": 100, \"dueDate\": \"{{dueDate}}\", \"minutesNumber\": \"{{minutesNumber}}\", \"minutesDate\": \"{{minutesDate}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "A due without minutes is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"rejected\", () => pm.expect(pm.response.json().errors).to.not.be.empty);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: IssueExtraordinaryDueInput!) { issueExtraordinaryDue(input: $input) { issuedCount alreadyIssuedCount } }\", \"variables\": {\"input\": {\"amount\": 100, \"dueDate\": \"{{dueDate}}\", \"minutesNumber\": \"\", \"minutesDate\": \"{{minutesDate}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "A teller cannot issue dues",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"answers FORBIDDEN\", () => pm.expect(pm.response.json().errors[0].extensions.code).to.eql(\"FORBIDDEN\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: IssueExtraordinaryDueInput!) { issueExtraordinaryDue(input: $input) { issuedCount alreadyIssuedCount } }\", \"variables\": {\"input\": {\"amount\": 100, \"dueDate\": \"{{dueDate}}\", \"minutesNumber\": \"ASM-DENIED\", \"minutesDate\": \"{{minutesDate}}\"}}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reconciliation",
+      "item": [
+        {
+          "name": "The accountant reconciles the month",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"reconciled\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+                  "  pm.expect(body.data.interestReconciliation.credited).to.eql(10);",
+                  "  pm.expect(body.data.interestReconciliation.withinTolerance).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accountantAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($m: String!) { interestReconciliation(periodMonth: $m) { accrued credited difference withinTolerance } }\", \"variables\": {\"m\": \"{{creditMonth}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "A teller cannot reconcile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"answers FORBIDDEN\", () => pm.expect(pm.response.json().errors[0].extensions.code).to.eql(\"FORBIDDEN\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"{ interestReconciliation(periodMonth: \\\"2026-01\\\") { credited } }\"}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
