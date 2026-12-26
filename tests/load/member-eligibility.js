@@ -24,14 +24,14 @@ const body = JSON.stringify({
 
 // Fails before the load starts if the credentials do not work.
 export function setup() {
-  accessToken();
+  return { token: accessToken() };
 }
 
-export default function () {
+export default function (data) {
   const response = http.post(url, body, {
     headers: edgeHeaders({
       "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken()}`,
+      Authorization: `Bearer ${data.token}`,
     }),
     tags: { endpoint: "eligibility" },
   });

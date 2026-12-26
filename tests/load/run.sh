@@ -61,14 +61,21 @@ case "$WHICH" in
 esac
 mkdir -p k6-report
 status=0
+# The token of the single sign-in lasts 10 min: the 100 000 eligibility requests run in two passes
+if [ -z "${DURATION:-}" ] && [[ " ${scripts[*]} " == *" member-eligibility "* ]]; then
+  scripts+=(member-eligibility)
+fi
 for script in "${scripts[@]}"; do
   if [ "$script" = core-savings-grpc ] && [ -z "${GRPC_ADDR:-}" ]; then
     echo "core-savings-grpc needs GRPC_ADDR (the gRPC port is not behind the HTTP API)"; status=1; continue
   fi
+  duration="${DURATION:-}"
+  [ "$script" != member-eligibility ] || duration="${duration:-334s}"
   # Values are passed by name so that they never appear in the command line.
-  docker run --rm -v "$PWD:/w" -w /w \
+  # As the runner user: the image user cannot write the summary in the checkout
+  DURATION="$duration" docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/w" -w /w \
     -e BASE_URL -e ORIGIN_VERIFY -e RATE -e DURATION -e PROFILE -e MEMBER_NUMBER -e MEMBER_PASSWORD -e MEMBER_ID \
-    -e VUS -e MAX_VUS -e PERIOD_START -e PERIOD_END \
+    -e VUS -e MAX_VUS -e P95_MS -e PERIOD_START -e PERIOD_END \
     -e AUTH_ORIGIN -e M2M_CLIENT_ID -e M2M_CLIENT_SECRET -e ACCOUNT_ID -e GRPC_ADDR \
     grafana/k6:1.0.0 run --include-system-env-vars --summary-export "k6-report/${script}.json" "tests/load/${script}.js" || status=1
 done
