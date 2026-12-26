@@ -10,6 +10,7 @@ Solidaria is a project focused on the management of savings and credit cooperati
 - [Database architecture patterns](#database-architecture-patterns)
 - [Toolchain](#toolchain)
 - [Quick start](#quick-start)
+- [Run the backend locally](#run-the-backend-locally)
 - [Local environment](#local-environment)
 - [Backend build conventions](#backend-build-conventions-build-logic)
 - [Git conventions](#git-conventions)
@@ -41,8 +42,8 @@ bootstrap, so their responsibility below is the planned scope.
 | ----- | ------------------- | ------------------------------------ | ---- | ------------------------------------------------- | ----------- |
 | MS-01 | Membership          | `member-management-service`          | 8081 | Member register, lifecycle, eligibility (GraphQL) | Implemented |
 | MS-02 | Membership          | `smart-kyc-onboarding-service`       | 8082 | KYC, onboarding and bond certification            | Skeleton    |
-| MS-03 | Savings             | `core-savings-service`               | 8083 | Savings accounts                                  | Skeleton    |
-| MS-04 | Savings             | `interest-and-contributions-service` | 8084 | Interest and member contributions                 | Skeleton    |
+| MS-03 | Savings             | `core-savings-service`               | 8083 | Savings accounts                                  | Implemented |
+| MS-04 | Savings             | `interest-and-contributions-service` | 8084 | Interest and member contributions                 | Implemented |
 | MS-05 | Credit              | `credit-origination-service`         | 8085 | Credit applications and approval                  | Skeleton    |
 | MS-06 | Credit              | `ml-credit-scoring-service`          | 8086 | Credit scoring                                    | Skeleton    |
 | MS-07 | Credit              | `portfolio-recovery-service`         | 8087 | Arrears and collection                            | Skeleton    |
@@ -57,7 +58,9 @@ bootstrap, so their responsibility below is the planned scope.
 | MS-16 | AML and audit       | `regulatory-supervision-service`     | 8096 | Regulatory supervision                            | Skeleton    |
 | MS-17 | Identity            | `identity-access-service`            | 8097 | OAuth 2.1 / OpenID Connect, MFA, sessions         | Implemented |
 
-Details: [MS-01](./services/d01-membership/member-management-service/README.md) and
+Details: [MS-01](./services/d01-membership/member-management-service/README.md),
+[MS-03](./services/d02-savings/core-savings-service/README.md),
+[MS-04](./services/d02-savings/interest-and-contributions-service/README.md) and
 [MS-17](./services/d07-identity/identity-access-service/README.md).
 
 The implemented services and their dependencies:
@@ -160,6 +163,85 @@ pnpm turbo run lint test             # frontend: ESLint + Vitest/Jest
 | Mobile (Metro)               | `pnpm --filter @solidariaplus/mobile dev`      |
 | Frontend full pipeline       | `pnpm turbo run lint typecheck build test`     |
 
+## Run the backend locally
+
+The implemented backend is MS-17 (identity), MS-01 (members), MS-03 (savings) and MS-04 (interest and
+contributions). The other services are skeletons and are not needed.
+
+### Prerequisites
+
+- Docker with Compose, with at least 8 GB of memory assigned.
+- Java 21, Node.js 24 and pnpm (see [Toolchain](#toolchain)); run `pnpm install --frozen-lockfile` once.
+- On Windows, run the `.sh` scripts and the commands below in Git Bash.
+- Free ports: 4566, 5432, 5671-5672, 6379, 8081, 8083, 8084, 8097, 9090, 9094, 9095 and 15672.
+
+### Start everything
+
+1. Stores and brokers. The first start takes about 5 minutes while the Kafka topics and ACLs are created.
+   Name the services: the whole `identity` profile also starts Prometheus on port 9090, which is the gRPC
+   port of MS-03.
+
+   ```bash
+   docker compose --profile identity up -d --wait postgres postgres-provisioner valkey kafka \
+     kafka-provisioner rabbitmq rabbitmq-provisioner localstack
+   ```
+
+2. Sign-in pages served by MS-17:
+
+   ```bash
+   pnpm exec turbo run build --filter=@solidariaplus/auth-portal
+   ```
+
+3. One terminal per service, MS-17 first (the others validate its tokens):
+
+   ```bash
+   SPRING_PROFILES_ACTIVE=local ./gradlew :identity-access-service:bootRun          # http://localhost:8097/auth
+   IDENTITY_ISSUER=http://localhost:8097/auth SPRING_PROFILES_ACTIVE=local ./gradlew :member-management-service:bootRun  # http://localhost:8081
+   SPRING_PROFILES_ACTIVE=local ./gradlew :core-savings-service:bootRun             # http://localhost:8083, gRPC 9090
+   SPRING_PROFILES_ACTIVE=local ./gradlew :interest-and-contributions-service:bootRun  # http://localhost:8084, gRPC 9095
+   ```
+
+   Each one is ready when `<url>/actuator/health/readiness` answers `UP`. `IDENTITY_ISSUER` makes MS-01 accept
+   tokens taken from MS-17 directly; leave it out to use the web client, whose tokens come from
+   `http://localhost:5173/auth`.
+
+4. Get a staff token (synthetic users of the `local` profile):
+
+   ```bash
+   cd services/d02-savings/interest-and-contributions-service/postman
+   TOTP_DIR=. node sign-in.mjs staff ana.prue01        # teller; fernanda.prue19 board, isabel.ejem21 accountant
+   ```
+
+   The first sign-in enrols the authenticator and `TOTP_DIR` keeps its secret (`*.totp`, ignored by Git) for the
+   next ones. A member signs in after MS-01 admits them and a teller issues an activation code
+   (`sign-in.mjs activate`).
+
+5. Stop: `Ctrl+C` in each terminal, then `docker compose --profile identity down` (`-v` also deletes the data).
+
+### How the services talk to each other
+
+| From  | To                  | Channel                                           |
+| ----- | ------------------- | ------------------------------------------------- |
+| MS-01 | MS-17, MS-03, MS-04 | `member-management.events` (Kafka)                |
+| MS-17 | MS-03, MS-04        | `identity-access.events`: revoked sessions        |
+| MS-04 | MS-03               | gRPC `ListClosingBalances` with an M2M token      |
+| MS-04 | MS-03               | `InterestCreditCommand` (RabbitMQ)                |
+| MS-04 | MS-01               | `MemberInArrears`, `ArrearsCleared` (Kafka)       |
+| MS-08 | MS-04               | contribution payments (Kafka); MS-08 is simulated |
+
+### Tests of the whole backend
+
+Each script starts its own containers and services, so stop the ones above first.
+
+```bash
+MS04=services/d02-savings/interest-and-contributions-service
+bash $MS04/postman/run.sh         # the four services: functional and communication checks
+bash $MS04/postman/run.sh load    # k6 (p95 200 ms) and the accrual of 10,000 accounts (10 minutes)
+./gradlew check                   # unit, integration (Testcontainers), architecture and coverage
+```
+
+`KEEP=true` leaves services and containers running after the script, to inspect them.
+
 ## Local environment
 
 `compose.yaml` runs every infrastructure dependency on localhost, with no AWS account or credential
@@ -234,6 +316,8 @@ release-please PRs are exempt, and so are promotion PRs `dev` → `qa` and `qa` 
 | `functional-tests`      | MS-17, into `qa` and `main`           | Postman collection with newman against the service and its stores        |
 | `functional-tests-ms01` | MS-01, not on pull requests to `dev`  | Postman collections with newman against the service and its stores       |
 | `load-ms01`             | MS-01, after the functional tests     | k6 of the eligibility query against the service and its stores           |
+| `functional-tests-ms04` | MS-04, not on pull requests to `dev`  | MS-17, MS-01, MS-03 and MS-04 together: Postman, gRPC and events         |
+| `load-ms04`             | MS-04, after the functional tests     | k6 of the outstanding dues and time of the daily accrual                 |
 | `k6-scripts`            | `tests/load/`                         | `k6 inspect` of the load scripts (the load itself runs after deploying)  |
 | `codeql`                | always                                | CodeQL for Actions, Java/Kotlin and JavaScript/TypeScript                |
 | `trivy-config`          | Dockerfiles, compose, Helm, Terraform | `trivy config` (HIGH, CRITICAL)                                          |

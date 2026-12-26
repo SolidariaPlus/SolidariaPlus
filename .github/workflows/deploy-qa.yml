@@ -315,6 +315,41 @@ jobs:
           path: k6-report
           if-no-files-found: ignore
 
+  # myDues of MS-04 against QA-A2, with the same member as the load of MS-03
+  load-contributions:
+    name: Load test · k6 MS-04 (QA)
+    needs: [affected, smoke]
+    if: contains(needs.affected.outputs.services, '"interest-and-contributions-service"')
+    runs-on: [self-hosted, qa-A2]
+    environment: qa
+    timeout-minutes: 15
+    env:
+      RATE: "20"
+      DURATION: 60s
+      VUS: "5"
+      MAX_VUS: "50"
+      MEMBER_NUMBER: ${{ secrets.LOAD_MEMBER_NUMBER }}
+      MEMBER_PASSWORD: ${{ secrets.LOAD_MEMBER_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/assert-account
+        with:
+          environment: qa
+          slot: A2
+      - name: k6 against the HTTP API of QA-A2
+        run: |
+          if [ -z "$MEMBER_NUMBER" ] || [ -z "$MEMBER_PASSWORD" ]; then
+            echo "::warning::Load test of MS-04 NOT run: set LOAD_MEMBER_NUMBER and LOAD_MEMBER_PASSWORD in the qa environment"
+            exit 0
+          fi
+          bash tests/load/run.sh qa interest-and-contributions-dues
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-summary-deploy-ms04
+          path: k6-report
+          if-no-files-found: ignore
+
   # The web client is a pod behind the HTTP API (same origin as /auth and /api), so it is built,
   # pushed and deployed by digest like a service. The entry job wires the HTTP API to the ALB first.
   web:
@@ -590,6 +625,7 @@ jobs:
         load,
         load-members,
         load-savings,
+        load-contributions,
         web,
         mobile-target,
         mobile-build,

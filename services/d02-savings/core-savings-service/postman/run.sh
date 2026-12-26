@@ -97,7 +97,7 @@ done
 token() { curl -fsS "$ISSUER_URL/token?$1"; }
 teller=$(token "role=TELLER&ttl=3600")
 board=$(token "role=BOARD&ttl=3600")
-service=$(token "role=SERVICE&scope=savings.command&ttl=3600")
+service=$(token "role=SERVICE&scope=solidaria.internal&ttl=3600")
 
 sql() { compose exec -T postgres psql -U postgres -d core_savings -tAc "$1" | tr -d '\r'; }
 

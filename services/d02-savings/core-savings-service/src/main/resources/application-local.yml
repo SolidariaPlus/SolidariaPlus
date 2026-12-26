@@ -39,6 +39,9 @@ solidaria:
   security:
     # MS-17 on the workstation (./gradlew :identity-access-service:bootRun)
     jwk-set-uri: ${SOLIDARIA_SECURITY_JWK_SET_URI:http://localhost:8097/auth/oauth2/jwks}
+    grpc:
+      # The only scope MS-17 issues to services
+      m2m-scope: ${SOLIDARIA_SECURITY_GRPC_M2M_SCOPE:solidaria.internal}
 
 savings:
   amqp:
