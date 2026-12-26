@@ -23,6 +23,7 @@
     "@react-navigation/bottom-tabs": "^7.24.0",
     "@react-navigation/native": "^7.5.5",
     "@solidariaplus/auth": "workspace:*",
+    "@solidariaplus/contributions-api": "workspace:*",
     "@solidariaplus/member-api": "workspace:*",
     "@solidariaplus/savings-api": "workspace:*",
     "@solidariaplus/ui": "workspace:*",

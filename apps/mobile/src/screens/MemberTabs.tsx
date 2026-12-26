@@ -4,6 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../ui/Icon";
 import { colors, fonts, space } from "../ui/theme";
+import { DuesScreen } from "./DuesScreen";
 import { HomeScreen } from "./HomeScreen";
 import { ProfileScreen } from "./ProfileScreen";
 import { SavingsScreen } from "./SavingsScreen";
@@ -61,6 +62,14 @@ export function MemberTabs() {
           options={{
             tabBarIcon: tabIcon("piggy-bank", "piggy-bank-outline"),
             tabBarButtonTestID: "tab-ahorros",
+          }}
+        />
+        <Tab.Screen
+          name="Cuotas"
+          component={DuesScreen}
+          options={{
+            tabBarIcon: tabIcon("receipt-text", "receipt-text-outline"),
+            tabBarButtonTestID: "tab-cuotas",
           }}
         />
         <Tab.Screen
