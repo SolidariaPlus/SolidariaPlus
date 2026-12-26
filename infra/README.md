@@ -40,6 +40,22 @@ step 2, every change goes through the workflows.
 **The stop is never skipped.** Ending a lab session only suspends EC2 instances; NAT gateways, EKS
 and Aurora keep charging (KAN-11 §5.5). The budget alarms at 50 % and 80 % are the safety net.
 
+## Account A2 and its link to A1
+
+A2 has no broker: MS-03 and MS-04 reach the Kafka (9094) and RabbitMQ (5671) of A1 over the internet, with TLS, one
+user per service and an allow-list with the NAT address of A2. Tokens and keys come from the HTTP API of A1, which
+also forwards `/api/savings/*` to the HTTP API of A2. Sessions start A1 first; `session.yml` fails in A2 when it does
+not reach A1.
+
+**First time, or after an account is replaced** (PROD uses the same order):
+
+1. Apply A2 (`infra.yml`): it creates the fixed NAT address, the HTTP API and the empty secrets.
+2. In `envs/<env>/a1/terraform.tfvars` set `broker_public_client_cidrs` (NAT of A2) and `remote_apis` (HTTP API of
+   A2); apply A1.
+3. In `envs/<env>/a2` set the broker address and the origin of A1 (`terraform.tfvars`) and its CA (`a1-ca.crt`, from
+   the parameter `/solidaria/<env>/pki/ca-certificate` of A1); apply A2.
+4. `bash infra/scripts/sync-a2-secrets.sh <env>` copies the Kafka passwords and the M2M client from A1.
+
 ## Invariants
 
 - No credential in GitHub or in the repository. Runners use the LabRole credentials of their instance

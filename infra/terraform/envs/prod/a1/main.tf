@@ -315,6 +315,7 @@ module "http_api" {
   subnet_ids             = module.network.private_app_subnet_ids
   alb_security_group_id  = aws_security_group.alb.id
   alb_listener_arn       = try(data.aws_lb_listener.ingress_http[0].arn, "")
+  remote_apis            = var.remote_apis
   cors_allow_origins     = var.cors_allow_origins
   throttling_rate_limit  = var.api_throttling_rate_limit
   throttling_burst_limit = var.api_throttling_burst_limit

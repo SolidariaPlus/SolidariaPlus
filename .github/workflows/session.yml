@@ -62,6 +62,15 @@ jobs:
           environment: ${{ matrix.target.environment }}
           slot: ${{ matrix.target.slot }}
 
+      # Every apply needs it, or the pull policy of the QA registries is removed
+      - name: Promotion pull permission (QA registries only, ADR-119)
+        if: matrix.target.environment == 'qa'
+        run: |
+          prod_account=$(python3 .github/scripts/accounts.py account-id prod "$SLOT")
+          if [ -n "$prod_account" ]; then
+            echo "TF_VAR_promotion_pull_account_ids=[\"$prod_account\"]" >> "$GITHUB_ENV"
+          fi
+
       # ---------------------------------------------------------------- start
       - name: Terraform session=on (first pass)
         if: inputs.action == 'start'
@@ -102,6 +111,18 @@ jobs:
       - name: Terraform session=on (second pass, HTTP API to ALB)
         if: inputs.action == 'start'
         run: .github/scripts/tf.sh "$ENVIRONMENT" "$SLOT" infra apply -var session=on
+      # cloud-init runs the setup of the broker once: run it again if it never finished
+      - name: Broker installed
+        if: inputs.action == 'start' && matrix.target.slot == 'A1'
+        run: |
+          instance=$(aws ec2 describe-instances --filters "Name=tag:role,Values=broker" "Name=instance-state-name,Values=running" \
+            --query 'Reservations[0].Instances[0].InstanceId' --output text)
+          command=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript \
+            --parameters 'commands=["systemctl cat solidaria-broker >/dev/null 2>&1 || bash /var/lib/cloud/instance/scripts/part-001"]' \
+            --query Command.CommandId --output text)
+          aws ssm wait command-executed --command-id "$command" --instance-id "$instance" ||
+            echo "::warning::The setup of the broker did not finish; see /var/log/solidaria-broker-setup.log"
+
       - name: Broker ready
         if: inputs.action == 'start' && matrix.target.slot == 'A1'
         run: |
@@ -112,6 +133,10 @@ jobs:
             sleep 15
           done
           echo "::error::The broker did not report ready for $public"; exit 1
+
+      - name: A2 reaches the broker and MS-17 of A1
+        if: inputs.action == 'start' && matrix.target.slot == 'A2'
+        run: bash infra/scripts/check-a2-connectivity.sh "$ENVIRONMENT"
 
       # ---------------------------------------------------------------- stop
       - name: Pre-stop report of the Kafka consumer lag (warning only)

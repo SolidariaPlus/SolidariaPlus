@@ -29,3 +29,9 @@ valkey_replicas       = 1
 api_throttling_rate_limit  = 500
 api_throttling_burst_limit = 1000
 log_retention_days         = 30
+
+# Set after the first apply of PROD-A2 (infra/README.md): its NAT address and HTTP API.
+# broker_public_client_cidrs = ["<A2 NAT EIP>/32"]
+# remote_apis = {
+#   "/api/savings" = "https://<A2 HTTP API>"
+# }

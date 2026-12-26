@@ -130,13 +130,15 @@ locals {
 module "network" {
   source = "../../../modules/network"
 
-  name                 = local.name
-  vpc_id               = data.aws_vpc.this.id
-  vpc_cidr             = data.aws_vpc.this.cidr_block
-  availability_zones   = local.availability_zones
-  public_subnet_ids    = local.public_subnet_ids
-  session_on           = local.session_on
-  nat_gateway_count    = var.nat_gateway_count
+  name               = local.name
+  vpc_id             = data.aws_vpc.this.id
+  vpc_cidr           = data.aws_vpc.this.cidr_block
+  availability_zones = local.availability_zones
+  public_subnet_ids  = local.public_subnet_ids
+  session_on         = local.session_on
+  nat_gateway_count  = var.nat_gateway_count
+  # The broker of A1 admits these addresses, so they stay between sessions
+  keep_nat_addresses   = true
   enable_ssm_endpoints = false
   cluster_name         = local.name
 }
@@ -317,13 +319,19 @@ resource "aws_ssm_parameter" "platform" {
 }
 
 # CA of A1: the services validate the TLS certificate of the broker with it.
+locals {
+  # Public certificate of the CA of A1, versioned so that the pipelines apply the same value.
+  ca_file        = "${path.root}/a1-ca.crt"
+  ca_certificate = var.ca_certificate_pem != "" ? var.ca_certificate_pem : (fileexists(local.ca_file) ? file(local.ca_file) : "")
+}
+
 resource "aws_ssm_parameter" "ca_certificate" {
-  count = var.ca_certificate_pem != "" ? 1 : 0
+  count = local.ca_certificate != "" ? 1 : 0
 
   name  = "/solidaria/${var.environment}/pki/ca-certificate"
   type  = "String"
   tier  = "Advanced"
-  value = var.ca_certificate_pem
+  value = local.ca_certificate
 }
 
 resource "aws_ssm_parameter" "session_state" {
