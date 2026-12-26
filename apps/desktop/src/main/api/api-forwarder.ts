@@ -6,12 +6,14 @@ const FORWARDED_HEADERS = new Set(["accept", "content-type", "x-correlation-id"]
 
 /**
  * The only calls the renderer may make with the user's token: MS-01 member management, MS-03 core
- * savings and the two staff operations of MS-17.
+ * savings, MS-04 interest and contributions, and the two staff operations of MS-17.
  */
 export function isAllowedRequest(config: DesktopConfig, url: string, method: string): boolean {
   if (method !== "POST") return false;
   if (url === `${config.apiEndpoint}/membership/member-management/graphql`) return true;
   if (url === `${config.savingsApiEndpoint}/savings/core-savings/graphql`) return true;
+  if (url === `${config.savingsApiEndpoint}/savings/interest-and-contributions/graphql`)
+    return true;
   if (!url.startsWith(`${config.issuer}/`)) return false;
   const path = url.slice(config.issuer.length);
   return (

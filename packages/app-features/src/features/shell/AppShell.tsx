@@ -36,6 +36,11 @@ export interface ShellChromeProps {
   readonly children: ReactNode;
 }
 
+/** An entry with entries below it is active only on its own screen. */
+export function hasSubsections(items: readonly NavItem[], to: string): boolean {
+  return items.some((other) => other.to.startsWith(`${to}/`));
+}
+
 /** Home plus the entries that the modules add for this user. */
 function useNavItems(): readonly NavItem[] {
   const { claims } = useAuth();
@@ -59,8 +64,7 @@ function NavigationBar({ items }: { readonly items: readonly NavItem[] }) {
           key={to}
           component={NavLink}
           to={to}
-          // An entry with entries below it is active only on its own screen.
-          end={items.some((other) => other.to.startsWith(`${to}/`))}
+          end={hasSubsections(items, to)}
           sx={{
             display: "inline-flex",
             alignItems: "center",

@@ -129,6 +129,12 @@ importers:
       '@solidariaplus/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@solidariaplus/contributions-api':
+        specifier: workspace:*
+        version: link:../../packages/contributions-api
+      '@solidariaplus/contributions-features':
+        specifier: workspace:*
+        version: link:../../packages/contributions-features
       '@solidariaplus/eslint-config':
         specifier: workspace:*
         version: link:../../packages/eslint-config

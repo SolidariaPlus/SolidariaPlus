@@ -68,18 +68,21 @@ describe("session service", () => {
 });
 
 describe("desktop configuration", () => {
-  it("sends the savings calls to their own gateway when there is one", () => {
-    const split = parseDesktopConfig({
-      ...config,
-      savingsApiEndpoint: "https://savings.test/api/",
-    });
+  it.each(["core-savings", "interest-and-contributions"])(
+    "sends the %s calls to the savings gateway when there is one",
+    (service) => {
+      const split = parseDesktopConfig({
+        ...config,
+        savingsApiEndpoint: "https://savings.test/api/",
+      });
 
-    const own = "https://savings.test/api/savings/core-savings/graphql";
-    expect(isAllowedRequest(split, own, "POST")).toBe(true);
-    expect(
-      isAllowedRequest(split, `${split.apiEndpoint}/savings/core-savings/graphql`, "POST"),
-    ).toBe(false);
-  });
+      const own = `https://savings.test/api/savings/${service}/graphql`;
+      expect(isAllowedRequest(split, own, "POST")).toBe(true);
+      expect(
+        isAllowedRequest(split, `${split.apiEndpoint}/savings/${service}/graphql`, "POST"),
+      ).toBe(false);
+    },
+  );
 
   it("rejects a savings endpoint that is not a URL", () => {
     expect(() => parseDesktopConfig({ ...config, savingsApiEndpoint: "savings" })).toThrow();
@@ -128,6 +131,7 @@ describe("api forwarder", () => {
     "https://gateway.test/auth/staff/authenticator-resets",
     "https://gateway.test/auth/members/by-number/000007/activation-codes",
     "https://gateway.test/api/savings/core-savings/graphql",
+    "https://gateway.test/api/savings/interest-and-contributions/graphql",
   ])("allows %s", (url) => {
     expect(isAllowedRequest(config, url, "POST")).toBe(true);
   });

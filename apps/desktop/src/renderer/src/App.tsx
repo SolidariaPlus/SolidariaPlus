@@ -7,9 +7,11 @@ import {
   createIdentityModule,
 } from "@solidariaplus/app-features";
 import type { AuthClient } from "@solidariaplus/auth";
+import { createContributionsApi } from "@solidariaplus/contributions-api";
+import { createContributionsModule, MemberDuesPanel } from "@solidariaplus/contributions-features";
 import { createIdentityAccessApi } from "@solidariaplus/identity-api";
 import { createMemberManagementApi } from "@solidariaplus/member-api";
-import { createMembersModule } from "@solidariaplus/members-features";
+import { combineMemberPanels, createMembersModule } from "@solidariaplus/members-features";
 import { createSavingsApi } from "@solidariaplus/savings-api";
 import { createSavingsModule, MemberSavingsPanel } from "@solidariaplus/savings-features";
 import { SESSION_DURATION_ASIDE, StatusScreen } from "@solidariaplus/ui";
@@ -22,6 +24,8 @@ import { SidebarChrome } from "./shell/SidebarChrome";
 
 // Refresh token lifetime of the solidaria-desktop client in MS-17.
 const DESKTOP_SESSION_HOURS = 10;
+
+const MemberPanels = combineMemberPanels(MemberSavingsPanel, MemberDuesPanel);
 
 type Startup =
   | { readonly status: "loading" }
@@ -94,9 +98,15 @@ function Session({
       fetch: client.fetch,
     });
     const savingsApi = createSavingsApi({ apiEndpoint: savingsApiEndpoint, fetch: client.fetch });
+    // MS-04 shares the gateway of MS-03.
+    const contributionsApi = createContributionsApi({
+      apiEndpoint: savingsApiEndpoint,
+      fetch: client.fetch,
+    });
     return [
       createSavingsModule({ savingsApi, memberApi }),
-      createMembersModule(memberApi, { MemberPanel: MemberSavingsPanel }),
+      createContributionsModule({ contributionsApi, memberApi }),
+      createMembersModule(memberApi, { MemberPanel: MemberPanels }),
       createIdentityModule(
         createIdentityAccessApi({ baseUrl: client.config.issuer, fetch: client.fetch }),
       ),

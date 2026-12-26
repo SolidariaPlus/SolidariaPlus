@@ -1,5 +1,5 @@
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
-import type { ShellChromeProps } from "@solidariaplus/app-features";
+import { hasSubsections, type ShellChromeProps } from "@solidariaplus/app-features";
 import { BrandLogo } from "@solidariaplus/ui";
 import { colors } from "@solidariaplus/ui/tokens";
 import { NavLink } from "react-router";
@@ -53,7 +53,7 @@ export function SidebarChrome({ items, roleLabels, onSignOut, children }: ShellC
               key={to}
               component={NavLink}
               to={to}
-              end={to === "/savings"}
+              end={hasSubsections(items, to)}
               aria-keyshortcuts={index < MAX_SHORTCUTS ? `Control+${index + 1}` : undefined}
               sx={{
                 display: "flex",
