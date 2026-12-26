@@ -5,7 +5,7 @@ import type {
   TransactionStore,
 } from "@solidariaplus/auth";
 
-export class MemoryTransactionStore implements TransactionStore {
+class MemoryTransactionStore implements TransactionStore {
   private transaction: AuthorizationTransaction | undefined;
 
   async save(transaction: AuthorizationTransaction): Promise<void> {

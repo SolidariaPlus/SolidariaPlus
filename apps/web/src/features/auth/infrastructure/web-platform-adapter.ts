@@ -13,7 +13,7 @@ export interface BrowserNavigation {
   readonly href: string;
 }
 
-export class SessionStorageTransactionStore implements TransactionStore {
+class SessionStorageTransactionStore implements TransactionStore {
   private readonly storage: Storage;
 
   constructor(storage: Storage) {

@@ -61,12 +61,24 @@ Key mechanisms:
 
 ## Run it locally
 
-Prerequisites: Java 21, Docker, Node.js 24 (contract checks only).
+Prerequisites: Java 21, Docker, Node.js 24 (contract checks only). Run from the repository root, in Git Bash.
 
 ```bash
-docker compose up -d                                   # PostgreSQL, Kafka, RabbitMQ, LocalStack
+docker compose --profile identity up -d --wait postgres postgres-provisioner valkey kafka \
+  kafka-provisioner rabbitmq rabbitmq-provisioner localstack
 SPRING_PROFILES_ACTIVE=local ./gradlew :core-savings-service:bootRun
 ```
+
+Name the services as above. Every service of `compose.yaml` belongs to a profile, and the whole `identity`
+profile also starts Prometheus on **9090**, the gRPC port of this service. If `bootRun` fails with
+`Port 9090 was already in use`:
+
+```bash
+docker compose --profile identity stop prometheus
+```
+
+Ports: HTTP `8083`, gRPC `9090`. All of them are listed in [Local ports](../../../README.md#local-ports).
+Start MS-17 (`8097`) too: it validates the tokens.
 
 The `local` profile reads the database and Kafka credentials from LocalStack (`/solidaria/local/...`), connects to
 Kafka on `localhost:9094` (SASL/SCRAM) and RabbitMQ on `localhost:5672`, and validates JWTs against MS-17 at

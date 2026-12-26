@@ -102,3 +102,6 @@ test-results/
 .github\hooks\impeccable.json
 
 # Certificate
+
+# Load test summaries, written by k6 on each run
+k6-report/

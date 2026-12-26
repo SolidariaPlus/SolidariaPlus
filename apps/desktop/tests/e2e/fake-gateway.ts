@@ -1,7 +1,7 @@
 // Stands in for the API Gateway: just enough of MS-17 and MS-01 to drive the application.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-export const GATEWAY_PORT = 5199;
+const GATEWAY_PORT = 5199;
 const ALLOWED_REDIRECT_URI = "http://127.0.0.1/callback";
 
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");

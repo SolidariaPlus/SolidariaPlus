@@ -1,8 +1,8 @@
 import { parseRuntimeConfig, type AuthRuntimeConfig } from "@solidariaplus/auth";
 
 /** Registered in MS-17; the scheme must match the one declared in app.json. */
-export const CLIENT_ID = "solidaria-mobile";
-export const REDIRECT_URI = "ec.solidariaplus.mobile:/oauth2/callback";
+const CLIENT_ID = "solidaria-mobile";
+const REDIRECT_URI = "ec.solidariaplus.mobile:/oauth2/callback";
 
 // Reached from the phone through `adb reverse tcp:5173 tcp:5173` (Vite proxy of apps/web).
 const LOCAL_ORIGIN = "http://localhost:5173";

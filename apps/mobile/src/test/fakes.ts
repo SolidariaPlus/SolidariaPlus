@@ -84,7 +84,7 @@ export function savingsAccount(overrides: Partial<SavingsAccount> = {}): Savings
   };
 }
 
-export const MOVEMENTS: readonly Movement[] = [
+const MOVEMENTS: readonly Movement[] = [
   {
     movementId: "movement-1",
     type: "CREDIT",

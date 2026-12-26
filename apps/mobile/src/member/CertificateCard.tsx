@@ -8,7 +8,7 @@ import { Notice } from "../ui/Notice";
 import { useMemberApi } from "./MemberApiContext";
 
 /** RN-01-11. */
-export const CERTIFICATE_LEGAL_NOTICE =
+const CERTIFICATE_LEGAL_NOTICE =
   "El certificado respalda tus aportaciones acumuladas; no constituyen capital social.";
 
 export function CertificateCard({ memberId }: { readonly memberId: string }) {

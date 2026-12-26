@@ -30,16 +30,22 @@ in through the identity-access-service (MS-17) and land on a dashboard for their
 
 Prerequisites: Node.js 24, pnpm 11, Java 21 and Docker. Run every command from the repository root.
 
-1. Start the dependencies, build the sign-in pages that MS-17 serves, and start the identity service
-   and the member service, each in its own terminal:
+1. Start the dependencies, build the sign-in pages that MS-17 serves, and start the services, each in its
+   own terminal, MS-17 first:
 
    ```bash
-   docker compose --profile identity up -d --wait
+   docker compose --profile identity up -d --wait postgres postgres-provisioner valkey kafka \
+     kafka-provisioner rabbitmq rabbitmq-provisioner localstack
    pnpm install
    pnpm turbo run build --filter=@solidariaplus/auth-portal...
-   SPRING_PROFILES_ACTIVE=local ./gradlew :identity-access-service:bootRun
-   SPRING_PROFILES_ACTIVE=local ./gradlew :member-management-service:bootRun
+   SPRING_PROFILES_ACTIVE=local ./gradlew :identity-access-service:bootRun              # 8097
+   SPRING_PROFILES_ACTIVE=local ./gradlew :member-management-service:bootRun            # 8081
+   SPRING_PROFILES_ACTIVE=local ./gradlew :core-savings-service:bootRun                 # 8083, gRPC 9090
+   SPRING_PROFILES_ACTIVE=local ./gradlew :interest-and-contributions-service:bootRun   # 8084, gRPC 9095
    ```
+
+   Wait until `http://localhost:8097/auth/actuator/health` answers `UP`. Port conflicts:
+   [Local ports](../../README.md#local-ports).
 
 2. Install the packages, build the shared libraries and start the web client:
 
@@ -92,10 +98,14 @@ environment.
 }
 ```
 
-During development Vite proxies `/auth` to the identity service and
-`/api/membership/member-management` to the member service, which keeps the browser on a single origin.
-Set `IDENTITY_ACCESS_URL` (default `http://localhost:8097`) or `MEMBER_MANAGEMENT_URL` (default
-`http://localhost:8081`) to change the targets.
+During development Vite proxies these paths, which keeps the browser on a single origin:
+
+| Path                                      | Variable                         | Default                 |
+| ----------------------------------------- | -------------------------------- | ----------------------- |
+| `/auth`                                   | `IDENTITY_ACCESS_URL`            | `http://localhost:8097` |
+| `/api/membership/member-management`       | `MEMBER_MANAGEMENT_URL`          | `http://localhost:8081` |
+| `/api/savings/core-savings`               | `CORE_SAVINGS_URL`               | `http://localhost:8083` |
+| `/api/savings/interest-and-contributions` | `INTEREST_AND_CONTRIBUTIONS_URL` | `http://localhost:8084` |
 
 ## Authentication
 
@@ -181,6 +191,10 @@ apps/web/
 | `Cannot find module '@solidariaplus/auth'`   | Build the shared libraries (step 2 of [Getting started](#getting-started)).                                                                                 |
 | The sign-in page is blank                    | Build the sign-in pages before starting MS-17 (step 1 of [Getting started](#getting-started)).                                                              |
 | Member screens cannot connect                | Start `member-management-service` (port 8081).                                                                                                              |
+| `http proxy error` with `ECONNREFUSED`       | The service behind that path is not listening yet. Wait for its health check, then reload.                                                                  |
+| `POST /auth/oauth2/token` 400 on first load  | Expected: there is no session to restore yet. Sign in.                                                                                                      |
+| `/auth/login?error=credentials`              | Wrong user or password. Local staff use `STAFF_LOCAL_PASSWORD` (default `local-staff-password`).                                                            |
+| Certificate download answers `NoSuchKey`     | LocalStack restarted. See [MS-01](../../services/d01-membership/member-management-service/README.md#a-certificate-link-answers-nosuchkey).                  |
 
 ## End-to-end tests
 

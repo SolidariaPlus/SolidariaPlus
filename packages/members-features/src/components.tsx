@@ -37,7 +37,7 @@ export function LoadError({
   );
 }
 
-export function DataList({ items }: { readonly items: readonly (readonly [string, ReactNode])[] }) {
+function DataList({ items }: { readonly items: readonly (readonly [string, ReactNode])[] }) {
   return (
     <Box
       component="dl"
