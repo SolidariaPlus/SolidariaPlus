@@ -62,11 +62,11 @@ const UNEXPECTED = [
   grpc.StatusDataLoss,
 ];
 
-// The tokens expire after 10 minutes: both helpers renew them before that.
-const params = (rpc) => ({
+// The user token comes from setup(); the service token is renewed before it expires.
+const params = (rpc, userToken) => ({
   metadata: {
     authorization: `Bearer ${serviceToken(SERVICE_SCOPE)}`,
-    "x-user-token": accessToken(),
+    "x-user-token": userToken,
   },
   tags: { rpc },
 });
@@ -81,12 +81,13 @@ function request(cents, accountId) {
 
 // Fails before the load starts if the credentials or the account do not work.
 export function setup() {
+  const token = accessToken();
   client.connect(env("GRPC_ADDR"), { plaintext });
   for (const accountId of accountIds) {
     const response = client.invoke(
       "solidaria.savings.v1.CoreSavingsCommandService/CreditAccount",
       request(Number(env("OPENING_CREDIT_CENTS", "500000")), accountId),
-      params("setup"),
+      params("setup", token),
     );
     if (response.status !== grpc.StatusOK) {
       client.close();
@@ -96,11 +97,12 @@ export function setup() {
     }
   }
   client.close();
+  return { token };
 }
 
 let connected = false;
 
-export default function () {
+export default function (data) {
   if (!connected) {
     client.connect(env("GRPC_ADDR"), { plaintext });
     connected = true;
@@ -113,7 +115,7 @@ export default function () {
   const response = client.invoke(
     `solidaria.savings.v1.CoreSavingsCommandService/${method}`,
     request(amountCents, accountIds[Math.floor(iteration / 2) % accountIds.length]),
-    params(rpc),
+    params(rpc, data.token),
   );
   if (UNEXPECTED.includes(response.status)) {
     unexpectedErrors.add(1);

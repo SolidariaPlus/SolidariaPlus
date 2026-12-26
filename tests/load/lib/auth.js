@@ -1,5 +1,5 @@
-// Member sign-in with PKCE, without a browser. Each VU signs in once and again before the access
-// token (10 min) expires, so the heavy password hashing is not part of the measured load.
+// Member sign-in with PKCE, without a browser. A run signs in once, in setup(), and every VU shares that
+// token: MS-17 admits 20 sign-in forms per minute and address. A run must end before the token expires (10 min).
 import crypto from "k6/crypto";
 import encoding from "k6/encoding";
 import http from "k6/http";
