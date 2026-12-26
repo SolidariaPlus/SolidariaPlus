@@ -8,6 +8,8 @@ import {
 } from "@solidariaplus/savings-api";
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { DuesSummaryCard } from "../dues/DuesSummaryCard";
+import { useMyDues } from "../dues/useMyDues";
 import { STATUS_LABELS } from "../member/labels";
 import { useMemberApi } from "../member/MemberApiContext";
 import { NotInsured, RestrictionNotice, SavingsFailure } from "../savings/AccountNotices";
@@ -111,11 +113,13 @@ export function HomeScreen() {
   const account = useAccount();
   const [month] = useState(() => presetPeriods()[0]);
   const statement = useStatement(account.data?.accountId, month);
+  const dues = useMyDues();
 
   const refresh = () => {
     member.reload();
     account.reload();
     statement.reload();
+    dues.reload();
   };
 
   return (
@@ -141,6 +145,7 @@ export function HomeScreen() {
         {account.data ? (
           <>
             <BalanceCard account={account.data} />
+            <DuesSummaryCard dues={dues} />
             <RecentMovements
               account={account.data}
               statement={statement}

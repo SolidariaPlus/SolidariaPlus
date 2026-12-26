@@ -2,9 +2,10 @@
 
 Android app for members, built with Expo and React Native. Staff accounts get "access denied".
 
-Three tabs: **Inicio** (available balance, latest movements), **Ahorros** (account statement by
-period, movement detail) and **Perfil** (membership, certificate, sign-out). Savings are read-only:
-deposits and withdrawals happen at the teller window. Amounts can be hidden.
+Four tabs: **Inicio** (available balance, dues to pay, latest movements), **Ahorros** (account
+statement by period, movement detail), **Cuotas** (unpaid dues, arrears, due detail) and **Perfil**
+(membership, certificate, sign-out). Savings and dues are read-only: deposits, withdrawals and due
+payments happen at the teller window. Amounts can be hidden.
 
 - **Auth:** OAuth 2.0 Authorization Code + PKCE against MS-17, in a browser tab.
   Client `solidaria-mobile`, redirect `ec.solidariaplus.mobile:/oauth2/callback`.
@@ -22,6 +23,7 @@ apps/mobile/
 └── src/
     ├── auth/         # session, PKCE, secure storage
     ├── config/       # runtime configuration
+    ├── dues/         # dues and arrears (MS-04)
     ├── member/       # membership data and certificate
     ├── savings/      # balance, statement and movement detail (MS-03)
     ├── screens/      # app screens and tabs
@@ -30,7 +32,8 @@ apps/mobile/
     └── ui/           # shared components and theme
 ```
 
-Shared packages: `@solidariaplus/auth`, `@solidariaplus/member-api`, `@solidariaplus/savings-api`.
+Shared packages: `@solidariaplus/auth`, `@solidariaplus/member-api`, `@solidariaplus/savings-api`,
+`@solidariaplus/contributions-api`.
 
 ## Requirements
 
@@ -49,7 +52,14 @@ adb devices
 ## Development (local backend)
 
 Start the backend and the web client first ([`apps/web/README.md`](../web/README.md)). The savings
-screens also need `core-savings-service` (8083), reached through the same Vite proxy.
+screens also need `core-savings-service` (8083) and the dues screens
+`interest-and-contributions-service` (8084), reached through the same Vite proxy.
+
+`adb reverse` connects over IPv4, so start the web client with:
+
+```powershell
+pnpm --filter @solidariaplus/web dev --host 127.0.0.1
+```
 
 ```powershell
 adb reverse tcp:5173 tcp:5173   # web, auth, APIs (Vite proxy)
@@ -65,6 +75,15 @@ pnpm exec expo start --dev-client --port 8082   # afterwards
 - Run `adb reverse` again after unplugging the phone.
 - Default URL is `http://localhost:5173`. To override it, copy `.env.example` to `.env.local` and set
   `EXPO_PUBLIC_ISSUER` and `EXPO_PUBLIC_API_ENDPOINT`.
+- A `.env.local` that points to QA also applies here. To use the local backend without editing it,
+  set both variables in the shell and add `--clear`:
+
+  ```powershell
+  $env:EXPO_PUBLIC_ISSUER="http://localhost:5173/auth"
+  $env:EXPO_PUBLIC_API_ENDPOINT="http://localhost:5173/api"
+  pnpm exec expo start --dev-client --port 8082 --clear
+  ```
+
 - Test account: a teller registers the candidate, the board admits them, a teller issues the
   activation code. In the app: "Iniciar sesión" → "Activa tu cuenta con el código de ventanilla".
 
@@ -117,6 +136,11 @@ adb install -r apps\mobile\dist\solidariaplus-prod-v1.0.0.apk
 pnpm turbo run lint typecheck test --filter=@solidariaplus/mobile   # all
 pnpm --filter @solidariaplus/mobile test                            # Jest only (after a build)
 ```
+
+## Dues in QA and production
+
+The dues screens call `/api/savings/interest-and-contributions/graphql`, so they need
+`interest-and-contributions-service` deployed and `/api/savings` routed in that environment.
 
 ## CI/CD
 

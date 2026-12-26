@@ -20,11 +20,13 @@ export {
   percentToRate,
 } from "./money.js";
 export {
+  arrearsSummary,
   businessToday,
   dueTitle,
   formatDay,
   formatMonth,
   isMinutesNumber,
+  isOverdue,
   previousMonth,
   rateInForce,
   SAVINGS_PRODUCT,

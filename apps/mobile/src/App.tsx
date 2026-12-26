@@ -3,6 +3,7 @@ import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
 import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
 import { PlusJakartaSans_600SemiBold } from "@expo-google-fonts/plus-jakarta-sans/600SemiBold";
 import { PlusJakartaSans_700Bold } from "@expo-google-fonts/plus-jakarta-sans/700Bold";
+import { createContributionsApi, type ContributionsApi } from "@solidariaplus/contributions-api";
 import { createMemberManagementApi } from "@solidariaplus/member-api";
 import { createSavingsApi, type SavingsApi } from "@solidariaplus/savings-api";
 import { useFonts } from "expo-font";
@@ -14,6 +15,7 @@ import { AuthProvider } from "./auth/AuthContext";
 import { createMobileSession, type MobileSession } from "./auth/create-session";
 import { balanceHiddenStore } from "./auth/secure-store";
 import { loadConfig } from "./config/runtime-config";
+import { DuesApiContext } from "./dues/DuesApiContext";
 import { MemberApiContext } from "./member/MemberApiContext";
 import { BalanceVisibilityProvider } from "./savings/BalanceVisibility";
 import { SavingsApiContext } from "./savings/SavingsApiContext";
@@ -33,6 +35,10 @@ function createServices() {
       apiEndpoint: config.apiEndpoint,
       fetch: session.client.fetch,
     }),
+    contributionsApi: createContributionsApi({
+      apiEndpoint: config.apiEndpoint,
+      fetch: session.client.fetch,
+    }),
   };
 }
 
@@ -40,22 +46,26 @@ export function AppProviders({
   session,
   memberApi,
   savingsApi,
+  contributionsApi,
 }: {
   readonly session: MobileSession;
   readonly memberApi: ReturnType<typeof createMemberManagementApi>;
   readonly savingsApi: SavingsApi;
+  readonly contributionsApi: ContributionsApi;
 }) {
   return (
     <SafeAreaProvider>
       <AuthProvider session={session}>
         <MemberApiContext value={memberApi}>
           <SavingsApiContext value={savingsApi}>
-            <BalanceVisibilityProvider store={balanceHiddenStore}>
-              <View style={styles.frame}>
-                <StatusBar style="dark" />
-                <RootScreen />
-              </View>
-            </BalanceVisibilityProvider>
+            <DuesApiContext value={contributionsApi}>
+              <BalanceVisibilityProvider store={balanceHiddenStore}>
+                <View style={styles.frame}>
+                  <StatusBar style="dark" />
+                  <RootScreen />
+                </View>
+              </BalanceVisibilityProvider>
+            </DuesApiContext>
           </SavingsApiContext>
         </MemberApiContext>
       </AuthProvider>

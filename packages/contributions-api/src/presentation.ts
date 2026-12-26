@@ -1,4 +1,4 @@
-import type { Due, InterestRate } from "./models.js";
+import type { ArrearsStatus, Due, InterestRate } from "./models.js";
 
 /** The only product that accrues interest (MS-04 configuration). */
 export const SAVINGS_PRODUCT = "SAVINGS";
@@ -35,6 +35,20 @@ export function dueTitle(due: Due): string {
   return due.type === "ORDINARY"
     ? `Cuota de ${formatMonth(due.period)}`
     : `Cuota extraordinaria, acta ${due.minutesNumber ?? due.period}`;
+}
+
+export function isOverdue(due: Due, today = businessToday()): boolean {
+  return due.dueDate < today;
+}
+
+/** RF-04-10: what the member owes late, with the amount written by the caller. */
+export function arrearsSummary(
+  { overdueDuesCount, overdueAmount, since }: ArrearsStatus,
+  amount: (cents: number) => string,
+): string {
+  const count = overdueDuesCount === 1 ? "1 cuota vencida" : `${overdueDuesCount} cuotas vencidas`;
+  const from = since ? `, en mora desde el ${formatDay(since)}` : "";
+  return `${count} por ${amount(overdueAmount)}${from}.`;
 }
 
 /** The latest rate that already applies on the day. */

@@ -12,10 +12,12 @@ import {
 } from "@mui/material";
 import { useRemote } from "@solidariaplus/app-features";
 import {
+  arrearsSummary,
   businessToday,
   dueTitle,
   formatCents,
   formatDay,
+  isOverdue,
   type ArrearsStatus,
   type Due,
   type MemberDues,
@@ -27,18 +29,15 @@ import { ContributionsError } from "./components";
 /** RF-04-10: the flag of MS-04, which already counts the grace days. */
 export function ArrearsNotice({ arrears }: { readonly arrears: ArrearsStatus }) {
   if (!arrears.inArrears) return null;
-  const count = arrears.overdueDuesCount;
   return (
     <NoticeBanner tone="warning" title="En mora">
-      {count === 1 ? "1 cuota vencida" : `${count} cuotas vencidas`} por{" "}
-      {formatCents(arrears.overdueAmount)}
-      {arrears.since ? `, en mora desde el ${formatDay(arrears.since)}` : ""}.
+      {arrearsSummary(arrears, formatCents)}
     </NoticeBanner>
   );
 }
 
 function DueRow({ due, today }: { readonly due: Due; readonly today: string }) {
-  const passed = due.dueDate < today;
+  const passed = isOverdue(due, today);
   return (
     <TableRow hover>
       <TableCell>
