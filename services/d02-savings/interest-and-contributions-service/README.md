@@ -30,10 +30,21 @@ ArchUnit verifies the dependency direction.
 
 ## Local development
 
+From the repository root, in Git Bash. Start MS-17 first, then MS-01 and MS-03, each in its own terminal:
+
 ```bash
+docker compose --profile identity up -d --wait postgres postgres-provisioner valkey kafka \
+  kafka-provisioner rabbitmq rabbitmq-provisioner localstack
 SPRING_PROFILES_ACTIVE=local ./gradlew :interest-and-contributions-service:bootRun
 ./gradlew :interest-and-contributions-service:check
 ```
+
+Always use the `local` profile: without it this service takes gRPC `9090` and clashes with MS-03. Do not start
+the whole `identity` profile, because its Prometheus takes `9090` from MS-03. See
+[Local ports](../../../README.md#local-ports).
+
+The web client reaches this service through the Vite proxy
+`/api/savings/interest-and-contributions` (`INTEREST_AND_CONTRIBUTIONS_URL`, default `http://localhost:8084`).
 
 Health: <http://localhost:8084/actuator/health> · Metrics: <http://localhost:8084/actuator/prometheus>
 

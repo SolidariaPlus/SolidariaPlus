@@ -250,8 +250,11 @@ Changing them makes the stored data unreadable. Events carry no personal data.
 
 ## Run locally
 
+From the repository root, in Git Bash, each service in its own terminal:
+
 ```bash
-docker compose --profile identity up -d --wait
+docker compose --profile identity up -d --wait postgres postgres-provisioner valkey kafka \
+  kafka-provisioner rabbitmq rabbitmq-provisioner localstack
 ./gradlew :identity-access-service:bootRun --args='--spring.profiles.active=local'
 ./gradlew :member-management-service:bootRun --args='--spring.profiles.active=local'
 pnpm --filter @solidariaplus/web dev        # proxies /auth and /api/membership/member-management
@@ -259,6 +262,25 @@ pnpm --filter @solidariaplus/web dev        # proxies /auth and /api/membership/
 # Only if the simulated certification is disabled
 sh infra/local/scripts/publish-bond-certified.sh <memberId>
 ```
+
+Port `8081`; see [Local ports](../../../README.md#local-ports) for the other services.
+
+### A certificate link answers `NoSuchKey`
+
+LocalStack (community edition) keeps no S3 object across a restart, but PostgreSQL keeps the rows of
+`contribution_certificates`. MS-01 then signs links to files that no longer exist. After restarting LocalStack,
+delete the local rows; the running service renders every certificate again within seconds (issue date: today).
+
+```bash
+docker compose --profile identity exec postgres \
+  psql -U postgres -d member_management -c "DELETE FROM contribution_certificates"
+
+# Check: one object per active member
+docker compose --profile identity exec localstack \
+  awslocal s3 ls s3://contribution-certificates --recursive
+```
+
+Then ask for the link again: each one expires after 5 minutes. This applies to localhost only.
 
 GraphiQL is enabled in the `local` profile only. The issuer expected there is
 `http://localhost:5173/auth`, so sign in through the web proxy.

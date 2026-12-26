@@ -196,14 +196,16 @@ contributions). The other services are skeletons and are not needed.
 
    ```bash
    SPRING_PROFILES_ACTIVE=local ./gradlew :identity-access-service:bootRun          # http://localhost:8097/auth
-   IDENTITY_ISSUER=http://localhost:8097/auth SPRING_PROFILES_ACTIVE=local ./gradlew :member-management-service:bootRun  # http://localhost:8081
+   SPRING_PROFILES_ACTIVE=local ./gradlew :member-management-service:bootRun        # http://localhost:8081
    SPRING_PROFILES_ACTIVE=local ./gradlew :core-savings-service:bootRun             # http://localhost:8083, gRPC 9090
    SPRING_PROFILES_ACTIVE=local ./gradlew :interest-and-contributions-service:bootRun  # http://localhost:8084, gRPC 9095
    ```
 
-   Each one is ready when `<url>/actuator/health/readiness` answers `UP`. `IDENTITY_ISSUER` makes MS-01 accept
-   tokens taken from MS-17 directly; leave it out to use the web client, whose tokens come from
-   `http://localhost:5173/auth`.
+   Each one is ready when `<url>/actuator/health/readiness` answers `UP` (MS-17:
+   `http://localhost:8097/auth/actuator/health/readiness`). Wait for it before using a client. By default MS-01
+   accepts the tokens of the web client (issuer `http://localhost:5173/auth`). To call MS-01 with tokens taken from
+   MS-17 directly (step 4), start it with `IDENTITY_ISSUER=http://localhost:8097/auth`; the web client then stops
+   working against it.
 
 4. Get a staff token (synthetic users of the `local` profile, password `local-staff-password`). Staff need a
    second factor: sign in once at <http://localhost:8097/auth/login> and add the key shown there to an
@@ -217,6 +219,23 @@ contributions). The other services are skeletons and are not needed.
    A member signs in after MS-01 admits them and a teller issues an activation code (`sign-in.mjs activate`).
 
 5. Stop: `Ctrl+C` in each terminal, then `docker compose --profile identity down` (`-v` also deletes the data).
+
+### Local ports
+
+| Service                       | HTTP | gRPC                   |
+| ----------------------------- | ---- | ---------------------- |
+| MS-17 identity                | 8097 |                        |
+| MS-01 members                 | 8081 |                        |
+| MS-03 savings                 | 8083 | 9090                   |
+| MS-04 interest, contributions | 8084 | 9095 (`local` profile) |
+
+- **Port 9090:** MS-03 and the Prometheus container of the `identity` profile both use it. If MS-03 fails with
+  `Port 9090 was already in use`, run `docker compose --profile identity stop prometheus` and start MS-03 again.
+  To keep Prometheus, start MS-03 with `GRPC_SERVER_PORT=9091` and MS-04 with `CORE_SAVINGS_GRPC_ADDRESS=localhost:9091`.
+- **MS-04 without the `local` profile** takes gRPC 9090 too and clashes with MS-03.
+- **A port still taken:** find the process with `netstat -ano | grep -E ':<port> .*LISTENING'` (last column is the
+  PID). Usually it is an earlier `bootRun` that is still running.
+- The `postman/run.sh` scripts use the same ports: stop the development services first.
 
 ### How the services talk to each other
 

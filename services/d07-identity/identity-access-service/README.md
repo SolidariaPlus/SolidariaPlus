@@ -23,11 +23,18 @@ ArchUnit keeps the domain free of Spring, AWS SDK and Jackson classes and enforc
 ## Run and test locally
 
 ```bash
-docker compose --profile identity up -d --wait                       # PostgreSQL, Valkey, Kafka, LocalStack
+docker compose --profile identity up -d --wait postgres postgres-provisioner valkey kafka \
+  kafka-provisioner rabbitmq rabbitmq-provisioner localstack
+pnpm exec turbo run build --filter=@solidariaplus/auth-portal        # sign-in pages
 SPRING_PROFILES_ACTIVE=local ./gradlew :identity-access-service:bootRun
 curl -s localhost:8097/auth/actuator/health                               # {"status":"UP",...}
 ./gradlew :identity-access-service:build                             # tests, ArchUnit, Checkstyle, Spotless, coverage
 ```
+
+- Port `8097`; see [Local ports](../../../README.md#local-ports). The services are named to leave Prometheus
+  out, because it takes the gRPC port of MS-03.
+- Open a client only after the health check answers `UP`. Until then the Vite dev server logs
+  `http proxy error: /auth/...` with `ECONNREFUSED`.
 
 - The `local` profile reads every secret from LocalStack (`infra/local/localstack/init.sh`) and uses
   the local directory adapter: the synthetic accounts of `application-local.yml` sign in with
