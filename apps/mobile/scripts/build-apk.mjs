@@ -23,6 +23,13 @@ const windows = process.platform === "win32";
 const buildRoot = windows ? resolve(process.env.SOLIDARIA_BUILD_DIR ?? "C:/spb") : repoDir;
 const buildMobile = join(buildRoot, "apps/mobile");
 const MARKER = ".solidaria-build-copy";
+// Workspace packages of the app, from its manifest. Sorted, so auth is built before its users.
+const SHARED = Object.keys(
+  JSON.parse(readFileSync(join(mobileDir, "package.json"), "utf8")).dependencies,
+)
+  .filter((name) => name.startsWith("@solidariaplus/"))
+  .map((name) => name.split("/")[1])
+  .sort();
 
 const environmentName = process.argv[2];
 // No URL is committed: the pipeline passes the PUBLIC_ORIGIN variable of its GitHub environment.
@@ -72,7 +79,7 @@ function copyRepository() {
     for (const path of ["apps/mobile/src", "apps/mobile/environments", "apps/mobile/scripts"]) {
       remove(join(buildRoot, path));
     }
-    for (const name of ["auth", "member-api", "savings-api", "ui"]) {
+    for (const name of SHARED) {
       remove(join(buildRoot, "packages", name, "src"));
       remove(join(buildRoot, "packages", name, "dist"));
     }
@@ -104,8 +111,12 @@ function copyRepository() {
 function buildSharedPackages() {
   const require = createRequire(join(buildRoot, "package.json"));
   const tsc = join(dirname(require.resolve("typescript/package.json")), "bin/tsc");
-  for (const name of ["auth", "member-api", "savings-api"]) {
-    node(join(buildRoot, "packages", name), [tsc, "-p", "tsconfig.build.json"]);
+  for (const name of SHARED) {
+    const directory = join(buildRoot, "packages", name);
+    // Packages without a build, such as ui, are consumed as sources.
+    if (existsSync(join(directory, "tsconfig.build.json"))) {
+      node(directory, [tsc, "-p", "tsconfig.build.json"]);
+    }
   }
 }
 
