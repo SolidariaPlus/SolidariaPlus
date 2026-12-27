@@ -5,5 +5,13 @@ public enum TransactionStatus {
     COMPLETED,
     UNRESOLVED,
     FAILED,
-    REVERSED
+    REVERSED;
+
+    public boolean isSettled() {
+        return this != PENDING && this != UNRESOLVED;
+    }
+
+    public boolean movedCash() {
+        return this == COMPLETED || this == REVERSED;
+    }
 }

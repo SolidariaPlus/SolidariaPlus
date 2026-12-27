@@ -43,6 +43,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.Compe
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.Reversal;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.ReversalPolicy;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.ReversalStatus;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.session.CashFlow;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.session.CashLimitPolicy;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.session.TillSession;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Purpose;
@@ -186,9 +187,10 @@ public final class TellerWorld {
         }
 
         @Override
-        public List<Transaction> findBySession(SessionId sessionId) {
+        public List<CashFlow> cashFlows(SessionId sessionId) {
             return transactions.values().stream()
                     .filter(t -> t.origin().sessionId().equals(sessionId))
+                    .map(CashFlow::of)
                     .toList();
         }
 

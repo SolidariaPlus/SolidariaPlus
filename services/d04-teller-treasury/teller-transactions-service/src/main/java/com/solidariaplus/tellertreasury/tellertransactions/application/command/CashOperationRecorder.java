@@ -48,7 +48,7 @@ public final class CashOperationRecorder {
         this.clock = clock;
     }
 
-    Transaction record(Request request, Consumer<SessionCash> guard) {
+    Transaction record(Request request, Consumer<TillSession> guard) {
         Intent intent = unitOfWork.execute(() -> intend(request, guard));
         if (!intent.created()) {
             return intent.transaction();
@@ -67,17 +67,17 @@ public final class CashOperationRecorder {
         return existing;
     }
 
-    void ensureCash(Subject teller, Consumer<SessionCash> guard) {
-        unitOfWork.run(() -> guard.accept(cashOf(openSession(teller))));
+    void check(Subject teller, Consumer<TillSession> guard) {
+        unitOfWork.run(() -> guard.accept(openSession(teller)));
     }
 
-    private Intent intend(Request request, Consumer<SessionCash> guard) {
+    private Intent intend(Request request, Consumer<TillSession> guard) {
         Optional<Transaction> existing = replay(request);
         if (existing.isPresent()) {
             return new Intent(existing.get(), false);
         }
         TillSession session = openSession(request.teller());
-        guard.accept(cashOf(session));
+        guard.accept(session);
         TransactionOrigin origin = new TransactionOrigin(
                 session.id(),
                 session.stationId(),
@@ -97,8 +97,8 @@ public final class CashOperationRecorder {
         return session;
     }
 
-    private SessionCash cashOf(TillSession session) {
-        return SessionCash.of(session.openingCash(), transactions.findBySession(session.id()));
+    SessionCash cashOf(TillSession session) {
+        return SessionCash.of(session.openingCash(), transactions.cashFlows(session.id()));
     }
 
     private static void reportRejection(SavingsAccountPort.Outcome outcome) {
