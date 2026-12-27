@@ -905,6 +905,8 @@ importers:
 
   services/d02-savings/interest-and-contributions-service: {}
 
+  services/d04-teller-treasury/teller-transactions-service: {}
+
 packages:
 
   2g@1.0.1:
