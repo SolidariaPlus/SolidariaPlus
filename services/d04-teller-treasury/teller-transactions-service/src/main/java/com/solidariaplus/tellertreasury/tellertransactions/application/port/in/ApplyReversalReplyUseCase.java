@@ -7,7 +7,14 @@ import java.util.UUID;
 /** Reply of MS-04 or MS-07 to the reversal saga. */
 public interface ApplyReversalReplyUseCase {
 
-    record Reply(UUID eventId, ReversalId reversalId, CompensationStep step, boolean completed, String errorCode) {}
+    record Reply(
+            UUID eventId,
+            String eventType,
+            ReversalId reversalId,
+            CompensationStep step,
+            UUID paymentId,
+            boolean completed,
+            String errorCode) {}
 
     void apply(Reply reply);
 }

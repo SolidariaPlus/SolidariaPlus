@@ -1,6 +1,7 @@
 package com.solidariaplus.tellertreasury.tellertransactions.domain.reversal;
 
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Ledger;
+import java.util.Arrays;
 
 public enum CompensationStep {
     SAVINGS_MOVEMENT(Ledger.SAVINGS),
@@ -13,7 +14,10 @@ public enum CompensationStep {
         this.ledger = ledger;
     }
 
-    Ledger ledger() {
-        return ledger;
+    static CompensationStep of(Ledger ledger) {
+        return Arrays.stream(values())
+                .filter(step -> step.ledger == ledger)
+                .findFirst()
+                .orElseThrow();
     }
 }
