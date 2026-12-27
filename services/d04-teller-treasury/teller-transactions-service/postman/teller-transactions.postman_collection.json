@@ -1,0 +1,879 @@
+{
+  "info": {
+    "name": "MS-08 Teller Transactions",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Teller",
+      "item": [
+        {
+          "name": "Anonymous calls are rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: CashOperationInput!) { recordDeposit(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{$guid}}\", \"memberId\": \"{{memberId}}\", \"cashReceived\": 100, \"items\": [{\"purpose\": \"SAVINGS_DEPOSIT\", \"amount\": 100}]}}}"
+            }
+          }
+        },
+        {
+          "name": "A member cannot record a deposit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('is rejected with FORBIDDEN', () => pm.expect(body.errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: CashOperationInput!) { recordDeposit(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{$guid}}\", \"memberId\": \"{{memberId}}\", \"cashReceived\": 100, \"items\": [{\"purpose\": \"SAVINGS_DEPOSIT\", \"amount\": 100}]}}}"
+            }
+          }
+        },
+        {
+          "name": "Deposit of 50.00",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('depositKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('recordDeposit answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.recordDeposit;",
+                  "",
+                  "pm.test('completed with folio and verification code', () => {",
+                  "  pm.expect(result.status).to.eql('COMPLETED');",
+                  "  pm.expect(result.folio).to.match(/^\\d{3}-\\d{6}$/);",
+                  "  pm.expect(result.verificationCode).to.be.a('string');",
+                  "});",
+                  "pm.collectionVariables.set('folio', result.folio);",
+                  "pm.collectionVariables.set('verificationCode', result.verificationCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: CashOperationInput!) { recordDeposit(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{depositKey}}\", \"memberId\": \"{{memberId}}\", \"cashReceived\": 5000, \"items\": [{\"purpose\": \"SAVINGS_DEPOSIT\", \"amount\": 5000}]}}}"
+            }
+          }
+        },
+        {
+          "name": "The same request answers the same receipt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('recordDeposit answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.recordDeposit;",
+                  "pm.test('same folio', () => pm.expect(result.folio).to.eql(pm.collectionVariables.get('folio')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: CashOperationInput!) { recordDeposit(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{depositKey}}\", \"memberId\": \"{{memberId}}\", \"cashReceived\": 5000, \"items\": [{\"purpose\": \"SAVINGS_DEPOSIT\", \"amount\": 5000}]}}}"
+            }
+          }
+        },
+        {
+          "name": "A reused key with another amount is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('is rejected with IDEMPOTENCY_KEY_REUSED', () => pm.expect(body.errors[0].extensions.code).to.eql('IDEMPOTENCY_KEY_REUSED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: CashOperationInput!) { recordDeposit(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{depositKey}}\", \"memberId\": \"{{memberId}}\", \"cashReceived\": 6000, \"items\": [{\"purpose\": \"SAVINGS_DEPOSIT\", \"amount\": 6000}]}}}"
+            }
+          }
+        },
+        {
+          "name": "Cash different from the items is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('is rejected with TELLER_ITEMS_TOTAL_MISMATCH', () => pm.expect(body.errors[0].extensions.code).to.eql('TELLER_ITEMS_TOTAL_MISMATCH'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: CashOperationInput!) { recordDeposit(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{$guid}}\", \"memberId\": \"{{memberId}}\", \"cashReceived\": 200, \"items\": [{\"purpose\": \"SAVINGS_DEPOSIT\", \"amount\": 100}]}}}"
+            }
+          }
+        },
+        {
+          "name": "The receipt verifies",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('verifyReceipt answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.verifyReceipt;",
+                  "pm.test('authentic', () => pm.expect(result).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($folio: String!, $total: Cents!, $code: String!) { verifyReceipt(folio: $folio, total: $total, verificationCode: $code) }\", \"variables\": {\"folio\": \"{{folio}}\", \"total\": 5000, \"code\": \"{{verificationCode}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "An altered total does not verify",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('verifyReceipt answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.verifyReceipt;",
+                  "pm.test('tampering detected', () => pm.expect(result).to.be.false);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($folio: String!, $total: Cents!, $code: String!) { verifyReceipt(folio: $folio, total: $total, verificationCode: $code) }\", \"variables\": {\"folio\": \"{{folio}}\", \"total\": 5001, \"code\": \"{{verificationCode}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "Outstanding dues of the member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('outstandingDues answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.outstandingDues;",
+                  "pm.test('read from MS-04', () => pm.expect(result.totalOutstanding).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($memberId: UUID!) { outstandingDues(memberId: $memberId) { totalOutstanding dues { dueType } } }\", \"variables\": {\"memberId\": \"{{memberId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "Combined collection of savings and contribution",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('recordCollection answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.recordCollection;",
+                  "",
+                  "pm.test('one folio for both items', () => {",
+                  "  pm.expect(result.status).to.eql('COMPLETED');",
+                  "  pm.expect(result.total).to.eql(1500);",
+                  "  pm.expect(result.items).to.have.lengthOf(2);",
+                  "});",
+                  "pm.collectionVariables.set('collectionId', result.transactionId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: CashOperationInput!) { recordCollection(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{$guid}}\", \"memberId\": \"{{memberId}}\", \"cashReceived\": 1500, \"items\": [{\"purpose\": \"SAVINGS_DEPOSIT\", \"amount\": 1000}, {\"purpose\": \"ORDINARY_CONTRIBUTION\", \"amount\": 500}]}}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Member",
+      "item": [
+        {
+          "name": "Reads their own receipt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('receipt answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.receipt;",
+                  "pm.test('own receipt', () => pm.expect(result.total).to.eql(5000));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($folio: String!) { receipt(folio: $folio) { folio total } }\", \"variables\": {\"folio\": \"{{folio}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "Cannot list the transactions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('is rejected with FORBIDDEN', () => pm.expect(body.errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query { transactions(filter: {sessionId: \\\"{{sessionId}}\\\"}) { hasNextPage } }\", \"variables\": {}}"
+            }
+          }
+        },
+        {
+          "name": "Issues a withdrawal code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('issueWithdrawalCode answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.issueWithdrawalCode;",
+                  "",
+                  "pm.test('six digits', () => pm.expect(result.code).to.match(/^\\d{6}$/));",
+                  "pm.collectionVariables.set('code', result.code);",
+                  "pm.collectionVariables.set('wrongCode', result.code === '000000' ? '111111' : '000000');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation { issueWithdrawalCode { code expiresAt } }\", \"variables\": {}}"
+            }
+          }
+        },
+        {
+          "name": "A wrong code is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('is rejected with TELLER_WITHDRAWAL_CODE_INVALID', () => pm.expect(body.errors[0].extensions.code).to.eql('TELLER_WITHDRAWAL_CODE_INVALID'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: WithdrawalInput!) { recordWithdrawal(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{$guid}}\", \"memberId\": \"{{memberId}}\", \"amount\": 500, \"withdrawalCode\": \"{{wrongCode}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "Withdrawal with the code of the member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('recordWithdrawal answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.recordWithdrawal;",
+                  "pm.test('completed', () => pm.expect(result.status).to.eql('COMPLETED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: WithdrawalInput!) { recordWithdrawal(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{$guid}}\", \"memberId\": \"{{memberId}}\", \"amount\": 500, \"withdrawalCode\": \"{{code}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "The code works only once",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('is rejected with TELLER_WITHDRAWAL_CODE_INVALID', () => pm.expect(body.errors[0].extensions.code).to.eql('TELLER_WITHDRAWAL_CODE_INVALID'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: WithdrawalInput!) { recordWithdrawal(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{$guid}}\", \"memberId\": \"{{memberId}}\", \"amount\": 500, \"withdrawalCode\": \"{{code}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "A withdrawal above the single operation limit is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('is rejected with TELLER_SINGLE_OPERATION_LIMIT_EXCEEDED', () => pm.expect(body.errors[0].extensions.code).to.eql('TELLER_SINGLE_OPERATION_LIMIT_EXCEEDED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: WithdrawalInput!) { recordWithdrawal(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{$guid}}\", \"memberId\": \"{{memberId}}\", \"amount\": 200001, \"attestation\": \"Member identified with the ID card\"}}}"
+            }
+          }
+        },
+        {
+          "name": "A withdrawal above the balance is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('is rejected with INSUFFICIENT_FUNDS', () => pm.expect(body.errors[0].extensions.code).to.eql('INSUFFICIENT_FUNDS'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($input: WithdrawalInput!) { recordWithdrawal(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{$guid}}\", \"memberId\": \"{{memberId}}\", \"amount\": 150000, \"attestation\": \"Member identified with the ID card\"}}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reversal and Board",
+      "item": [
+        {
+          "name": "The teller requests the reversal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('requestReversal answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.requestReversal;",
+                  "",
+                  "pm.test('waits for the Board', () => pm.expect(result.status).to.eql('REQUESTED'));",
+                  "pm.collectionVariables.set('reversalId', result.reversalId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($id: UUID!) { requestReversal(transactionId: $id, reason: \\\"Wrong member\\\") { reversalId status } }\", \"variables\": {\"id\": \"{{collectionId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "The teller cannot authorize it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('is rejected with FORBIDDEN', () => pm.expect(body.errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($id: UUID!) { authorizeReversal(reversalId: $id) { status } }\", \"variables\": {\"id\": \"{{reversalId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "The Board authorizes it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('authorizeReversal answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.authorizeReversal;",
+                  "pm.test('started', () => pm.expect(result.status).to.be.oneOf(['IN_PROGRESS', 'COMPLETED']));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"mutation($id: UUID!) { authorizeReversal(reversalId: $id) { status } }\", \"variables\": {\"id\": \"{{reversalId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "The reversal completes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const node = body.data.transactions.nodes.find((n) => n.receipt.transactionId === pm.collectionVariables.get('collectionId'));",
+                  "const tries = Number(pm.collectionVariables.get('tries') || 0);",
+                  "if (node.reversal.status !== 'COMPLETED' && tries < 30) {",
+                  "  pm.collectionVariables.set('tries', tries + 1);",
+                  "  setTimeout(() => {}, 2000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.test('the saga compensates savings and contribution', () => {",
+                  "    pm.expect(node.reversal.status).to.eql('COMPLETED');",
+                  "    pm.expect(node.receipt.status).to.eql('REVERSED');",
+                  "  });",
+                  "  pm.test('the member is masked for the teller', () => pm.expect(node.memberReference).not.to.eql(pm.environment.get('memberId')));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($filter: TransactionFilter!) { transactions(filter: $filter, first: 50) { nodes { memberReference receipt { transactionId status } reversal { status failedStep } } } }\", \"variables\": {\"filter\": {\"sessionId\": \"{{sessionId}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "The Board reads the session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('transactions answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.transactions;",
+                  "pm.test('the Board sees the whole member', () => pm.expect(result.nodes[0].memberReference).to.eql(pm.environment.get('memberId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($filter: TransactionFilter!) { transactions(filter: $filter, first: 50) { nodes { memberReference receipt { transactionId status } reversal { status failedStep } } } }\", \"variables\": {\"filter\": {\"sessionId\": \"{{sessionId}}\"}}}"
+            }
+          }
+        },
+        {
+          "name": "Cash summary of the session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('sessionCashSummary answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const result = body.data && body.data.sessionCashSummary;",
+                  "",
+                  "pm.test('cash adds up', () => {",
+                  "  pm.expect(result.received).to.eql(6500);",
+                  "  pm.expect(result.paidOut).to.eql(500);",
+                  "  pm.expect(result.reversed).to.eql(1500);",
+                  "  pm.expect(result.unresolved).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"query($id: UUID!) { sessionCashSummary(sessionId: $id) { received paidOut reversed net transactions unresolved } }\", \"variables\": {\"id\": \"{{sessionId}}\"}}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

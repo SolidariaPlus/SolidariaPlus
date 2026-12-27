@@ -13,10 +13,13 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.Subject;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.TransactionId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.receipt.Folio;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.receipt.VerificationCode;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.session.CashFlow;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Direction;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Purpose;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionItem;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionItems;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionKind;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionOrigin;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionStatus;
 import java.sql.ResultSet;
@@ -92,9 +95,20 @@ public class JdbcTransactionAdapter implements TransactionPort {
     }
 
     @Override
-    public List<Transaction> findBySession(SessionId sessionId) {
-        return load(jdbc.sql(SELECT + "WHERE t.session_id = :session ORDER BY t.created_at, t.transaction_id")
-                .param("session", sessionId.value()));
+    public List<CashFlow> cashFlows(SessionId sessionId) {
+        return jdbc.sql("""
+                        SELECT reverses_transaction_id IS NOT NULL AS reversal, direction, status,
+                               SUM(total_cents) AS total, COUNT(*) AS transactions
+                        FROM transactions WHERE session_id = :session GROUP BY 1, 2, 3
+                        """)
+                .param("session", sessionId.value())
+                .query((row, index) -> new CashFlow(
+                        row.getBoolean("reversal") ? TransactionKind.REVERSAL : TransactionKind.OPERATION,
+                        Direction.valueOf(row.getString("direction")),
+                        TransactionStatus.valueOf(row.getString("status")),
+                        new MoneyCents(row.getLong("total")),
+                        row.getInt("transactions")))
+                .list();
     }
 
     @Override

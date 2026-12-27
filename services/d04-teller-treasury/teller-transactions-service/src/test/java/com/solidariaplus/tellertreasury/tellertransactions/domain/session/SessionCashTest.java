@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.DomainException;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.TransactionId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,7 @@ class SessionCashTest {
         Transaction deposit = pending(item(SAVINGS_DEPOSIT, 5000));
         deposit.markUnresolved();
 
-        SessionCash cash = SessionCash.of(cents(10000), List.of(withdrawal, deposit));
+        SessionCash cash = cashOf(10000, withdrawal, deposit);
 
         assertThat(cash.available()).isEqualTo(cents(7000));
         assertThat(cash.summary().unresolved()).isEqualTo(2);
@@ -57,7 +58,7 @@ class SessionCashTest {
         complete(reversal);
         deposit.markReversed();
 
-        SessionCash cash = SessionCash.of(cents(2000), List.of(deposit, withdrawal, failed, reversal));
+        SessionCash cash = cashOf(2000, deposit, withdrawal, failed, reversal);
 
         assertThat(cash.summary()).isEqualTo(new SessionCashSummary(5000, 2000, 5000, -2000, 3, 0));
         assertThat(cash.available()).isEqualTo(cents(0));
@@ -72,5 +73,11 @@ class SessionCashTest {
         assertThatThrownBy(() -> policy.ensureWithinLimit(cents(50001)))
                 .extracting("code")
                 .isEqualTo(DomainException.Code.TELLER_SINGLE_OPERATION_LIMIT_EXCEEDED);
+    }
+
+    private static SessionCash cashOf(long openingCents, Transaction... transactions) {
+        return SessionCash.of(
+                cents(openingCents),
+                Arrays.stream(transactions).map(CashFlow::of).toList());
     }
 }

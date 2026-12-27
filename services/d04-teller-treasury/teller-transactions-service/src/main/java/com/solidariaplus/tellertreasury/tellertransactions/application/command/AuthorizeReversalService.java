@@ -90,7 +90,7 @@ public final class AuthorizeReversalService implements AuthorizeReversalUseCase 
         Transaction compensation = Transaction.reversalOf(
                 original, TransactionId.random(), reversal.id().value(), origin, () -> UUID.randomUUID());
         if (compensation.direction() == Direction.OUT) {
-            SessionCash.of(session.openingCash(), transactions.findBySession(session.id()))
+            SessionCash.of(session.openingCash(), transactions.cashFlows(session.id()))
                     .ensureCanPayOut(compensation.total());
         }
         return compensation;

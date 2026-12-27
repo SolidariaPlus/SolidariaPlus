@@ -131,11 +131,11 @@ public final class Transaction {
     }
 
     public boolean isSettled() {
-        return status != TransactionStatus.PENDING && status != TransactionStatus.UNRESOLVED;
+        return status.isSettled();
     }
 
     public boolean movedCash() {
-        return status == TransactionStatus.COMPLETED || status == TransactionStatus.REVERSED;
+        return status.movedCash();
     }
 
     public TransactionKind kind() {
