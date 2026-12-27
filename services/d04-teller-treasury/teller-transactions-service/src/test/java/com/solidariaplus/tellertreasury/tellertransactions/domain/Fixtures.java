@@ -47,6 +47,7 @@ public final class Fixtures {
     }
 
     public static void complete(Transaction transaction) {
-        transaction.complete(new Folio(2026, 1), VerificationCode.of(new byte[] {1, 2}), UUID.randomUUID(), NOW);
+        transaction.recordMovement(UUID.randomUUID());
+        transaction.complete(new Folio(2026, 1), VerificationCode.of(new byte[] {1, 2}), NOW);
     }
 }

@@ -60,14 +60,18 @@ public final class Transaction {
         return new Transaction(id, idempotencyKey, origin, original.items.reissued(itemIds), original.id, null);
     }
 
-    public void complete(Folio assigned, VerificationCode code, UUID savingsMovement, Instant at) {
+    public void recordMovement(UUID savingsMovement) {
         ensureUnsettled();
-        if (items.includes(Ledger.SAVINGS) && savingsMovement == null) {
+        movementId = savingsMovement;
+    }
+
+    public void complete(Folio assigned, VerificationCode code, Instant at) {
+        ensureUnsettled();
+        if (items.includes(Ledger.SAVINGS) && movementId == null) {
             throw DomainException.invalid("The savings movement is not recorded");
         }
         folio = assigned;
         verificationCode = code;
-        movementId = savingsMovement;
         completedAt = at;
         status = TransactionStatus.COMPLETED;
     }

@@ -63,9 +63,9 @@ class TransactionTest {
         Transaction dues = pending(item(ORDINARY_CONTRIBUTION, 500));
         VerificationCode code = VerificationCode.of(new byte[] {1});
 
-        assertThatThrownBy(() -> savings.complete(new Folio(2026, 1), code, null, NOW))
+        assertThatThrownBy(() -> savings.complete(new Folio(2026, 1), code, NOW))
                 .isInstanceOf(DomainException.class);
-        assertThatCode(() -> dues.complete(new Folio(2026, 2), code, null, NOW)).doesNotThrowAnyException();
+        assertThatCode(() -> dues.complete(new Folio(2026, 2), code, NOW)).doesNotThrowAnyException();
     }
 
     @Test

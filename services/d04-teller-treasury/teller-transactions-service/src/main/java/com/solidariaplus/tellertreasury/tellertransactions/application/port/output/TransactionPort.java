@@ -5,6 +5,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.TransactionId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.receipt.Folio;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.ReversalStatus;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +26,11 @@ public interface TransactionPort {
 
     Optional<Transaction> findById(TransactionId id);
 
+    /** Locked until the unit of work ends. */
+    Optional<Transaction> lockById(TransactionId id);
+
+    Optional<Transaction> findReversalOf(TransactionId originalId);
+
     Optional<Transaction> findByIdempotencyKey(UUID idempotencyKey);
 
     Optional<Transaction> findByFolio(Folio folio);
@@ -33,7 +39,10 @@ public interface TransactionPort {
 
     List<Transaction> list(Filter filter, int limit, String after);
 
-    List<Transaction> findUncertain(int limit);
+    /** Operations only: UNRESOLVED ones and PENDING ones created before the cutoff. */
+    List<Transaction> findUncertain(Instant pendingBefore, int limit);
 
     void recordResolverAttempt(TransactionId id, ResolverOutcome outcome);
+
+    int countResolverAttempts(TransactionId id);
 }

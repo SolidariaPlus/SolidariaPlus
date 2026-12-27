@@ -6,4 +6,11 @@ import java.util.function.Supplier;
 public interface UnitOfWorkPort {
 
     <T> T execute(Supplier<T> work);
+
+    default void run(Runnable work) {
+        execute(() -> {
+            work.run();
+            return null;
+        });
+    }
 }
