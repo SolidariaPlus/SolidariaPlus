@@ -296,6 +296,15 @@ locals {
   broker_clients = [for service in var.services : service if contains(["core-savings-service", "interest-and-contributions-service", "teller-transactions-service"], service)]
 }
 
+# Keys of the receipt codes and the withdrawal codes of MS-08 (RF-08-14).
+resource "aws_ssm_parameter" "teller_hmac" {
+  for_each = toset(contains(var.services, "teller-transactions-service") ? ["receipt-key", "withdrawal-code-key"] : [])
+
+  name  = "/solidaria/${var.environment}/teller-transactions-service/hmac/${each.key}"
+  type  = "SecureString"
+  value = sha256("${var.shared_secret_seed}/${var.environment}/teller-hmac/${each.key}")
+}
+
 # Values that the workflows and the platform root read (no account ids in workflows).
 resource "aws_ssm_parameter" "platform" {
   for_each = {

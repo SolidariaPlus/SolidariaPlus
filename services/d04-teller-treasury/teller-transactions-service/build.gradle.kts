@@ -23,6 +23,7 @@ dependencies {
     implementation(libs.postgresql)
     implementation(libs.spring.cloud.aws.starter.secrets.manager)
     implementation(libs.spring.cloud.aws.starter.parameter.store)
+    implementation(libs.bundles.resilience)
     implementation(libs.graphql.java.extended.scalars)
     implementation(libs.sentry.spring.boot.starter)
     implementation("org.springframework.grpc:spring-grpc-spring-boot-starter:1.0.3")
@@ -49,7 +50,7 @@ tasks.withType<com.google.protobuf.gradle.GenerateProtoTask>().configureEach {
     notCompatibleWithConfigurationCache("The protobuf Gradle plugin keeps Project references")
 }
 
-// MS-08 serves no gRPC: these are the client stubs of MS-03 and MS-04, generated from their contracts.
+// MS-08 serves no gRPC: these are the client stubs of MS-03, MS-04 and MS-07, generated from their contracts.
 sourceSets {
     main {
         proto {

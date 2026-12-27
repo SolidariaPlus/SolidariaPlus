@@ -19,11 +19,19 @@ final class PaymentEvents {
         transaction.items().items().forEach(item -> {
             if (item.purpose().ledger() == Ledger.CONTRIBUTION) {
                 events.add(new DomainEvent.ContributionPaymentReceived(
-                        transaction.id(), transaction.origin().memberId(), item, at));
+                        transaction.id(),
+                        transaction.origin().memberId(),
+                        item,
+                        transaction.origin().businessDate(),
+                        at));
             }
             if (item.purpose().isLoan()) {
                 events.add(new DomainEvent.LoanPaymentReceived(
-                        transaction.id(), transaction.origin().memberId(), item, at));
+                        transaction.id(),
+                        transaction.origin().memberId(),
+                        item,
+                        transaction.origin().businessDate(),
+                        at));
             }
         });
         return events;

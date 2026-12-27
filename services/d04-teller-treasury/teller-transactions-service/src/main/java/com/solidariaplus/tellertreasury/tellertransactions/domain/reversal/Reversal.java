@@ -60,6 +60,29 @@ public final class Reversal {
         return new Reversal(id, original.id(), reason, requester, now, steps);
     }
 
+    /** Persisted progress of a reversal; {@code itemSteps} holds the result of each reversed item. */
+    public record Progress(
+            ReversalStatus status,
+            Subject authorizer,
+            Instant authorizedAt,
+            Instant completedAt,
+            Map<CompensationStep, Map<UUID, StepStatus>> itemSteps) {}
+
+    public static Reversal restore(
+            ReversalId id,
+            TransactionId transactionId,
+            String reason,
+            Subject requester,
+            Instant requestedAt,
+            Progress progress) {
+        Reversal reversal = new Reversal(id, transactionId, reason, requester, requestedAt, copy(progress.itemSteps()));
+        reversal.status = progress.status();
+        reversal.authorizer = progress.authorizer();
+        reversal.authorizedAt = progress.authorizedAt();
+        reversal.completedAt = progress.completedAt();
+        return reversal;
+    }
+
     public void authorize(Subject actor, Instant at) {
         ensureStatus(ReversalStatus.REQUESTED);
         if (requester.equals(actor)) {
@@ -123,6 +146,10 @@ public final class Reversal {
         return Collections.unmodifiableMap(summary);
     }
 
+    public Map<CompensationStep, Map<UUID, StepStatus>> itemSteps() {
+        return Collections.unmodifiableMap(copy(steps));
+    }
+
     public Optional<CompensationStep> failedStep() {
         return steps().entrySet().stream()
                 .filter(step -> step.getValue() == StepStatus.FAILED)
@@ -150,6 +177,13 @@ public final class Reversal {
             throw conflict("The reply does not apply to this reversal");
         }
         steps.get(step).put(itemId, result);
+    }
+
+    private static Map<CompensationStep, Map<UUID, StepStatus>> copy(
+            Map<CompensationStep, Map<UUID, StepStatus>> source) {
+        Map<CompensationStep, Map<UUID, StepStatus>> target = new EnumMap<>(CompensationStep.class);
+        source.forEach((step, items) -> target.put(step, new LinkedHashMap<>(items)));
+        return target;
     }
 
     private static StepStatus summarize(Collection<StepStatus> results) {

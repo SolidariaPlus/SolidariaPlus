@@ -9,6 +9,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.Rever
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionItem;
 import java.time.Instant;
+import java.time.LocalDate;
 
 /** Facts that MS-08 publishes on teller-transactions.events. */
 public sealed interface DomainEvent {
@@ -29,7 +30,11 @@ public sealed interface DomainEvent {
     }
 
     record ContributionPaymentReceived(
-            TransactionId transactionId, MemberId memberId, TransactionItem item, Instant occurredAt)
+            TransactionId transactionId,
+            MemberId memberId,
+            TransactionItem item,
+            LocalDate businessDate,
+            Instant occurredAt)
             implements DomainEvent {
         @Override
         public String key() {
@@ -50,7 +55,12 @@ public sealed interface DomainEvent {
         }
     }
 
-    record LoanPaymentReceived(TransactionId transactionId, MemberId memberId, TransactionItem item, Instant occurredAt)
+    record LoanPaymentReceived(
+            TransactionId transactionId,
+            MemberId memberId,
+            TransactionItem item,
+            LocalDate businessDate,
+            Instant occurredAt)
             implements DomainEvent {
         @Override
         public String key() {
@@ -71,7 +81,8 @@ public sealed interface DomainEvent {
         }
     }
 
-    record ReversalCompleted(ReversalId reversalId, TransactionId transactionId, Instant completedAt)
+    record ReversalCompleted(
+            ReversalId reversalId, TransactionId transactionId, Subject requestedBy, Instant completedAt)
             implements DomainEvent {
         @Override
         public String key() {
@@ -84,6 +95,7 @@ public sealed interface DomainEvent {
             TransactionId transactionId,
             CompensationStep failedStep,
             String errorCode,
+            Subject requestedBy,
             Instant failedAt)
             implements DomainEvent {
         @Override

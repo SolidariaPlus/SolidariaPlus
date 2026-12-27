@@ -22,6 +22,8 @@ spring:
           address: ${CORE_SAVINGS_GRPC_ADDRESS:localhost:9090}
         contributions:
           address: ${CONTRIBUTIONS_GRPC_ADDRESS:localhost:9095}
+        portfolio:
+          address: ${PORTFOLIO_GRPC_ADDRESS:localhost:9097}
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/teller_transactions}
     username: ${DB_USERNAME:teller_transactions_service}
@@ -82,10 +84,46 @@ logging:
     format:
       console: logstash
 
+resilience4j:
+  circuitbreaker:
+    instances:
+      core-savings:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+
 solidaria:
   security:
     jwk-set-uri: ${SOLIDARIA_SECURITY_JWK_SET_URI:http://localhost:8097/auth/oauth2/jwks}
     audience: solidaria-api
+  teller:
+    inbound:
+      enabled: true
+    single-operation-limit-cents: ${SINGLE_OPERATION_LIMIT_CENTS:200000}
+    reversal-window: 24h
+    withdrawal-code:
+      max-attempts: 3
+      lockout: 15m
+    resolver:
+      pending-timeout: 30s
+      compensation-attempts: 3
+      batch-size: 50
+    core-savings:
+      # A slower answer leaves the operation UNRESOLVED (RF-08-05)
+      deadline: 30s
+    cache:
+      # The only keys that the Valkey user of the service may touch
+      key-prefix: ${cache.keyPrefix:tt:}
+    hmac:
+      # SecureString parameters of SSM, imported by each profile
+      receipt-key: ${hmac.receipt-key:}
+      withdrawal-code-key: ${hmac.withdrawal-code-key:}
+    m2m:
+      token-uri: ${M2M_TOKEN_URI:http://localhost:8097/auth/oauth2/token}
+      client-id: ${M2M_CLIENT_ID:solidaria-services}
+      client-secret: ${M2M_CLIENT_SECRET:local-services-secret}
+      scope: solidaria.internal
 
 sentry:
   dsn: ${SENTRY_DSN:}

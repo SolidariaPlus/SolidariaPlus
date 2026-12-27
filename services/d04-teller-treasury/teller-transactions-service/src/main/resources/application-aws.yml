@@ -40,3 +40,8 @@ solidaria:
   security:
     issuer-uri: ${identity.origin}/auth
     jwk-set-uri: ${identity.origin}/auth/oauth2/jwks
+  teller:
+    m2m:
+      token-uri: ${identity.origin}/auth/oauth2/token
+      client-id: ${m2m.clientId}
+      client-secret: ${m2m.clientSecret}

@@ -138,7 +138,10 @@ public final class ReversalSaga {
         outbox.publish(List.of(
                 new DomainEvent.CashTransactionRecorded(compensation),
                 new DomainEvent.ReversalCompleted(
-                        reversal.id(), original.id(), reversal.completedAt().orElseThrow())));
+                        reversal.id(),
+                        original.id(),
+                        reversal.requester(),
+                        reversal.completedAt().orElseThrow())));
     }
 
     private void fail(Reversal reversal, String errorCode) {
@@ -150,6 +153,7 @@ public final class ReversalSaga {
                 reversal.transactionId(),
                 reversal.failedStep().orElseThrow(),
                 errorCode,
+                reversal.requester(),
                 clock.instant())));
     }
 

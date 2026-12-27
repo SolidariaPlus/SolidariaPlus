@@ -50,6 +50,32 @@ public final class Transaction {
         return new Transaction(id, idempotencyKey, origin, items, null, authorizationNote);
     }
 
+    /** Persisted outcome of a transaction. */
+    public record Outcome(
+            TransactionStatus status,
+            Folio folio,
+            VerificationCode verificationCode,
+            UUID movementId,
+            Instant completedAt) {}
+
+    /** Rebuilds a stored transaction; {@code reverses} is null for an operation. */
+    public static Transaction restore(
+            TransactionId id,
+            UUID idempotencyKey,
+            TransactionOrigin origin,
+            TransactionItems items,
+            TransactionId reverses,
+            String authorizationNote,
+            Outcome outcome) {
+        Transaction transaction = new Transaction(id, idempotencyKey, origin, items, reverses, authorizationNote);
+        transaction.status = outcome.status();
+        transaction.folio = outcome.folio();
+        transaction.verificationCode = outcome.verificationCode();
+        transaction.movementId = outcome.movementId();
+        transaction.completedAt = outcome.completedAt();
+        return transaction;
+    }
+
     public static Transaction reversalOf(
             Transaction original,
             TransactionId id,
