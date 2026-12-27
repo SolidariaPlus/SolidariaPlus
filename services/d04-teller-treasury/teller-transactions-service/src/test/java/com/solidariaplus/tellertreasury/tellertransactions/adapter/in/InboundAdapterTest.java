@@ -12,6 +12,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.R
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordWithdrawalUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ReplicateSessionUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RequestReversalUseCase;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ResolveUncertainUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RevokeSessionUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.VerifyReceiptUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.RevokedSessionPort;
@@ -33,6 +34,9 @@ public abstract class InboundAdapterTest {
     public static final String INBOUND = "solidaria.teller.inbound.enabled=true";
     public static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
     public static final String TRACEPARENT = "00-" + TRACE_ID + "-00f067aa0ba902b7-01";
+
+    @MockitoBean
+    protected ResolveUncertainUseCase resolver;
 
     @MockitoBean
     protected ApplyReversalReplyUseCase replies;

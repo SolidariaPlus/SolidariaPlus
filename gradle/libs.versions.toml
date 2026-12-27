@@ -89,7 +89,8 @@ spring-cloud-aws-starter-secrets-manager = { module = "io.awspring.cloud:spring-
 spring-cloud-aws-starter-parameter-store = { module = "io.awspring.cloud:spring-cloud-aws-starter-parameter-store" }
 
 # Resilience4j (versions from resilience4j-bom)
-resilience4j-spring-boot4 = { module = "io.github.resilience4j:resilience4j-spring-boot4" }
+# Not listed by the 2.4.0 BOM
+resilience4j-spring-boot4 = { module = "io.github.resilience4j:resilience4j-spring-boot4", version.ref = "resilience4j" }
 resilience4j-micrometer = { module = "io.github.resilience4j:resilience4j-micrometer" }
 
 # Micrometer and its Spring Boot tracing module (versions from Spring Boot)

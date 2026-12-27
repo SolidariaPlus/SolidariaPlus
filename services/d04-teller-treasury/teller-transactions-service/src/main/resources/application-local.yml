@@ -4,6 +4,7 @@ spring:
     import:
       - aws-secretsmanager:/solidaria/local/teller-transactions-service/db?prefix=db.
       - aws-secretsmanager:/solidaria/local/teller-transactions-service/cache?prefix=cache.
+      - aws-parameterstore:/solidaria/local/teller-transactions-service/hmac/?prefix=hmac.
       - aws-secretsmanager:/solidaria/local/kafka/users/teller-transactions-service?prefix=kafka.
   cloud:
     aws:

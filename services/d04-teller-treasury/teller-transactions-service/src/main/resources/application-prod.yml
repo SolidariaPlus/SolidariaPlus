@@ -6,6 +6,7 @@ spring:
       - aws-secretsmanager:/solidaria/prod/teller-transactions-service/cache?prefix=cache.
       - aws-secretsmanager:/solidaria/prod/teller-transactions-service/m2m-client?prefix=m2m.
       - aws-parameterstore:/solidaria/prod/teller-transactions-service/cache/?prefix=cache.
+      - aws-parameterstore:/solidaria/prod/teller-transactions-service/hmac/?prefix=hmac.
       - aws-secretsmanager:/solidaria/prod/kafka/users/teller-transactions-service?prefix=kafka.
       - aws-parameterstore:/solidaria/prod/teller-transactions-service/kafka/?prefix=kafka.
       - aws-parameterstore:/solidaria/prod/teller-transactions-service/identity/?prefix=identity.

@@ -1,12 +1,12 @@
 -- Synthetic seed of MS-08 (KAN-16), for the local and QA profiles only. Every row is invented.
 -- Re-running it changes nothing: every INSERT ends with ON CONFLICT DO NOTHING.
 
-INSERT INTO session_replica (session_id, teller_sub, station_id, opening_cash_cents, status, opened_at, closed_at) VALUES
-    ('01a0f7a8-57c0-728d-a4c5-66948b8eb4ff', '01a0c40d-4880-7633-925c-062f8c6d730b', 'ST-01', 200000, 'CLOSED', '2026-10-01T13:30:00.000Z', '2026-10-01T18:05:00.000Z'),
-    ('01a11bb4-dbc0-7787-bc43-e2988a23078f', '01a0c40d-4880-7633-925c-062f8c6d730b', 'ST-01', 200000, 'CLOSED', '2026-10-08T13:30:00.000Z', '2026-10-08T18:00:00.000Z'),
-    ('01a15981-2bc0-758a-b1dd-c3fd842484f4', '01a0c40d-4880-7633-925c-062f8c6d730b', 'ST-01', 200000, 'CLOSED', '2026-10-20T13:30:00.000Z', '2026-10-20T18:10:00.000Z'),
-    ('01a1abe6-ebc0-7a56-abe7-380791cc5edd', '01a0c40d-4880-7633-925c-062f8c6d730b', 'ST-01', 200000, 'CLOSED', '2026-11-05T13:30:00.000Z', '2026-11-05T18:00:00.000Z'),
-    ('01a1d519-cbc0-7c3f-926d-37bcb4814bfd', '01a0c40d-4880-7633-925c-062f8c6d730b', 'ST-01', 200000, 'OPEN', '2026-11-13T13:30:00.000Z', NULL)
+INSERT INTO session_replica (session_id, teller_sub, station_id, opening_cash_cents, business_date, status, opened_at, closed_at) VALUES
+    ('01a0f7a8-57c0-728d-a4c5-66948b8eb4ff', '01a0c40d-4880-7633-925c-062f8c6d730b', 'ST-01', 200000, '2026-10-01', 'CLOSED', '2026-10-01T13:30:00.000Z', '2026-10-01T18:05:00.000Z'),
+    ('01a11bb4-dbc0-7787-bc43-e2988a23078f', '01a0c40d-4880-7633-925c-062f8c6d730b', 'ST-01', 200000, '2026-10-08', 'CLOSED', '2026-10-08T13:30:00.000Z', '2026-10-08T18:00:00.000Z'),
+    ('01a15981-2bc0-758a-b1dd-c3fd842484f4', '01a0c40d-4880-7633-925c-062f8c6d730b', 'ST-01', 200000, '2026-10-20', 'CLOSED', '2026-10-20T13:30:00.000Z', '2026-10-20T18:10:00.000Z'),
+    ('01a1abe6-ebc0-7a56-abe7-380791cc5edd', '01a0c40d-4880-7633-925c-062f8c6d730b', 'ST-01', 200000, '2026-11-05', 'CLOSED', '2026-11-05T13:30:00.000Z', '2026-11-05T18:00:00.000Z'),
+    ('01a1d519-cbc0-7c3f-926d-37bcb4814bfd', '01a0c40d-4880-7633-925c-062f8c6d730b', 'ST-01', 200000, '2026-11-13', 'OPEN', '2026-11-13T13:30:00.000Z', NULL)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO folio_counters (financial_year, next_value) VALUES

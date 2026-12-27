@@ -9,6 +9,8 @@ env:
   # MS-03 and MS-04 in the same cluster
   CORE_SAVINGS_GRPC_ADDRESS: core-savings-service:9090
   CONTRIBUTIONS_GRPC_ADDRESS: interest-and-contributions-service:9090
+  # MS-07, not deployed yet: its amounts are shown as unavailable
+  PORTFOLIO_GRPC_ADDRESS: portfolio-recovery-service:9090
 
 ingress:
   enabled: true
