@@ -1,55 +1,6 @@
 spring:
   application:
     name: teller-transactions-service
-  profiles:
-    # local: compose.yaml; qa and prod: account A2 of the environment (application-aws.yml)
-    group:
-      qa: aws
-      prod: aws
-  cloud:
-    aws:
-      region:
-        # The chart sets AWS_REGION; the default lets the service start on a workstation
-        static: ${AWS_REGION:us-west-2}
-  graphql:
-    graphiql:
-      enabled: false
-  grpc:
-    client:
-      channels:
-        core-savings:
-          # MS-03 and MS-04 in the same cluster
-          address: ${CORE_SAVINGS_GRPC_ADDRESS:localhost:9090}
-        contributions:
-          address: ${CONTRIBUTIONS_GRPC_ADDRESS:localhost:9095}
-        portfolio:
-          address: ${PORTFOLIO_GRPC_ADDRESS:localhost:9097}
-  datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/teller_transactions}
-    username: ${DB_USERNAME:teller_transactions_service}
-    password: ${DB_PASSWORD:}
-  data:
-    redis:
-      host: ${CACHE_HOST:localhost}
-      port: ${CACHE_PORT:6379}
-  flyway:
-    locations: classpath:db/migration
-  kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
-    producer:
-      acks: all
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.apache.kafka.common.serialization.StringSerializer
-    consumer:
-      enable-auto-commit: false
-      auto-offset-reset: earliest
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-    listener:
-      ack-mode: record
-      auto-startup: ${KAFKA_LISTENERS_ENABLED:true}
-      # Continues the W3C traceparent of the record
-      observation-enabled: true
 
 server:
   port: ${SERVER_PORT:8088}
@@ -58,73 +9,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus
+        include: health,info
   endpoint:
     health:
       probes:
         enabled: true
-  health:
-    liveness-state:
-      enabled: true
-    readiness-state:
-      enabled: true
-    redis:
-      enabled: false
-  metrics:
-    tags:
-      application: teller-transactions-service
-  tracing:
-    propagation:
-      type: w3c
-    sampling:
-      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
-
-logging:
-  structured:
-    format:
-      console: logstash
-
-resilience4j:
-  circuitbreaker:
-    instances:
-      core-savings:
-        sliding-window-size: 20
-        minimum-number-of-calls: 10
-        failure-rate-threshold: 50
-        wait-duration-in-open-state: 10s
-
-solidaria:
-  security:
-    jwk-set-uri: ${SOLIDARIA_SECURITY_JWK_SET_URI:http://localhost:8097/auth/oauth2/jwks}
-    audience: solidaria-api
-  teller:
-    inbound:
-      enabled: true
-    single-operation-limit-cents: ${SINGLE_OPERATION_LIMIT_CENTS:200000}
-    reversal-window: 24h
-    withdrawal-code:
-      max-attempts: 3
-      lockout: 15m
-    resolver:
-      pending-timeout: 30s
-      compensation-attempts: 3
-      batch-size: 50
-    core-savings:
-      # A slower answer leaves the operation UNRESOLVED (RF-08-05)
-      deadline: 30s
-    cache:
-      # The only keys that the Valkey user of the service may touch
-      key-prefix: ${cache.keyPrefix:tt:}
-    hmac:
-      # SecureString parameters of SSM, imported by each profile
-      receipt-key: ${hmac.receipt-key:}
-      withdrawal-code-key: ${hmac.withdrawal-code-key:}
-    m2m:
-      token-uri: ${M2M_TOKEN_URI:http://localhost:8097/auth/oauth2/token}
-      client-id: ${M2M_CLIENT_ID:solidaria-services}
-      client-secret: ${M2M_CLIENT_SECRET:local-services-secret}
-      scope: solidaria.internal
-
-sentry:
-  dsn: ${SENTRY_DSN:}
-  send-default-pii: false

@@ -9,12 +9,11 @@ node_max_size         = 1
 system_addon_replicas = 1
 nat_gateway_count     = 1
 
-services = ["core-savings-service", "interest-and-contributions-service", "teller-transactions-service"]
+services = ["core-savings-service", "interest-and-contributions-service"]
 
 database_services = {
   "core-savings-service"               = "core_savings"
   "interest-and-contributions-service" = "interest_contributions"
-  "teller-transactions-service"        = "teller_transactions"
 }
 
 # SAD 6.5: the Valkey cache of A2 serves MS-08 only. MS-03 keeps its revoked sessions in PostgreSQL and MS-04 has no cache.

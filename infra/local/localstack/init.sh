@@ -34,12 +34,6 @@ grep -Ev '^[[:space:]]*(#|$)' "$SERVICES_FILE" | while read -r service database 
   put_secret "/solidaria/${ENVIRONMENT}/kafka/users/${service}" "${KAFKA_PASSWORD}"
   put_parameter "${base}/kafka/bootstrap-servers" "kafka:9092"
   put_parameter "${base}/rabbitmq/endpoint" "amqp://rabbitmq:5672/solidaria"
-  # HMAC keys of the receipts and the withdrawal codes; fixed so that stored receipts stay verifiable.
-  if [ "$service" = "teller-transactions-service" ]; then
-    for key in receipt-key withdrawal-code-key; do
-      awslocal ssm put-parameter --name "${base}/hmac/${key}" --type SecureString --value "local-${key}" --overwrite >/dev/null
-    done
-  fi
   echo "LocalStack: settings of ${service} ready"
 done
 
