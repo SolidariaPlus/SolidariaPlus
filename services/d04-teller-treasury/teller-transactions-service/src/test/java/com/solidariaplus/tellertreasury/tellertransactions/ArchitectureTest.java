@@ -11,6 +11,7 @@ import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTag;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition;
 
 @ArchTag("architecture")
 @AnalyzeClasses(
@@ -35,5 +36,32 @@ class ArchitectureTest {
                     "com.solidariaplus.tellertreasury.tellertransactions.(*)..")
             .should()
             .beFreeOfCycles()
+            .allowEmptyShould(true);
+
+    @ArchTest
+    static final ArchRule DOMAIN_IS_PURE_JAVA = ArchRuleDefinition.classes()
+            .that()
+            .resideInAPackage("..tellertransactions.domain..")
+            .should()
+            .onlyDependOnClassesThat()
+            .resideInAnyPackage("java..", "..tellertransactions.domain..", "")
+            .allowEmptyShould(true);
+
+    @ArchTest
+    static final ArchRule APPLICATION_DOES_NOT_KNOW_ADAPTERS = ArchRuleDefinition.noClasses()
+            .that()
+            .resideInAPackage("..tellertransactions.application..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("..tellertransactions.adapter..")
+            .allowEmptyShould(true);
+
+    @ArchTest
+    static final ArchRule APPLICATION_IS_PURE_JAVA = ArchRuleDefinition.classes()
+            .that()
+            .resideInAPackage("..tellertransactions.application..")
+            .should()
+            .onlyDependOnClassesThat()
+            .resideInAnyPackage("java..", "..tellertransactions.application..", "..tellertransactions.domain..", "")
             .allowEmptyShould(true);
 }

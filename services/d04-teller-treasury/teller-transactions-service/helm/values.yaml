@@ -1,5 +1,26 @@
 # Helm values of teller-transactions-service for the shared chart deploy/helm/solidaria-service (KAN-33).
-# The service is not deployed yet: enabled stays false until its first release.
+# It runs in slot A2 of each environment. Not deployed yet: enabled stays false until its first release.
 enabled: false
 nameOverride: teller-transactions-service
 containerPort: 8088
+env:
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-opentelemetry-collector.observability.svc.cluster.local:4318/v1/traces
+  TRACE_SAMPLING_PROBABILITY: "0.1"
+  # MS-03 and MS-04 in the same cluster
+  CORE_SAVINGS_GRPC_ADDRESS: core-savings-service:9090
+  CONTRIBUTIONS_GRPC_ADDRESS: interest-and-contributions-service:9090
+  # MS-07, not deployed yet: its amounts are shown as unavailable
+  PORTFOLIO_GRPC_ADDRESS: portfolio-recovery-service:9090
+
+ingress:
+  enabled: true
+  paths:
+    - path: /api/cash/teller-transactions
+      pathType: Prefix
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 512Mi
+  limits:
+    memory: 1Gi

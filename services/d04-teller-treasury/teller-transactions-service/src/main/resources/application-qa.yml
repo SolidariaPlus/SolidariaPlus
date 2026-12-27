@@ -1,0 +1,16 @@
+# QA, account A2 (profile group: qa -> aws).
+spring:
+  config:
+    import:
+      - aws-secretsmanager:/solidaria/qa/teller-transactions-service/db?prefix=db.
+      - aws-secretsmanager:/solidaria/qa/teller-transactions-service/cache?prefix=cache.
+      - aws-secretsmanager:/solidaria/qa/teller-transactions-service/m2m-client?prefix=m2m.
+      - aws-parameterstore:/solidaria/qa/teller-transactions-service/cache/?prefix=cache.
+      - aws-parameterstore:/solidaria/qa/teller-transactions-service/hmac/?prefix=hmac.
+      - aws-secretsmanager:/solidaria/qa/kafka/users/teller-transactions-service?prefix=kafka.
+      - aws-parameterstore:/solidaria/qa/teller-transactions-service/kafka/?prefix=kafka.
+      - aws-parameterstore:/solidaria/qa/teller-transactions-service/identity/?prefix=identity.
+      - aws-parameterstore:/solidaria/qa/pki/?prefix=pki.
+  flyway:
+    # QA also loads the synthetic data
+    locations: classpath:db/migration,classpath:db/seed
