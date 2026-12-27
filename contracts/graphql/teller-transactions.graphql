@@ -1,0 +1,188 @@
+"""
+Teller Transactions GraphQL API contract (MS-08). Monetary values are integer cents, never floating point.
+Errors carry extensions.code with a value of TellerErrorCode.
+"""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar UUID
+scalar DateTime
+scalar Date
+scalar Cents
+
+enum Purpose {
+  SAVINGS_DEPOSIT
+  SAVINGS_WITHDRAWAL
+  ORDINARY_CONTRIBUTION
+  EXTRAORDINARY_CONTRIBUTION
+  LOAN_INSTALMENT
+  LOAN_PAYOFF
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  UNRESOLVED
+  FAILED
+  REVERSED
+}
+
+enum ReversalStatus {
+  REQUESTED
+  AUTHORIZED
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+enum TellerErrorCode {
+  UNAUTHENTICATED
+  FORBIDDEN
+  NOT_FOUND
+  VALIDATION_FAILED
+  IDEMPOTENCY_KEY_REUSED
+  CONCURRENT_MODIFICATION
+  DEPENDENCY_UNAVAILABLE
+  RATE_LIMITED
+  SAME_PERSON_NOT_ALLOWED
+  MEMBER_NOT_ELIGIBLE
+  INSUFFICIENT_FUNDS
+  TELLER_SESSION_NOT_OPEN
+  TELLER_SESSION_CASH_INSUFFICIENT
+  TELLER_SINGLE_OPERATION_LIMIT_EXCEEDED
+  TELLER_ITEMS_TOTAL_MISMATCH
+  TELLER_OPERATION_UNRESOLVED
+  TELLER_REVERSAL_WINDOW_EXPIRED
+  TELLER_WITHDRAWAL_CODE_INVALID
+}
+
+type Receipt {
+  transactionId: UUID!
+  "Null until the movement is recorded."
+  folio: String
+  status: TransactionStatus!
+  total: Cents!
+  items: [ReceiptItem!]!
+  "Null until the movement is recorded."
+  verificationCode: String
+  recordedAt: DateTime!
+}
+
+type ReceiptItem {
+  purpose: Purpose!
+  amount: Cents!
+  loanId: UUID
+}
+
+type Reversal {
+  reversalId: UUID!
+  transactionId: UUID!
+  status: ReversalStatus!
+  reason: String!
+  failedStep: String
+  requestedAt: DateTime!
+}
+
+type TellerTransaction {
+  receipt: Receipt!
+  sessionId: UUID!
+  "Member identifier, masked according to the role of the caller."
+  memberReference: String!
+  reversal: Reversal
+}
+
+type TransactionPage {
+  nodes: [TellerTransaction!]!
+  endCursor: String
+  hasNextPage: Boolean!
+}
+
+type SessionCashSummary {
+  sessionId: UUID!
+  received: Cents!
+  paidOut: Cents!
+  reversed: Cents!
+  net: Cents!
+  transactions: Int!
+  unresolved: Int!
+}
+
+type OutstandingDue {
+  dueId: UUID!
+  "ORDINARY or EXTRAORDINARY."
+  dueType: String!
+  period: String!
+  dueDate: Date!
+  outstanding: Cents!
+}
+
+type OutstandingDues {
+  memberId: UUID!
+  dues: [OutstandingDue!]!
+  totalOutstanding: Cents!
+}
+
+type WithdrawalCode {
+  code: String!
+  expiresAt: DateTime!
+}
+
+input CollectionItemInput {
+  purpose: Purpose!
+  amount: Cents!
+  "Required for LOAN_INSTALMENT and LOAN_PAYOFF only."
+  loanId: UUID
+}
+
+input CashOperationInput {
+  idempotencyKey: UUID!
+  memberId: UUID!
+  cashReceived: Cents!
+  items: [CollectionItemInput!]!
+}
+
+input WithdrawalInput {
+  idempotencyKey: UUID!
+  memberId: UUID!
+  amount: Cents!
+  "One-time code of the member app. Exactly one of withdrawalCode or attestation."
+  withdrawalCode: String
+  "Statement recorded by the teller when the member has no app."
+  attestation: String
+}
+
+input TransactionFilter {
+  sessionId: UUID
+  businessDate: Date
+  reversalStatus: ReversalStatus
+}
+
+type Query {
+  "Roles TELLER and MEMBER. A member only reads their own receipts."
+  receipt(folio: String!): Receipt
+  "Roles TELLER and MEMBER."
+  verifyReceipt(folio: String!, total: Cents!, verificationCode: String!): Boolean!
+  "Roles TELLER and BOARD."
+  sessionCashSummary(sessionId: UUID!): SessionCashSummary!
+  "Roles TELLER and BOARD. Filters by session or business date."
+  transactions(filter: TransactionFilter!, first: Int = 20, after: String): TransactionPage!
+  "Role TELLER. Display only, read from MS-04."
+  outstandingDues(memberId: UUID!): OutstandingDues!
+}
+
+type Mutation {
+  "Role TELLER."
+  recordDeposit(input: CashOperationInput!): Receipt!
+  "Role TELLER."
+  recordCollection(input: CashOperationInput!): Receipt!
+  "Role TELLER."
+  recordWithdrawal(input: WithdrawalInput!): Receipt!
+  "Role TELLER."
+  requestReversal(transactionId: UUID!, reason: String!): Reversal!
+  "Role BOARD. The authorizer cannot be the requester."
+  authorizeReversal(reversalId: UUID!): Reversal!
+  "Role MEMBER."
+  issueWithdrawalCode: WithdrawalCode!
+}

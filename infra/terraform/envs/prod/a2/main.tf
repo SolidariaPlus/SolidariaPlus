@@ -293,7 +293,7 @@ module "service_settings" {
 }
 
 locals {
-  broker_clients = [for service in var.services : service if contains(["core-savings-service", "interest-and-contributions-service"], service)]
+  broker_clients = [for service in var.services : service if contains(["core-savings-service", "interest-and-contributions-service", "teller-transactions-service"], service)]
 }
 
 # Values that the workflows and the platform root read (no account ids in workflows).

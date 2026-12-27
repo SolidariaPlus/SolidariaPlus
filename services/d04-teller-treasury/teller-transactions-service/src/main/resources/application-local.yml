@@ -1,0 +1,35 @@
+# Localhost: the stores and brokers of compose.yaml and MS-17 on the workstation. LocalStack holds the secrets.
+spring:
+  config:
+    import:
+      - aws-secretsmanager:/solidaria/local/teller-transactions-service/db?prefix=db.
+      - aws-secretsmanager:/solidaria/local/teller-transactions-service/cache?prefix=cache.
+      - aws-secretsmanager:/solidaria/local/kafka/users/teller-transactions-service?prefix=kafka.
+  cloud:
+    aws:
+      endpoint: http://localhost:4566
+      region:
+        static: us-west-2
+      credentials:
+        access-key: localstack
+        secret-key: localstack
+  datasource:
+    url: jdbc:postgresql://localhost:5432/${db.dbname}
+    username: ${db.username}
+    password: ${db.password}
+  data:
+    redis:
+      username: ${cache.username}
+      password: ${cache.password}
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+  kafka:
+    bootstrap-servers: localhost:9094
+    security:
+      protocol: SASL_PLAINTEXT
+    properties:
+      "[sasl.mechanism]": SCRAM-SHA-512
+      "[sasl.jaas.config]": org.apache.kafka.common.security.scram.ScramLoginModule required username="teller-transactions-service" password="${kafka.teller-transactions-service}";
+  graphql:
+    graphiql:
+      enabled: true
