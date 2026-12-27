@@ -46,6 +46,8 @@ final class FakeServices implements ServerInterceptor {
     enum Savings {
         RECORD,
         REJECT,
+        /** As MS-03 does with a command that carries no user token. */
+        NO_USER,
         /** Records the movement but answers after the deadline. */
         ANSWER_LATE
     }
@@ -131,6 +133,10 @@ final class FakeServices implements ServerInterceptor {
                 StreamObserver<T> observer,
                 java.util.function.Function<MovementResult, T> response) {
             commands.add(kind + " " + metadata.getIdempotencyKey());
+            if (savings == Savings.NO_USER) {
+                observer.onError(Status.UNAUTHENTICATED.asRuntimeException());
+                return;
+            }
             if (savings == Savings.REJECT) {
                 observer.onError(StatusProto.toStatusRuntimeException(com.google.rpc.Status.newBuilder()
                         .setCode(Code.FAILED_PRECONDITION_VALUE)

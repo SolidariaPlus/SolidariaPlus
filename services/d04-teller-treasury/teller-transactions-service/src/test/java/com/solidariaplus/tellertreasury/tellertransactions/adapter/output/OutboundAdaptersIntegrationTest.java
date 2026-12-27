@@ -42,6 +42,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Tr
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionStatus;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.withdrawal.WithdrawalAuthorization;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.withdrawal.WithdrawalCode;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.grpc.Metadata;
 import java.nio.charset.StandardCharsets;
@@ -290,6 +291,19 @@ class OutboundAdaptersIntegrationTest {
         assertThat(SERVICES.commands)
                 .filteredOn(command -> command.endsWith(pending.idempotencyKey().toString()))
                 .hasSize(1);
+    }
+
+    @Test
+    void refusedCredentialsDoNotOpenTheCircuit() {
+        SERVICES.savings = FakeServices.Savings.NO_USER;
+
+        for (int i = 0; i < 12; i++) {
+            var outcome = savings.record(
+                    new SavingsAccountPort.Movement(UUID.randomUUID(), member(), Direction.IN, new MoneyCents(100)));
+            assertThat(outcome).isInstanceOf(SavingsAccountPort.Outcome.NoAnswer.class);
+        }
+
+        assertThat(breakers.circuitBreaker("core-savings").getState()).isEqualTo(CircuitBreaker.State.CLOSED);
     }
 
     @Test
