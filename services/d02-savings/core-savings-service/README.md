@@ -135,7 +135,8 @@ pnpm exec turbo run build --filter=@solidariaplus/core-savings-service
 - Every HTTP endpoint except health, info and Prometheus requires a bearer JWT (ES256, `aud=solidaria-api`) issued by
   MS-17.
 - gRPC requires `Authorization: Bearer <service-token>` carrying the scope `SOLIDARIA_SECURITY_GRPC_M2M_SCOPE`, plus
-  `X-User-Token` with a valid user JWT. Revoked sessions are rejected on HTTP and gRPC.
+  `X-User-Token` with a valid user JWT. Revoked sessions are rejected on HTTP and gRPC. The reads that background jobs
+  call need the service token only: `ListClosingBalances` (MS-04) and `GetMovementByIdempotencyKey` (MS-08 resolver).
 - The `prod` profile disables GraphiQL and GraphQL introspection.
 - Do not enable request or body tracing and never log tokens. Contracts carry opaque references, not names or
   identity documents.

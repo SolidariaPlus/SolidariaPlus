@@ -2,6 +2,7 @@ package com.solidaria.savings.adapter.config;
 
 import com.solidaria.savings.adapter.in.grpc.DualTokenServerInterceptor;
 import com.solidaria.savings.application.port.output.RevokedSessionPort;
+import com.solidaria.savings.contract.v1.CoreSavingsCommandServiceGrpc;
 import com.solidaria.savings.contract.v1.CoreSavingsQueryServiceGrpc;
 import com.solidariaplus.security.SolidariaJwtAuthenticationConverter;
 import java.util.Set;
@@ -61,7 +62,11 @@ public class SecurityConfig {
                 jwtDecoderProvider.getIfAvailable(),
                 requiredScope,
                 revokedSessions.getIfAvailable(),
-                Set.of(CoreSavingsQueryServiceGrpc.getListClosingBalancesMethod()
-                        .getFullMethodName()));
+                // Called by background jobs, which act for no user; both are read-only
+                Set.of(
+                        CoreSavingsQueryServiceGrpc.getListClosingBalancesMethod()
+                                .getFullMethodName(),
+                        CoreSavingsCommandServiceGrpc.getGetMovementByIdempotencyKeyMethod()
+                                .getFullMethodName()));
     }
 }
