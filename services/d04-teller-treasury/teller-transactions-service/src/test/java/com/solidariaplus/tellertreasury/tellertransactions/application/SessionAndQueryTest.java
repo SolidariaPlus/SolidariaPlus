@@ -8,6 +8,7 @@ import static com.solidariaplus.tellertreasury.tellertransactions.domain.transac
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RevokeSessionUseCase.Command;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.TransactionPort.Filter;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.DomainException;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.MemberId;
@@ -44,13 +45,14 @@ class SessionAndQueryTest {
     }
 
     @Test
-    void revokesASessionOnce() {
-        UUID event = UUID.randomUUID();
+    void revokesOneSessionOrEverySessionWhileTokensLive() {
+        var later = world.now.plusSeconds(600);
 
-        world.revocations.revoke(event, "sid-1", world.now);
-        world.revocations.revoke(event, "sid-2", world.now);
+        world.revocations.revoke(new Command("sid-1", "user-1", world.now, later));
+        world.revocations.revoke(new Command(null, "user-2", world.now, later));
+        world.revocations.revoke(new Command("sid-3", "user-3", world.now, world.now));
 
-        assertThat(world.revoked).containsExactly("sid-1");
+        assertThat(world.revoked).containsExactlyInAnyOrder("sid-1", "subject:user-2");
     }
 
     @Test

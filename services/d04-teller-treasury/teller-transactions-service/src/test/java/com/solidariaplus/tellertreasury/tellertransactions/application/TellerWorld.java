@@ -342,12 +342,17 @@ public final class TellerWorld {
 
     private final RevokedSessionPort revokedSessions = new RevokedSessionPort() {
         @Override
-        public void revoke(String sessionId, Instant expiresAt) {
+        public void revokeSession(String sessionId, Instant expiresAt) {
             revoked.add(sessionId);
         }
 
         @Override
-        public boolean isRevoked(String sessionId) {
+        public void revokeSubject(String subject, Instant revokedAt, Instant expiresAt) {
+            revoked.add("subject:" + subject);
+        }
+
+        @Override
+        public boolean isRevoked(String sessionId, String subject, Instant issuedAt) {
             return revoked.contains(sessionId);
         }
     };
@@ -382,8 +387,7 @@ public final class TellerWorld {
     public final ReversalReplyService replies =
             new ReversalReplyService(unitOfWork, reversalPort, processedEvents, saga, clock);
     public final SessionReplicaService replica = new SessionReplicaService(unitOfWork, sessionPort, processedEvents);
-    public final RevokeSessionService revocations =
-            new RevokeSessionService(unitOfWork, revokedSessions, processedEvents);
+    public final RevokeSessionService revocations = new RevokeSessionService(revokedSessions, clock);
     public final ReceiptQueryService receipts = new ReceiptQueryService(transactionPort, hmac);
     public final SessionCashSummaryService summaries = new SessionCashSummaryService(sessionPort, transactionPort);
     public final ListTransactionsService listing = new ListTransactionsService(transactionPort, reversalPort);
