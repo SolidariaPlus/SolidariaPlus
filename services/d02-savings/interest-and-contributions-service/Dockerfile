@@ -2,7 +2,7 @@
 # Build context: repository root
 #   docker build -f services/d02-savings/interest-and-contributions-service/Dockerfile -t solidariaplus/interest-and-contributions-service .
 
-FROM eclipse-temurin:21-jdk AS builder
+FROM eclipse-temurin:25-jdk AS builder
 WORKDIR /workspace
 COPY gradlew settings.gradle.kts gradle.properties ./
 COPY build.gradle.kts ./
@@ -13,7 +13,7 @@ COPY contracts contracts
 COPY services/d02-savings/interest-and-contributions-service services/d02-savings/interest-and-contributions-service
 RUN chmod +x gradlew && ./gradlew :interest-and-contributions-service:bootJar --no-daemon
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN apt-get update && apt-get -y --no-install-recommends upgrade && rm -rf /var/lib/apt/lists/*
 RUN rm -f /usr/bin/pebble

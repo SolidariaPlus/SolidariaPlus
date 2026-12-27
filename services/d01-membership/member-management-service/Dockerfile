@@ -1,4 +1,4 @@
-FROM eclipse-temurin:21-jdk AS builder
+FROM eclipse-temurin:25-jdk AS builder
 WORKDIR /workspace
 COPY gradlew settings.gradle.kts gradle.properties ./
 COPY gradle gradle
@@ -8,7 +8,7 @@ COPY contracts/graphql contracts/graphql
 COPY services/d01-membership/member-management-service services/d01-membership/member-management-service
 RUN chmod +x gradlew && ./gradlew :member-management-service:bootJar --no-daemon
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN apt-get update && apt-get -y --no-install-recommends upgrade && rm -rf /var/lib/apt/lists/*
 RUN rm -f /usr/bin/pebble
