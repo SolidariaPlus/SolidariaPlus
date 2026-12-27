@@ -4,6 +4,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.A
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.ProcessedEventPort;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.ReversalPort;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.UnitOfWorkPort;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.DomainException;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.Reversal;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.ReversalStatus;
 import java.time.Clock;
@@ -35,7 +36,9 @@ public final class ReversalReplyService implements ApplyReversalReplyUseCase {
             if (!processedEvents.markProcessed(reply.eventId(), reply.eventType())) {
                 return;
             }
-            Reversal reversal = reversals.lockById(reply.reversalId()).orElseThrow();
+            Reversal reversal = reversals
+                    .lockById(reply.reversalId())
+                    .orElseThrow(() -> new DomainException(DomainException.Code.NOT_FOUND, "Unknown reversal"));
             ReversalStatus previous = reversal.status();
             if (reply.completed()) {
                 reversal.completeStep(reply.step(), reply.paymentId(), clock.instant());

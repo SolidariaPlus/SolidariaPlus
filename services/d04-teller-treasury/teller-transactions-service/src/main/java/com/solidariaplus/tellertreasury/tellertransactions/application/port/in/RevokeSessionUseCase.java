@@ -1,9 +1,12 @@
 package com.solidariaplus.tellertreasury.tellertransactions.application.port.in;
 
 import java.time.Instant;
-import java.util.UUID;
 
+/** A revocation published by MS-17 (ADR-083). */
 public interface RevokeSessionUseCase {
 
-    void revoke(UUID eventId, String sessionId, Instant expiresAt);
+    /** One session, or every session of {@code subject} when {@code sessionId} is null. */
+    record Command(String sessionId, String subject, Instant revokedAt, Instant expiresAt) {}
+
+    void revoke(Command command);
 }

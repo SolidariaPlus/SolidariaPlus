@@ -4,7 +4,10 @@ import java.time.Instant;
 
 public interface RevokedSessionPort {
 
-    void revoke(String sessionId, Instant expiresAt);
+    void revokeSession(String sessionId, Instant expiresAt);
 
-    boolean isRevoked(String sessionId);
+    /** Tokens of the subject issued up to {@code revokedAt}. */
+    void revokeSubject(String subject, Instant revokedAt, Instant expiresAt);
+
+    boolean isRevoked(String sessionId, String subject, Instant issuedAt);
 }
