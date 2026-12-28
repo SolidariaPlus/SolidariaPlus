@@ -87,11 +87,14 @@ jobs:
       - name: Deploy the current digests
         if: inputs.action == 'start'
         run: |
-          for service in $(python3 .github/scripts/accounts.py services "$ENVIRONMENT" "$SLOT" | jq -r '.[]'); do
+          services=$(python3 .github/scripts/accounts.py services "$ENVIRONMENT" "$SLOT" | jq -r '.[]')
+          # The web client is not in accounts.yml: it always runs in A1
+          [ "$SLOT" != A1 ] || services="$services web"
+          for service in $services; do
             digest=$(aws ssm get-parameter --name "/solidaria/$ENVIRONMENT/$SLOT_LOWER/deploy/$service/digest" \
               --query Parameter.Value --output text 2>/dev/null || true)
             if [ -z "$digest" ]; then
-              echo "$service has never been deployed to $ENVIRONMENT-$SLOT; skipped"
+              echo "::warning::$service has never been deployed to $ENVIRONMENT-$SLOT; skipped"
               continue
             fi
             .github/scripts/helm-deploy.sh "$ENVIRONMENT" "$SLOT" "$service" "$digest"
