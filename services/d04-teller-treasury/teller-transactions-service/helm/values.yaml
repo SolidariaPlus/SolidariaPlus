@@ -1,6 +1,6 @@
 # Helm values of teller-transactions-service for the shared chart deploy/helm/solidaria-service (KAN-33).
-# It runs in slot A2 of each environment. Not deployed yet: enabled stays false until its first release.
-enabled: false
+# It runs in slot A2 of each environment.
+enabled: true
 nameOverride: teller-transactions-service
 containerPort: 8088
 env:

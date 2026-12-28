@@ -34,4 +34,5 @@ log_retention_days         = 30
 # broker_public_client_cidrs = ["<A2 NAT EIP>/32"]
 # remote_apis = {
 #   "/api/savings" = "https://<A2 HTTP API>"
+#   "/api/cash"    = "https://<A2 HTTP API>"
 # }
