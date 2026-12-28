@@ -29,6 +29,6 @@ public final class CollectionService implements RecordCollectionUseCase, RecordD
         TransactionItems items = TransactionItems.collection(command.items(), command.cashReceived());
         CashOperationRecorder.Request request = new CashOperationRecorder.Request(
                 command.idempotencyKey(), command.teller(), command.memberId(), items, null);
-        return recorder.record(request, cash -> {});
+        return recorder.record(request, session -> {});
     }
 }

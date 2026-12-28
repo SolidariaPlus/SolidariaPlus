@@ -4,6 +4,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.SessionId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.TransactionId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.receipt.Folio;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.ReversalStatus;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.session.CashFlow;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -35,7 +36,8 @@ public interface TransactionPort {
 
     Optional<Transaction> findByFolio(Folio folio);
 
-    List<Transaction> findBySession(SessionId sessionId);
+    /** Aggregated by the store: the cost of an operation must not grow with the session. */
+    List<CashFlow> cashFlows(SessionId sessionId);
 
     List<Transaction> list(Filter filter, int limit, String after);
 

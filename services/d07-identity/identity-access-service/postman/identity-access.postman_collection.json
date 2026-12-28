@@ -35,11 +35,11 @@
           "  // The identity service lives under /auth of the API Gateway: accept the gateway root as baseUrl too.",
           "  const base = pm.environment.get(\"baseUrl\");",
           "  if (base && !/\\/auth\\/?$/.test(base)) pm.environment.set(\"baseUrl\", base.replace(/\\/+$/, \"\") + \"/auth\");",
-          "  CONFIG.forEach((k) => { const e = pm.environment.get(k); if (e && pm.collectionVariables.get(k) !== e) pm.collectionVariables.set(k, e); });",
+          "  CONFIG.forEach((k) => { const e = pm.environment.get(k); if (e === \"\") pm.environment.unset(k); else if (e && pm.collectionVariables.get(k) !== e) pm.collectionVariables.set(k, e); });",
           "  STATE.forEach((k) => {",
           "    const c = pm.collectionVariables.get(k);",
           "    const e = pm.environment.get(k);",
-          "    if (c) { if (c !== e && pm.environment.has(k)) pm.environment.set(k, c); } else if (e) pm.collectionVariables.set(k, e);",
+          "    // A TOTP secret typed in the environment wins: an old copy in the collection must not replace it.\n    if (e && (!c || k.endsWith(\"TotpSecret\"))) pm.collectionVariables.set(k, e);\n    else if (c && c !== e && pm.environment.has(k)) pm.environment.set(k, c);",
           "  });",
           "}"
         ]
@@ -580,7 +580,7 @@
                   "",
                   "const enrol = pm.response.text().match(/<code>([A-Z2-7]+)<\\/code>/);",
                   "if (enrol) {",
-                  "  pm.collectionVariables.set(\"tellerTotpSecret\", enrol[1]);",
+                  "  pm.collectionVariables.set(\"tellerTotpSecret\", enrol[1]);\n  if (pm.environment.name) pm.environment.set(\"tellerTotpSecret\", enrol[1]);",
                   "  console.log(\"teller: TOTP enrolment, secret \" + enrol[1]);",
                   "}"
                 ]
@@ -805,7 +805,7 @@
                   "  pm.expect(refreshTokenOf(body)).to.be.a(\"string\");",
                   "  pm.expect(body.id_token).to.be.a(\"string\");",
                   "});",
-                  "pm.collectionVariables.set(\"tellerAccessToken\", body.access_token);",
+                  "pm.collectionVariables.set(\"tellerAccessToken\", body.access_token);\n// The other collections read the same token as tellerToken.\nif (pm.environment.name && body.access_token) [\"tellerAccessToken\", \"tellerToken\"].forEach((k) => pm.environment.set(k, body.access_token));",
                   "pm.collectionVariables.set(\"tellerRefreshToken\", refreshTokenOf(body));",
                   "const claims = decodeJwt(body.access_token);",
                   "console.log(\"teller access token claims\", JSON.stringify(claims));",
@@ -1010,7 +1010,7 @@
                   "",
                   "const enrol = pm.response.text().match(/<code>([A-Z2-7]+)<\\/code>/);",
                   "if (enrol) {",
-                  "  pm.collectionVariables.set(\"boardTotpSecret\", enrol[1]);",
+                  "  pm.collectionVariables.set(\"boardTotpSecret\", enrol[1]);\n  if (pm.environment.name) pm.environment.set(\"boardTotpSecret\", enrol[1]);",
                   "  console.log(\"board: TOTP enrolment, secret \" + enrol[1]);",
                   "}"
                 ]
@@ -1235,7 +1235,7 @@
                   "  pm.expect(refreshTokenOf(body)).to.be.a(\"string\");",
                   "  pm.expect(body.id_token).to.be.a(\"string\");",
                   "});",
-                  "pm.collectionVariables.set(\"boardAccessToken\", body.access_token);",
+                  "pm.collectionVariables.set(\"boardAccessToken\", body.access_token);\n// The other collections read the same token as boardToken.\nif (pm.environment.name && body.access_token) [\"boardAccessToken\", \"boardToken\"].forEach((k) => pm.environment.set(k, body.access_token));",
                   "pm.collectionVariables.set(\"boardRefreshToken\", refreshTokenOf(body));",
                   "const claims = decodeJwt(body.access_token);",
                   "console.log(\"board access token claims\", JSON.stringify(claims));",
@@ -1728,7 +1728,7 @@
                   "  pm.expect(refreshTokenOf(body)).to.be.a(\"string\");",
                   "  pm.expect(body.id_token).to.be.a(\"string\");",
                   "});",
-                  "pm.collectionVariables.set(\"memberAccessToken\", body.access_token);",
+                  "pm.collectionVariables.set(\"memberAccessToken\", body.access_token);\n// The other collections read the same token as memberToken.\nif (pm.environment.name && body.access_token) [\"memberAccessToken\", \"memberToken\"].forEach((k) => pm.environment.set(k, body.access_token));",
                   "pm.collectionVariables.set(\"memberRefreshToken\", refreshTokenOf(body));",
                   "const claims = decodeJwt(body.access_token);",
                   "console.log(\"member access token claims\", JSON.stringify(claims));",

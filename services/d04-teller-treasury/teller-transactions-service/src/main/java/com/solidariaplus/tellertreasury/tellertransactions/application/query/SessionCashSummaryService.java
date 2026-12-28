@@ -23,7 +23,7 @@ public final class SessionCashSummaryService implements GetSessionCashSummaryUse
     public SessionCashSummary summary(SessionId sessionId) {
         TillSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> new DomainException(DomainException.Code.NOT_FOUND, "Session not found"));
-        return SessionCash.of(session.openingCash(), transactions.findBySession(sessionId))
+        return SessionCash.of(session.openingCash(), transactions.cashFlows(sessionId))
                 .summary();
     }
 }

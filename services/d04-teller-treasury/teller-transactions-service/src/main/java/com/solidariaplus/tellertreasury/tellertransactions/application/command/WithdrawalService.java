@@ -3,7 +3,7 @@ package com.solidariaplus.tellertreasury.tellertransactions.application.command;
 import com.solidariaplus.tellertreasury.tellertransactions.application.TellerSettings;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordWithdrawalUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.MoneyCents;
-import com.solidariaplus.tellertreasury.tellertransactions.domain.session.SessionCash;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.session.TillSession;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionItems;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.withdrawal.WithdrawalAuthorization;
@@ -34,10 +34,10 @@ public final class WithdrawalService implements RecordWithdrawalUseCase {
         }
         MoneyCents amount = command.amount();
         settings.cashLimit().ensureWithinLimit(amount);
-        Consumer<SessionCash> enoughCash = cash -> cash.ensureCanPayOut(amount);
-        // Before the code, so that a lack of cash does not spend it
-        recorder.ensureCash(command.teller(), enoughCash);
+        Consumer<TillSession> enoughCash = session -> recorder.cashOf(session).ensureCanPayOut(amount);
         if (command.authorization() instanceof WithdrawalAuthorization.Code byCode) {
+            // Before the code, so that a lack of cash does not spend it
+            recorder.check(command.teller(), enoughCash);
             codes.consume(command.memberId(), byCode.code(), command.teller());
         }
         return recorder.record(request, enoughCash);

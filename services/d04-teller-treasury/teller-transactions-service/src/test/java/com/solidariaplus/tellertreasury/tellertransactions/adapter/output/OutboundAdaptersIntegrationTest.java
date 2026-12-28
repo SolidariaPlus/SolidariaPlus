@@ -34,6 +34,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.member.ViewerR
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.CompensationStep;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.Reversal;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.ReversalStatus;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.session.SessionCashSummary;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.session.TillSession;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Direction;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Purpose;
@@ -42,6 +43,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Tr
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionStatus;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.withdrawal.WithdrawalAuthorization;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.withdrawal.WithdrawalCode;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.grpc.Metadata;
 import java.nio.charset.StandardCharsets;
@@ -49,14 +51,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -239,7 +241,10 @@ class OutboundAdaptersIntegrationTest {
         String code = stored.verificationCode().orElseThrow().value();
         assertThat(verification.verify(folio, new MoneyCents(6_500), code, owner))
                 .isTrue();
-        assertThat(summaries.summary(session)).isNotNull();
+        // RF-08-14: an altered receipt does not verify
+        assertThat(verification.verify(folio, new MoneyCents(6_501), code, owner))
+                .isFalse();
+        assertThat(summaries.summary(session)).isEqualTo(new SessionCashSummary(6_500, 0, 0, 6_500, 1, 0));
 
         awaitEvent("CashTransactionRecorded", member.value().toString());
         awaitEvent("ContributionPaymentReceived", member.value().toString());
@@ -262,18 +267,27 @@ class OutboundAdaptersIntegrationTest {
         assertThat(folios()).isEqualTo(first + 1);
     }
 
+    /** Folio gate of RF-08-01: no gap and no duplicate under simultaneous transactions. */
     @Test
-    void concurrentFoliosAreConsecutive() throws Exception {
+    void fiftySimultaneousTransactionsGetFiftyConsecutiveFolios() throws Exception {
         long first = folios();
-        try (var executor = Executors.newFixedThreadPool(8)) {
-            var tasks = IntStream.range(0, 40)
-                    .mapToObj(i -> (java.util.concurrent.Callable<Long>) this::folios)
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(50)) {
+            var tasks = IntStream.range(0, 50)
+                    .mapToObj(i -> executor.submit(() -> {
+                        start.await();
+                        return collections.record(collection(member(), deposit(100)));
+                    }))
                     .toList();
-            Set<Long> assigned = new HashSet<>();
-            for (var result : executor.invokeAll(tasks)) {
-                assigned.add(result.get());
+            start.countDown();
+            List<Long> assigned = new ArrayList<>();
+            for (var task : tasks) {
+                assigned.add(task.get().folio().orElseThrow().sequence());
             }
-            assertThat(assigned).hasSize(40).allMatch(n -> n > first && n <= first + 40);
+            assertThat(assigned)
+                    .containsExactlyInAnyOrderElementsOf(LongStream.rangeClosed(first + 1, first + 50)
+                            .boxed()
+                            .toList());
         }
     }
 
@@ -290,6 +304,19 @@ class OutboundAdaptersIntegrationTest {
         assertThat(SERVICES.commands)
                 .filteredOn(command -> command.endsWith(pending.idempotencyKey().toString()))
                 .hasSize(1);
+    }
+
+    @Test
+    void refusedCredentialsDoNotOpenTheCircuit() {
+        SERVICES.savings = FakeServices.Savings.NO_USER;
+
+        for (int i = 0; i < 12; i++) {
+            var outcome = savings.record(
+                    new SavingsAccountPort.Movement(UUID.randomUUID(), member(), Direction.IN, new MoneyCents(100)));
+            assertThat(outcome).isInstanceOf(SavingsAccountPort.Outcome.NoAnswer.class);
+        }
+
+        assertThat(breakers.circuitBreaker("core-savings").getState()).isEqualTo(CircuitBreaker.State.CLOSED);
     }
 
     @Test
@@ -358,6 +385,34 @@ class OutboundAdaptersIntegrationTest {
         awaitEvent("AuthorizationRequested", requested.id().value().toString());
         awaitEvent("ContributionPaymentReversed", member.value().toString());
         awaitEvent("ReversalCompleted", transaction);
+    }
+
+    @Test
+    void aRejectedCompensationLeavesTheReversalFailedAtThatStep() {
+        MemberId member = member();
+        TransactionItem contribution = item(Purpose.ORDINARY_CONTRIBUTION, 500, null);
+        Transaction original = collections.record(collection(member, deposit(400), contribution));
+        Reversal requested = reversalRequests.request(original.id(), "Wrong amount", teller);
+        authorizations.authorize(requested.id(), new Subject("board-1"));
+
+        replies.apply(new ApplyReversalReplyUseCase.Reply(
+                UUID.randomUUID(),
+                "PaymentReversalCompleted",
+                requested.id(),
+                CompensationStep.CONTRIBUTION_PAYMENT,
+                contribution.itemId(),
+                false,
+                "PAYMENT_NOT_FOUND"));
+
+        var failed = listing.list(
+                new TransactionPort.Filter(session, null, ReversalStatus.FAILED),
+                10,
+                null,
+                new Viewer(ViewerRole.TELLER, null));
+        assertThat(failed.rows())
+                .singleElement()
+                .satisfies(row -> assertThat(row.transaction().status()).isEqualTo(TransactionStatus.COMPLETED));
+        awaitEvent("ReversalFailed", original.id().value().toString());
     }
 
     @Test

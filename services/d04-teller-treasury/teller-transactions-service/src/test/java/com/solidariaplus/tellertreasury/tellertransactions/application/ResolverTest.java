@@ -10,10 +10,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.SavingsAccountPort.Outcome;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.TransactionPort.ResolverOutcome;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.DomainException;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.session.CashFlow;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.session.SessionCash;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionStatus;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -34,7 +34,11 @@ class ResolverTest {
         assertThat(transaction.status()).isEqualTo(TransactionStatus.UNRESOLVED);
         assertThat(transaction.folio()).isEmpty();
         assertThat(world.events).isEmpty();
-        assertThatThrownBy(() -> SessionCash.of(transaction.total(), List.copyOf(world.transactions.values()))
+        assertThatThrownBy(() -> SessionCash.of(
+                                transaction.total(),
+                                world.transactions.values().stream()
+                                        .map(CashFlow::of)
+                                        .toList())
                         .ensureClosable())
                 .isInstanceOf(DomainException.class);
     }

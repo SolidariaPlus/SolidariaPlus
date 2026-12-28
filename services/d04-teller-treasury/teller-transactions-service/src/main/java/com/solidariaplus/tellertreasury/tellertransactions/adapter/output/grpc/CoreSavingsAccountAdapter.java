@@ -132,6 +132,10 @@ public class CoreSavingsAccountAdapter implements SavingsAccountPort {
         try {
             return call.get();
         } catch (StatusRuntimeException e) {
+            // Refused credentials, as when a job resends without a user: MS-03 is up
+            if (e.getStatus().getCode() == Status.Code.UNAUTHENTICATED) {
+                return new Outcome.NoAnswer();
+            }
             return rejectionOf(e).orElseThrow(() -> e);
         }
     }
