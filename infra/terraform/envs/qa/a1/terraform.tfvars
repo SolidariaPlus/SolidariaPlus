@@ -30,9 +30,10 @@ valkey_replicas       = 0
 # A2 pods leave through this fixed NAT address.
 broker_public_client_cidrs = ["54.71.202.36/32"]
 
-# Savings (MS-03) runs in A2.
+# Savings (D-02) and teller (D-04) run in A2.
 remote_apis = {
   "/api/savings" = "https://4dtp2c5yok.execute-api.us-west-2.amazonaws.com"
+  "/api/cash"    = "https://4dtp2c5yok.execute-api.us-west-2.amazonaws.com"
 }
 
 api_throttling_rate_limit  = 200
