@@ -772,7 +772,7 @@
                   "    pm.expect(node.reversal.status).to.eql('COMPLETED');",
                   "    pm.expect(node.receipt.status).to.eql('REVERSED');",
                   "  });",
-                  "  pm.test('the member is masked for the teller', () => pm.expect(node.memberReference).not.to.eql(pm.environment.get('memberId')));",
+                  "  pm.test('the member is masked for the teller', () => pm.expect(node.memberReference).not.to.eql(pm.variables.get('memberId')));",
                   "}"
                 ]
               }
@@ -808,7 +808,7 @@
                   "const body = pm.response.json();",
                   "pm.test('transactions answers without errors', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
                   "const result = body.data && body.data.transactions;",
-                  "pm.test('the Board sees the whole member', () => pm.expect(result.nodes[0].memberReference).to.eql(pm.environment.get('memberId')));"
+                  "pm.test('the Board sees the whole member', () => pm.expect(result.nodes[0].memberReference).to.eql(pm.variables.get('memberId')));"
                 ]
               }
             }
