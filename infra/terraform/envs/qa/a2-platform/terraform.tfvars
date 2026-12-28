@@ -7,4 +7,5 @@ enable_xray = false
 database_services = {
   "core-savings-service"               = "core_savings"
   "interest-and-contributions-service" = "interest_contributions"
+  "teller-transactions-service"        = "teller_transactions"
 }

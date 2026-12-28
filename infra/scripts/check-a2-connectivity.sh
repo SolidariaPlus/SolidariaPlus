@@ -14,8 +14,11 @@ amqps=${amqps#amqps://}
 amqps=${amqps%%/*}
 origin=$(parameter identity/origin)
 
-kubectl -n default delete pod a2-connectivity --ignore-not-found >/dev/null
-result=$(kubectl -n default run a2-connectivity --rm -i --quiet --restart=Never --pod-running-timeout=3m \
+pod() { kubectl -n default "$@"; }
+pod delete pod a2-connectivity --ignore-not-found >/dev/null
+trap 'pod delete pod a2-connectivity --ignore-not-found --wait=false >/dev/null' EXIT
+# Read with logs once the pod ends: attaching to it loses the output written before the attach
+pod run a2-connectivity --quiet --restart=Never \
   --image=public.ecr.aws/docker/library/busybox:1.37 --command -- sh -c '
     failed=0
     check() { name=$1; shift; if "$@" >/dev/null 2>&1; then echo "OK   $name"; else echo "FAIL $name"; failed=1; fi; }
@@ -23,7 +26,11 @@ result=$(kubectl -n default run a2-connectivity --rm -i --quiet --restart=Never 
     check "RabbitMQ $2:$3" nc -w 5 -z "$2" "$3"
     check "MS-17 JWKS $4" wget -q -T 10 -O /dev/null "$4/auth/oauth2/jwks"
     exit $failed
-  ' "${kafka%:*}" "${kafka##*:}" "${amqps%:*}" "${amqps##*:}" "$origin") || true
+  ' "${kafka%:*}" "${kafka##*:}" "${amqps%:*}" "${amqps##*:}" "$origin" >/dev/null
+for _ in $(seq 1 60); do
+  case "$(pod get pod a2-connectivity -o jsonpath='{.status.phase}')" in Succeeded | Failed) break ;; esac
+  sleep 3
+done
+result=$(pod logs a2-connectivity || true)
 echo "$result"
-# The three lines decide, whatever exit code kubectl passes on
 [ "$(grep -c '^OK ' <<<"$result")" = 3 ] || { echo "::error::A2 does not reach A1: check the broker allow-list, the CA and the A1 session"; exit 1; }

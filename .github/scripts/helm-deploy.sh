@@ -62,6 +62,11 @@ networkPolicy:
 EOF
 
 kubectl get namespace "$NAMESPACE" >/dev/null 2>&1 || kubectl create namespace "$NAMESPACE"
+# A deployment killed half way leaves the release pending and helm refuses to touch it again
+case "$(helm status "$SERVICE" --namespace "$NAMESPACE" -o json 2>/dev/null | jq -r .info.status)" in
+  pending-install) helm uninstall "$SERVICE" --namespace "$NAMESPACE" --wait ;;
+  pending-upgrade | pending-rollback) helm rollback "$SERVICE" --namespace "$NAMESPACE" --wait ;;
+esac
 helm upgrade --install "$SERVICE" "$CHART" \
   --namespace "$NAMESPACE" \
   "${values[@]}" -f "$generated" \
