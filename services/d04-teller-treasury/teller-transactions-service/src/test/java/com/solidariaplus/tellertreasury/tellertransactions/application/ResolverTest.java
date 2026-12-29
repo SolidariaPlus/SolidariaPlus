@@ -44,6 +44,20 @@ class ResolverTest {
     }
 
     @Test
+    void theTellerRepeatingTheRequestSendsAMovementThatNeverArrived() {
+        Transaction transaction = unresolved();
+        world.answer = null;
+        var repeated = collection(transaction.idempotencyKey(), item(SAVINGS_DEPOSIT, 100));
+
+        Transaction settled = world.collections.record(repeated);
+
+        assertThat(settled.id()).isEqualTo(transaction.id());
+        assertThat(settled.status()).isEqualTo(TransactionStatus.COMPLETED);
+        assertThat(world.recorded).containsOnlyKeys(transaction.idempotencyKey());
+        assertThat(world.transactions).hasSize(1);
+    }
+
+    @Test
     void completesExactlyOnceWhenTheMovementWasApplied() {
         Transaction transaction = unresolved();
         UUID applied = UUID.randomUUID();

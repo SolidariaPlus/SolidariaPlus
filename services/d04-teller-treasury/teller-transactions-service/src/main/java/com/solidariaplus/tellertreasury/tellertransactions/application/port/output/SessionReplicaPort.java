@@ -11,6 +11,9 @@ public interface SessionReplicaPort {
 
     Optional<TillSession> findById(SessionId id);
 
+    /** The newest one, without locking it. */
+    Optional<TillSession> findOpenByTeller(Subject teller);
+
     /** Locked until the unit of work ends, so that cash checks do not race. */
     Optional<TillSession> lockOpenByTeller(Subject teller);
 }

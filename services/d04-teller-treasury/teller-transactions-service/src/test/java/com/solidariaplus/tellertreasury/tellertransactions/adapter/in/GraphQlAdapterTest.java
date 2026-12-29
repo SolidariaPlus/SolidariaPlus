@@ -1,6 +1,7 @@
 package com.solidariaplus.tellertreasury.tellertransactions.adapter.in;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,7 +15,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetOpenSessionUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.IssueWithdrawalCodeUseCase;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ListMyReceiptsUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ListTransactionsUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.ContributionDuesPort;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.DomainException;
@@ -31,6 +34,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.receipt.Verifi
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.Reversal;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.ReversalPolicy;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.session.SessionCashSummary;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.session.TillSession;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Purpose;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionItem;
@@ -42,6 +46,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -191,6 +196,48 @@ class GraphQlAdapterTest extends InboundAdapterTest {
                 .andExpect(jsonPath("$.data.requestReversal.status").value("REQUESTED"));
         query("BOARD", authorize)
                 .andExpect(jsonPath("$.data.authorizeReversal.reversalId").exists());
+    }
+
+    @Test
+    void aMemberListsTheirOwnReceipts() throws Exception {
+        when(myReceipts.receipts(new MemberId(MEMBER), 20, null))
+                .thenReturn(new ListMyReceiptsUseCase.Receipts(List.of(completed()), "cursor", true));
+        String list = "{ myReceipts { nodes { folio kind } endCursor hasNextPage } }";
+
+        query("MEMBER", list)
+                .andExpect(jsonPath("$.data.myReceipts.nodes[0].kind").value("OPERATION"))
+                .andExpect(jsonPath("$.data.myReceipts.hasNextPage").value(true));
+        query("TELLER", list).andExpect(jsonPath("$.errors[0].extensions.code").value("FORBIDDEN"));
+        query("BOARD", list).andExpect(jsonPath("$.errors[0].extensions.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void theTellerReadsTheirOpenSession() throws Exception {
+        TillSession till = TillSession.open(
+                SessionId.random(),
+                new Subject("user-1"),
+                "ST-01",
+                new MoneyCents(200_000),
+                LocalDate.of(2026, 10, 1),
+                NOW);
+        when(openSessions.open(new Subject("user-1")))
+                .thenReturn(Optional.of(new GetOpenSessionUseCase.OpenSession(
+                        till,
+                        new SessionCashSummary(500, 100, 0, 400, 2, 1),
+                        new MoneyCents(200_400),
+                        new MoneyCents(200_000))))
+                .thenReturn(Optional.empty());
+        String fields = "{ myOpenSession { stationId businessDate openingCash received paidOut reversed"
+                + " cashOnHand unresolved singleOperationLimit } }";
+
+        query("TELLER", fields)
+                .andExpect(jsonPath("$.data.myOpenSession.stationId").value("ST-01"))
+                .andExpect(jsonPath("$.data.myOpenSession.cashOnHand").value(200_400))
+                .andExpect(jsonPath("$.data.myOpenSession.unresolved").value(1));
+        query("TELLER", fields).andExpect(jsonPath("$.data.myOpenSession").value(nullValue()));
+        query("BOARD", fields).andExpect(jsonPath("$.errors[0].extensions.code").value("FORBIDDEN"));
+        query("MEMBER", fields)
+                .andExpect(jsonPath("$.errors[0].extensions.code").value("FORBIDDEN"));
     }
 
     @Test

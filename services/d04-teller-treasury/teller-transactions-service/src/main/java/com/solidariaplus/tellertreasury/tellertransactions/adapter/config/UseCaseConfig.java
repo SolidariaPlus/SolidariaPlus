@@ -192,8 +192,9 @@ public class UseCaseConfig {
     }
 
     @Bean
-    SessionCashSummaryService sessionCashSummaryService(SessionReplicaPort sessions, TransactionPort transactions) {
-        return new SessionCashSummaryService(sessions, transactions);
+    SessionCashSummaryService sessionCashSummaryService(
+            SessionReplicaPort sessions, TransactionPort transactions, TellerSettings settings) {
+        return new SessionCashSummaryService(sessions, transactions, settings);
     }
 
     @Bean

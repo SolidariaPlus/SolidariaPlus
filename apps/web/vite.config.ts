@@ -27,6 +27,11 @@ export default defineConfig(({ mode }) => {
           target: env["INTEREST_AND_CONTRIBUTIONS_URL"] ?? "http://localhost:8084",
           rewrite: (path) => path.replace("/api/savings/interest-and-contributions", ""),
         },
+        // MS-08 teller-transactions-service; a local run serves GraphQL at /graphql.
+        "/api/cash/teller-transactions": {
+          target: env["TELLER_TRANSACTIONS_URL"] ?? "http://localhost:8088",
+          rewrite: (path) => path.replace("/api/cash/teller-transactions", ""),
+        },
         "/auth": {
           target: identityAccessService,
           changeOrigin: false,

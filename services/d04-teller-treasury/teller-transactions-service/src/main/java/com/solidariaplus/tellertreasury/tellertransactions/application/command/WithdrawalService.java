@@ -7,7 +7,6 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.session.TillSe
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionItems;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.withdrawal.WithdrawalAuthorization;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -28,9 +27,9 @@ public final class WithdrawalService implements RecordWithdrawalUseCase {
     @Override
     public Transaction record(Command command) {
         CashOperationRecorder.Request request = request(command);
-        Optional<Transaction> recorded = recorder.replay(request);
-        if (recorded.isPresent()) {
-            return recorded.get();
+        // The code was spent the first time
+        if (recorder.replay(request).isPresent()) {
+            return recorder.record(request, session -> {});
         }
         MoneyCents amount = command.amount();
         settings.cashLimit().ensureWithinLimit(amount);

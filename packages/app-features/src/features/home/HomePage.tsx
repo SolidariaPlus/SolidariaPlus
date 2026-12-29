@@ -54,7 +54,7 @@ export function HomePage({
         {modules.map(({ id, HomeCards }) => HomeCards && <HomeCards key={id} {...context} />)}
         <PlaceholderCard
           title="Tus módulos aparecerán aquí"
-          description="Créditos, caja y contabilidad se mostrarán según tu rol cuando sus servicios estén disponibles."
+          description="Créditos y contabilidad se mostrarán según tu rol cuando sus servicios estén disponibles."
         />
       </Box>
     </AppShell>

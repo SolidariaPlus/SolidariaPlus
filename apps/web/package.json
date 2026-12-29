@@ -28,6 +28,8 @@
     "@solidariaplus/members-features": "workspace:*",
     "@solidariaplus/savings-api": "workspace:*",
     "@solidariaplus/savings-features": "workspace:*",
+    "@solidariaplus/teller-api": "workspace:*",
+    "@solidariaplus/teller-features": "workspace:*",
     "@solidariaplus/ui": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

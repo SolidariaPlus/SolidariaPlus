@@ -62,6 +62,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -207,6 +208,21 @@ public final class TellerWorld {
         }
 
         @Override
+        public List<Transaction> receiptsOf(MemberId member, int limit, String after) {
+            List<Transaction> own = new ArrayList<>(transactions.values().stream()
+                    .filter(t -> t.folio().isPresent() && t.origin().memberId().equals(member))
+                    .toList());
+            Collections.reverse(own);
+            int from = 0;
+            for (int i = 0; i < own.size(); i++) {
+                if (own.get(i).id().value().toString().equals(after)) {
+                    from = i + 1;
+                }
+            }
+            return own.stream().skip(from).limit(limit).toList();
+        }
+
+        @Override
         public List<Transaction> findUncertain(Instant pendingBefore, int limit) {
             return transactions.values().stream()
                     .filter(t -> t.kind() == TransactionKind.OPERATION && !t.isSettled())
@@ -270,6 +286,11 @@ public final class TellerWorld {
         @Override
         public Optional<TillSession> findById(SessionId id) {
             return Optional.ofNullable(sessions.get(id));
+        }
+
+        @Override
+        public Optional<TillSession> findOpenByTeller(Subject teller) {
+            return lockOpenByTeller(teller);
         }
 
         @Override
@@ -391,7 +412,8 @@ public final class TellerWorld {
     public final SessionReplicaService replica = new SessionReplicaService(unitOfWork, sessionPort, processedEvents);
     public final RevokeSessionService revocations = new RevokeSessionService(revokedSessions, clock);
     public final ReceiptQueryService receipts = new ReceiptQueryService(transactionPort, hmac);
-    public final SessionCashSummaryService summaries = new SessionCashSummaryService(sessionPort, transactionPort);
+    public final SessionCashSummaryService summaries =
+            new SessionCashSummaryService(sessionPort, transactionPort, settings);
     public final ListTransactionsService listing = new ListTransactionsService(transactionPort, reversalPort);
     public final OutstandingDuesService dues = new OutstandingDuesService(duesPort);
 
@@ -411,6 +433,11 @@ public final class TellerWorld {
         long total = List.of(items).stream().mapToLong(i -> i.amount().value()).sum();
         return new RecordCollectionUseCase.Command(
                 UUID.randomUUID(), TELLER, MEMBER, new MoneyCents(total), List.of(items));
+    }
+
+    public static RecordCollectionUseCase.Command collection(UUID key, TransactionItem... items) {
+        var command = collection(items);
+        return new RecordCollectionUseCase.Command(key, TELLER, MEMBER, command.cashReceived(), command.items());
     }
 
     public List<String> eventNames() {

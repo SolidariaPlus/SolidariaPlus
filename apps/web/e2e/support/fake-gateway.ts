@@ -1,4 +1,4 @@
-// Stands in for the API Gateway: just enough of MS-17, MS-01, MS-03 and MS-04 to drive the web client.
+// Stands in for the API Gateway: just enough of MS-17, MS-01, MS-03, MS-04 and MS-08 to drive the web client.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 export const GATEWAY_PORT = 5198;
@@ -99,15 +99,120 @@ function contributionsData(query: string): object {
   return { interestRates: [rate] };
 }
 
+const isTellerQuery = (query: string) =>
+  /query (MyOpenSession|Dues|Transactions|Summary|Receipt|Verify|MyReceipts)\b|mutation (Record|RequestReversal|AuthorizeReversal|IssueCode)\b/.test(
+    query,
+  );
+
+const tellerReceipt = {
+  transactionId: "0193a1b2-0000-7000-8000-000000000301",
+  folio: "001-000008",
+  kind: "OPERATION",
+  status: "COMPLETED",
+  total: 500,
+  items: [{ purpose: "ORDINARY_CONTRIBUTION", amount: 500 }],
+  verificationCode: "9f3a5c1e07bd44a29f3a5c1e07bd44a29f3a5c1e07bd44a29f3a5c1e07bde81c",
+  recordedAt: new Date().toISOString(),
+};
+
+const tillSession = {
+  sessionId: "0193a1b2-0000-7000-8000-00000000a3f9",
+  stationId: "ST-01",
+  businessDate: "2026-12-29",
+  openedAt: "2026-12-29T13:00:00Z",
+  openingCash: 200_000,
+  received: 41_000,
+  paidOut: 8_000,
+  reversed: 0,
+  cashOnHand: 233_000,
+  unresolved: 0,
+  singleOperationLimit: 200_000,
+};
+
+const reversal = {
+  reversalId: "0193a1b2-0000-7000-8000-000000000401",
+  transactionId: tellerReceipt.transactionId,
+  status: "REQUESTED",
+  reason: "El valor se digitó mal en la ventanilla",
+  failedStep: null,
+  requestedAt: new Date().toISOString(),
+};
+
+const businessToday = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guayaquil" }).format(new Date());
+
+function tellerData(query: string, variables: Variables, role: string | undefined): object {
+  const page = (nodes: object[]) => ({ nodes, endCursor: null, hasNextPage: false });
+  if (query.includes("MyOpenSession")) return { myOpenSession: tillSession };
+  if (query.includes("query Dues")) return { outstandingDues: dues };
+  if (query.includes("mutation Record")) {
+    const name = /record(Deposit|Collection|Withdrawal)/.exec(query)?.[0] ?? "recordDeposit";
+    return { [name]: tellerReceipt };
+  }
+  if (query.includes("query Transactions")) {
+    // Only today has operations, so the day before adds none.
+    const otherDay =
+      variables.filter?.businessDate && variables.filter.businessDate !== businessToday();
+    const board = role === "BOARD";
+    const row = {
+      receipt: tellerReceipt,
+      sessionId: tillSession.sessionId,
+      memberReference: board ? member.memberId : "****0001",
+      reversal: board ? reversal : null,
+    };
+    return { transactions: page(otherDay ? [] : [row]) };
+  }
+  if (query.includes("query Summary")) {
+    return {
+      sessionCashSummary: {
+        sessionId: tillSession.sessionId,
+        received: 41_000,
+        paidOut: 8_000,
+        reversed: 0,
+        net: 33_000,
+        transactions: 7,
+        unresolved: 0,
+      },
+    };
+  }
+  if (query.includes("RequestReversal")) return { requestReversal: reversal };
+  if (query.includes("AuthorizeReversal")) {
+    return { authorizeReversal: { ...reversal, status: "COMPLETED" } };
+  }
+  if (query.includes("MyReceipts")) return { myReceipts: page([tellerReceipt]) };
+  if (query.includes("query Verify")) return { verifyReceipt: true };
+  if (query.includes("IssueCode")) {
+    const expiresAt = new Date(Date.now() + 120_000).toISOString();
+    return { issueWithdrawalCode: { code: "481027", expiresAt } };
+  }
+  return { receipt: tellerReceipt };
+}
+
 /** The session cookie carries the role that signed in; the teller is the default. */
 function roleOf(request: IncomingMessage): string | undefined {
   return new RegExp(`${SESSION_COOKIE}=([A-Z_]+)`).exec(request.headers.cookie ?? "")?.[1];
 }
 
-async function queryOf(request: IncomingMessage): Promise<string> {
+interface Variables {
+  readonly filter?: { readonly businessDate?: string };
+}
+
+/** MS-08 is called without cookies, so the role comes from the access token. */
+function tokenRole(request: IncomingMessage): string | undefined {
+  const payload = request.headers.authorization?.split(".")[1];
+  if (!payload) return undefined;
+  const claims = JSON.parse(Buffer.from(payload, "base64url").toString()) as { roles?: string[] };
+  return claims.roles?.[0];
+}
+
+async function bodyOf(request: IncomingMessage) {
   let body = "";
   for await (const chunk of request) body += String(chunk);
-  return (JSON.parse(body || "{}") as { query?: string }).query ?? "";
+  const { query = "", variables = {} } = JSON.parse(body || "{}") as {
+    query?: string;
+    variables?: Variables;
+  };
+  return { query, variables };
 }
 
 function membershipData(query: string): object {
@@ -189,11 +294,15 @@ export async function startFakeGateway() {
       response.writeHead(204, { "set-cookie": `${SESSION_COOKIE}=; Path=/; Max-Age=0` });
       response.end();
     } else if (url.pathname === "/api/membership/member-management/graphql") {
-      reply(response, 200, { data: membershipData(await queryOf(request)) });
+      reply(response, 200, { data: membershipData((await bodyOf(request)).query) });
     } else if (url.pathname === "/graphql") {
-      // The dev server strips the prefix of MS-03 and MS-04, like the local services.
-      const query = await queryOf(request);
-      const data = isContributionsQuery(query) ? contributionsData(query) : savingsData(query);
+      // The dev server strips the prefix of MS-03, MS-04 and MS-08, like the local services.
+      const { query, variables } = await bodyOf(request);
+      const data = isTellerQuery(query)
+        ? tellerData(query, variables, tokenRole(request))
+        : isContributionsQuery(query)
+          ? contributionsData(query)
+          : savingsData(query);
       reply(response, 200, { data });
     } else {
       reply(response, 404);
