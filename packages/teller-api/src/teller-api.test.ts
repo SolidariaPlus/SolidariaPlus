@@ -111,6 +111,153 @@ describe("teller API", () => {
     });
   });
 
+  it("reads the open till of the teller", async () => {
+    const session = {
+      sessionId: "s-1",
+      stationId: "001",
+      businessDate: "2026-12-29",
+      openedAt: "2026-12-29T13:00:00Z",
+      openingCash: 10_000,
+      received: 500,
+      paidOut: 0,
+      reversed: 0,
+      cashOnHand: 10_500,
+      unresolved: 0,
+      singleOperationLimit: 50_000,
+    };
+    const { api } = apiAnswering({ data: { myOpenSession: session } });
+
+    await expect(api.getMyOpenSession()).resolves.toEqual({
+      ...session,
+      openedAt: new Date(session.openedAt),
+    });
+  });
+
+  it("reads the outstanding dues of a member", async () => {
+    const due = {
+      dueId: "d-1",
+      dueType: "ORDINARY",
+      period: "2026-12",
+      dueDate: "2026-12-31",
+      outstanding: 500,
+    };
+    const { api, sent } = apiAnswering({
+      data: { outstandingDues: { dues: [due], totalOutstanding: 500 } },
+    });
+
+    await expect(api.getOutstandingDues("m-1")).resolves.toEqual({
+      dues: [due],
+      totalOutstanding: 500,
+    });
+    expect(sent()["variables"]).toEqual({ memberId: "m-1" });
+  });
+
+  it("records a deposit and a withdrawal with their own mutations", async () => {
+    const deposit = apiAnswering({ data: { recordDeposit: receipt } });
+    const withdrawal = apiAnswering({ data: { recordWithdrawal: receipt } });
+
+    await deposit.api.recordDeposit({
+      idempotencyKey: "k",
+      memberId: "m",
+      cashReceived: 500,
+      items: [{ purpose: "SAVINGS_DEPOSIT", amount: 500 }],
+    });
+    await withdrawal.api.recordWithdrawal({
+      idempotencyKey: "k",
+      memberId: "m",
+      amount: 500,
+      withdrawalCode: "123456",
+    });
+
+    expect(deposit.sent()["query"]).toContain("$input: CashOperationInput!");
+    expect(withdrawal.sent()["query"]).toContain("$input: WithdrawalInput!");
+  });
+
+  it("reads the cash summary of a session", async () => {
+    const summary = {
+      sessionId: "s-1",
+      received: 900,
+      paidOut: 200,
+      reversed: 100,
+      net: 600,
+      transactions: 3,
+      unresolved: 0,
+    };
+    const { api } = apiAnswering({ data: { sessionCashSummary: summary } });
+
+    await expect(api.getSessionCashSummary("s-1")).resolves.toEqual(summary);
+  });
+
+  it("requests and authorizes a reversal", async () => {
+    const reversal = {
+      reversalId: "r-1",
+      transactionId: "t-1",
+      status: "REQUESTED",
+      reason: "Wrong",
+      failedStep: "SAVINGS",
+      requestedAt: "2026-12-29T16:00:00Z",
+    };
+    const request = apiAnswering({ data: { requestReversal: reversal } });
+    const authorization = apiAnswering({ data: { authorizeReversal: reversal } });
+
+    await expect(request.api.requestReversal("t-1", "Wrong")).resolves.toMatchObject({
+      reversalId: "r-1",
+      failedStep: "SAVINGS",
+    });
+    await authorization.api.authorizeReversal("r-1");
+
+    expect(request.sent()["variables"]).toEqual({ transactionId: "t-1", reason: "Wrong" });
+    expect(authorization.sent()["variables"]).toEqual({ reversalId: "r-1" });
+  });
+
+  it("reads a receipt by its folio and reports a folio that does not exist", async () => {
+    const found = apiAnswering({ data: { receipt } });
+    const missing = apiAnswering({ data: { receipt: null } });
+
+    await expect(found.api.getReceipt("001-000001")).resolves.toMatchObject({ total: 500 });
+    await expect(failureOf(missing.api.getReceipt("001-000009"))).resolves.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("verifies a receipt against its code", async () => {
+    const { api, sent } = apiAnswering({ data: { verifyReceipt: true } });
+
+    await expect(api.verifyReceipt("001-000001", 500, "abc")).resolves.toBe(true);
+    expect(sent()["variables"]).toEqual({
+      folio: "001-000001",
+      total: 500,
+      verificationCode: "abc",
+    });
+  });
+
+  it("reads the receipts of the member and issues a withdrawal code", async () => {
+    const list = apiAnswering({
+      data: { myReceipts: { nodes: [receipt], endCursor: "c-1", hasNextPage: true } },
+    });
+    const issue = apiAnswering({
+      data: { issueWithdrawalCode: { code: "123456", expiresAt: "2026-12-29T16:02:00Z" } },
+    });
+
+    await expect(list.api.listMyReceipts("c-0")).resolves.toMatchObject({
+      endCursor: "c-1",
+      hasNextPage: true,
+    });
+    await expect(issue.api.issueWithdrawalCode()).resolves.toEqual({
+      code: "123456",
+      expiresAt: new Date("2026-12-29T16:02:00Z"),
+    });
+  });
+
+  it("reports a refused role as forbidden", async () => {
+    const api = createTellerApi({
+      apiEndpoint: "https://app.test/api",
+      fetch: async () => new Response("{}", { status: 403 }),
+    });
+
+    await expect(failureOf(api.listMyReceipts())).resolves.toMatchObject({ code: "FORBIDDEN" });
+  });
+
   it("lets the end of the session through", async () => {
     const ended = new AuthError("session_expired");
     const api = createTellerApi({
