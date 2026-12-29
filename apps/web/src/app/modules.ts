@@ -6,7 +6,10 @@ import { createIdentityAccessApi, type IdentityAccessApi } from "@solidariaplus/
 import { combineMemberPanels, createMembersModule } from "@solidariaplus/members-features";
 import { createSavingsApi, type SavingsApi } from "@solidariaplus/savings-api";
 import { createSavingsModule, MemberSavingsPanel } from "@solidariaplus/savings-features";
+import { createElement } from "react";
 import { createMemberManagementApi, type MemberManagementApi } from "@solidariaplus/member-api";
+import { createTellerApi, type TellerApi } from "@solidariaplus/teller-api";
+import { createTellerModule, WithdrawBalanceButton } from "@solidariaplus/teller-features";
 
 // The domains that this client ships. A partial release lists only the deployed ones.
 export interface ModuleApis {
@@ -14,6 +17,7 @@ export interface ModuleApis {
   readonly memberApi: MemberManagementApi;
   readonly savingsApi: SavingsApi;
   readonly contributionsApi: ContributionsApi;
+  readonly tellerApi: TellerApi;
 }
 
 /** What the savings domain adds to the register page of a member. */
@@ -37,10 +41,18 @@ export function createModules(
       apiEndpoint: client.config.apiEndpoint,
       fetch: client.fetch,
     }),
+    tellerApi = createTellerApi({
+      apiEndpoint: client.config.apiEndpoint,
+      fetch: client.fetch,
+    }),
   } = overrides;
   return [
-    createSavingsModule({ savingsApi, memberApi }),
+    createSavingsModule(
+      { savingsApi, memberApi },
+      { balanceAction: createElement(WithdrawBalanceButton) },
+    ),
     createContributionsModule({ contributionsApi, memberApi }),
+    createTellerModule({ tellerApi, memberApi, savingsApi }),
     createMembersModule(memberApi, { MemberPanel: MemberPanels }),
     createIdentityModule(identityApi),
   ];
