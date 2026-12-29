@@ -14,9 +14,10 @@ navigation entries and home blocks.
 
 ## Rules that the screens keep
 
-- A money operation is written to `sessionStorage` (`teller.pending:<subject>`) before it is sent.
-  While its outcome is unknown, the form is replaced by a notice and a repeated send uses the same
-  idempotency key. The withdrawal code is never written.
+- A money operation is written to `localStorage` (`teller.pending:<subject>`) before it is sent.
+  While its outcome is unknown, even after closing the tab or the desktop app, the form is replaced
+  by a notice and a repeated send uses the same idempotency key. A second window of the same teller
+  cannot replace it. The withdrawal code is never written.
 - The withdrawal code of the member lives only in the state of the page.
 
 ## Commands

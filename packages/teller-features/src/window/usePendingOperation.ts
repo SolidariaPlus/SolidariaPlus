@@ -8,7 +8,7 @@ export interface Pending {
 
 function read(key: string): Pending | undefined {
   try {
-    const stored = JSON.parse(sessionStorage.getItem(key) ?? "") as Pending;
+    const stored = JSON.parse(localStorage.getItem(key) ?? "") as Pending;
     // Throws for anything that is not an operation that this screen wrote.
     operationItems(stored.operation).forEach(({ amount }) => amount.toFixed());
     return stored;
@@ -24,18 +24,30 @@ function withoutCode(pending: Pending): Pending {
   return { ...pending, operation: { kind: "withdrawal", input } };
 }
 
-/** The operation of this teller whose outcome is not known yet, kept across reloads. */
+/** The operation of this teller whose outcome is not known yet, kept even if the app closes. */
 export function usePendingOperation(tellerSub: string) {
   const key = `teller.pending:${tellerSub}`;
   const [pending, hold] = useState(() => read(key));
 
-  /** Before sending, so that a reload in mid-flight does not lose it. */
+  /**
+   * Before sending, so that closing in mid-flight does not lose it. Refuses, and shows the other
+   * one, when another window of this teller already waits for an answer.
+   */
   const keep = useCallback(
-    (sent: Pending) => sessionStorage.setItem(key, JSON.stringify(withoutCode(sent))),
+    (sent: Pending) => {
+      const other = read(key);
+      const { idempotencyKey } = sent.operation.input;
+      if (other && other.operation.input.idempotencyKey !== idempotencyKey) {
+        hold(other);
+        return false;
+      }
+      localStorage.setItem(key, JSON.stringify(withoutCode(sent)));
+      return true;
+    },
     [key],
   );
   const clear = useCallback(() => {
-    sessionStorage.removeItem(key);
+    localStorage.removeItem(key);
     hold(undefined);
   }, [key]);
 

@@ -9,6 +9,7 @@ configure({ asyncUtilTimeout: 10_000 });
 afterEach(() => {
   cleanup();
   window.location.hash = "";
+  localStorage.clear();
   sessionStorage.clear();
 });
 

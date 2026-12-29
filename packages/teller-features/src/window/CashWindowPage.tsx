@@ -109,9 +109,12 @@ function Counter({
   };
 
   const send = async (sent: Pending, repeated: boolean) => {
-    setSending(true);
     setFailure(undefined);
-    keep(sent);
+    if (!keep(sent)) {
+      setOperation(undefined);
+      return;
+    }
+    setSending(true);
     try {
       const recorded = await sendOperation(tellerApi, sent.operation);
       clear();
