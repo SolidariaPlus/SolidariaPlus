@@ -363,6 +363,40 @@
               "raw": "{\"query\": \"mutation($input: CashOperationInput!) { recordCollection(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{$guid}}\", \"memberId\": \"{{memberId}}\", \"cashReceived\": 1500, \"items\": [{\"purpose\": \"SAVINGS_DEPOSIT\", \"amount\": 1000}, {\"purpose\": \"ORDINARY_CONTRIBUTION\", \"amount\": 500}]}}}"
             }
           }
+        },
+        {
+          "name": "My open session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const s = pm.response.json().data.myOpenSession;",
+                  "pm.test('the till of the run', () => { pm.expect(s.sessionId).to.eql(pm.variables.get('sessionId')); pm.expect(s.openingCash).to.eql(200000); });",
+                  "pm.test('cash on hand', () => pm.expect(s.cashOnHand).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"{ myOpenSession { sessionId openingCash cashOnHand singleOperationLimit } }\"}"
+            }
+          }
         }
       ]
     },
@@ -641,6 +675,39 @@
               "raw": "{\"query\": \"mutation($input: WithdrawalInput!) { recordWithdrawal(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{$guid}}\", \"memberId\": \"{{memberId}}\", \"amount\": 150000, \"attestation\": \"Member identified with the ID card\"}}}"
             }
           }
+        },
+        {
+          "name": "My receipts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const nodes = pm.response.json().data.myReceipts.nodes;",
+                  "pm.test('receipts with a folio', () => { pm.expect(nodes.length).to.be.above(0); nodes.forEach((n) => pm.expect(n.folio).to.match(/^\\d{3}-\\d{6,}$/)); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"{ myReceipts { nodes { folio kind total } hasNextPage } }\"}"
+            }
+          }
         }
       ]
     },
@@ -870,6 +937,38 @@
             "body": {
               "mode": "raw",
               "raw": "{\"query\": \"query($id: UUID!) { sessionCashSummary(sessionId: $id) { received paidOut reversed net transactions unresolved } }\", \"variables\": {\"id\": \"{{sessionId}}\"}}"
+            }
+          }
+        },
+        {
+          "name": "My receipts as the Board",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('forbidden', () => pm.expect(pm.response.json().errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{boardToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\": \"{ myReceipts { hasNextPage } }\"}"
             }
           }
         }

@@ -21,6 +21,11 @@ enum Purpose {
   LOAN_PAYOFF
 }
 
+enum TransactionKind {
+  OPERATION
+  REVERSAL
+}
+
 enum TransactionStatus {
   PENDING
   COMPLETED
@@ -62,6 +67,8 @@ type Receipt {
   transactionId: UUID!
   "Null until the movement is recorded."
   folio: String
+  "A reversal is the compensating receipt of another one."
+  kind: TransactionKind!
   status: TransactionStatus!
   total: Cents!
   items: [ReceiptItem!]!
@@ -99,6 +106,12 @@ type TransactionPage {
   hasNextPage: Boolean!
 }
 
+type ReceiptPage {
+  nodes: [Receipt!]!
+  endCursor: String
+  hasNextPage: Boolean!
+}
+
 type SessionCashSummary {
   sessionId: UUID!
   received: Cents!
@@ -122,6 +135,21 @@ type OutstandingDues {
   memberId: UUID!
   dues: [OutstandingDue!]!
   totalOutstanding: Cents!
+}
+
+"Open till session of the calling teller."
+type OpenSession {
+  sessionId: UUID!
+  stationId: String!
+  businessDate: Date!
+  openedAt: DateTime!
+  openingCash: Cents!
+  received: Cents!
+  paidOut: Cents!
+  reversed: Cents!
+  cashOnHand: Cents!
+  unresolved: Int!
+  singleOperationLimit: Cents!
 }
 
 type WithdrawalCode {
@@ -164,10 +192,14 @@ type Query {
   receipt(folio: String!): Receipt
   "Roles TELLER and MEMBER."
   verifyReceipt(folio: String!, total: Cents!, verificationCode: String!): Boolean!
+  "Role MEMBER. Own receipts with a folio, newest first."
+  myReceipts(first: Int = 20, after: String): ReceiptPage!
   "Roles TELLER and BOARD."
   sessionCashSummary(sessionId: UUID!): SessionCashSummary!
   "Roles TELLER and BOARD. Filters by session or business date."
   transactions(filter: TransactionFilter!, first: Int = 20, after: String): TransactionPage!
+  "Role TELLER. Null when the caller has no open session."
+  myOpenSession: OpenSession
   "Role TELLER. Display only, read from MS-04."
   outstandingDues(memberId: UUID!): OutstandingDues!
 }

@@ -7,10 +7,12 @@ import static org.mockito.Mockito.when;
 import com.solidariaplus.tellertreasury.tellertransactions.adapter.config.M2mTokenProvider;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ApplyReversalReplyUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.AuthorizeReversalUseCase;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetOpenSessionUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetOutstandingDuesUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetReceiptUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetSessionCashSummaryUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.IssueWithdrawalCodeUseCase;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ListMyReceiptsUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ListTransactionsUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordCollectionUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordWithdrawalUseCase;
@@ -172,6 +174,12 @@ class OutboundAdaptersIntegrationTest {
     private GetOutstandingDuesUseCase dues;
 
     @Autowired
+    private GetOpenSessionUseCase openSessions;
+
+    @Autowired
+    private ListMyReceiptsUseCase myReceipts;
+
+    @Autowired
     private LoanPayablePort loans;
 
     @Autowired
@@ -249,6 +257,29 @@ class OutboundAdaptersIntegrationTest {
         awaitEvent("CashTransactionRecorded", member.value().toString());
         awaitEvent("ContributionPaymentReceived", member.value().toString());
         awaitEvent("LoanPaymentReceived", member.value().toString());
+    }
+
+    @Test
+    void theReceiptsOfAMemberComeNewestFirstByCursor() {
+        MemberId member = member();
+        Transaction older = collections.record(collection(member, item(Purpose.ORDINARY_CONTRIBUTION, 100, null)));
+        Transaction newer = collections.record(collection(member, item(Purpose.ORDINARY_CONTRIBUTION, 200, null)));
+
+        var first = myReceipts.receipts(member, 1, null);
+        var second = myReceipts.receipts(member, 1, first.endCursor());
+
+        assertThat(first.rows()).extracting(Transaction::id).containsExactly(newer.id());
+        assertThat(second.rows()).extracting(Transaction::id).containsExactly(older.id());
+        assertThat(second.hasNextPage()).isFalse();
+    }
+
+    @Test
+    void onlyAnOpenSessionIsTheTillOfTheTeller() {
+        assertThat(openSessions.open(teller).orElseThrow().session().id()).isEqualTo(session);
+
+        sessions.closed(UUID.randomUUID(), session, Instant.now());
+
+        assertThat(openSessions.open(teller)).isEmpty();
     }
 
     @Test

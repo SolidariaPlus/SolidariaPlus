@@ -2,10 +2,12 @@ package com.solidariaplus.tellertreasury.tellertransactions.adapter.in;
 
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ApplyReversalReplyUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.AuthorizeReversalUseCase;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetOpenSessionUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetOutstandingDuesUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetReceiptUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetSessionCashSummaryUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.IssueWithdrawalCodeUseCase;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ListMyReceiptsUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ListTransactionsUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordCollectionUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordDepositUseCase;
@@ -43,6 +45,12 @@ public abstract class InboundAdapterTest {
 
     @MockitoBean
     protected AuthorizeReversalUseCase authorizations;
+
+    @MockitoBean
+    protected ListMyReceiptsUseCase myReceipts;
+
+    @MockitoBean
+    protected GetOpenSessionUseCase openSessions;
 
     @MockitoBean
     protected GetOutstandingDuesUseCase outstanding;

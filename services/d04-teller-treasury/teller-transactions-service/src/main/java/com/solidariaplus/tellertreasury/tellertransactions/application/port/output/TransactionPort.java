@@ -1,5 +1,6 @@
 package com.solidariaplus.tellertreasury.tellertransactions.application.port.output;
 
+import com.solidariaplus.tellertreasury.tellertransactions.domain.MemberId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.SessionId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.TransactionId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.receipt.Folio;
@@ -40,6 +41,9 @@ public interface TransactionPort {
     List<CashFlow> cashFlows(SessionId sessionId);
 
     List<Transaction> list(Filter filter, int limit, String after);
+
+    /** Those of the member that have a folio, newest first. */
+    List<Transaction> receiptsOf(MemberId member, int limit, String after);
 
     /** Operations only: UNRESOLVED ones and PENDING ones created before the cutoff. */
     List<Transaction> findUncertain(Instant pendingBefore, int limit);

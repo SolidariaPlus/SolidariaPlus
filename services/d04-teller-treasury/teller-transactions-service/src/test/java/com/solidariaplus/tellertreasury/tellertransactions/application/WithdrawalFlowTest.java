@@ -49,6 +49,20 @@ class WithdrawalFlowTest {
     }
 
     @Test
+    void repeatingAnUnansweredWithdrawalSendsItWithoutSpendingAnotherCode() {
+        world.openSession(8000);
+        Command command = withCode(3000, issue());
+        world.answer = new SavingsAccountPort.Outcome.NoAnswer();
+        world.withdrawals.record(command);
+        world.answer = null;
+
+        Transaction settled = world.withdrawals.record(command);
+
+        assertThat(settled.status()).isEqualTo(TransactionStatus.COMPLETED);
+        assertThat(world.transactions).hasSize(1);
+    }
+
+    @Test
     void locksTheMemberAfterThreeWrongCodesAndAuditsIt() {
         world.openSession(8000);
         String code = issue();

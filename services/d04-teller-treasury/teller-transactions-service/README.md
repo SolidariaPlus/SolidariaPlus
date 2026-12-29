@@ -110,6 +110,21 @@ curl -s http://localhost:8088/graphql -H "Authorization: Bearer $TELLER" -H 'Con
 
 The other operations are in `postman/teller-transactions.postman_collection.json`.
 
+### Web client
+
+With the services running and a till open (§4), start the web client and sign in at `http://localhost:5173`:
+
+```bash
+pnpm --filter @solidariaplus/web dev
+```
+
+- Run MS-01 without `IDENTITY_ISSUER`: the browser gets its tokens through the dev server.
+- The dev server sends `/api/cash/teller-transactions` to `TELLER_TRANSACTIONS_URL`, by default `http://localhost:8088`.
+- Staff enrol their authenticator on the first sign-in: tellers `ana.prue01`, board `daniela.prue13`.
+- The till of §4 must belong to the teller who signs in.
+
+The screens are listed in [`packages/teller-features`](../../../packages/teller-features/README.md).
+
 ### Stop
 
 `Ctrl+C` in each terminal, then `docker compose --profile identity down` (`-v` also deletes the data).

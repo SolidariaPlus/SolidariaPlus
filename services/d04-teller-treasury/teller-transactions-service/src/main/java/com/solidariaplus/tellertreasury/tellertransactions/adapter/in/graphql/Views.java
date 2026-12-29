@@ -7,6 +7,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.Rever
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Purpose;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionItem;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionKind;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionStatus;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -20,6 +21,7 @@ final class Views {
     record Receipt(
             UUID transactionId,
             String folio,
+            TransactionKind kind,
             TransactionStatus status,
             long total,
             List<ReceiptItem> items,
@@ -38,6 +40,8 @@ final class Views {
 
     record TellerTransaction(Receipt receipt, UUID sessionId, String memberReference, ReversalView reversal) {}
 
+    record ReceiptPage(List<Receipt> nodes, String endCursor, boolean hasNextPage) {}
+
     record TransactionPage(List<TellerTransaction> nodes, String endCursor, boolean hasNextPage) {}
 
     private Views() {}
@@ -46,6 +50,7 @@ final class Views {
         return new Receipt(
                 transaction.id().value(),
                 transaction.folio().map(Object::toString).orElse(null),
+                transaction.kind(),
                 transaction.status(),
                 transaction.total().value(),
                 transaction.items().items().stream().map(Views::item).toList(),

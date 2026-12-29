@@ -13,6 +13,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.session.TillSe
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionItems;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionOrigin;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionStatus;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
@@ -50,11 +51,14 @@ public final class CashOperationRecorder {
 
     Transaction record(Request request, Consumer<TillSession> guard) {
         Intent intent = unitOfWork.execute(() -> intend(request, guard));
-        if (!intent.created()) {
+        // An unanswered operation is tried again: this request carries the user token the resolver lacks
+        boolean unanswered = intent.transaction().status() == TransactionStatus.UNRESOLVED;
+        if (!intent.created() && !unanswered) {
             return intent.transaction();
         }
-        Optional<SavingsAccountPort.Outcome> answer =
-                SavingsMovements.of(intent.transaction()).map(savings::record);
+        Optional<SavingsAccountPort.Outcome> answer = SavingsMovements.of(intent.transaction())
+                .map(movement ->
+                        intent.created() ? savings.record(movement) : SavingsMovements.resolve(savings, movement));
         Transaction settled = settlement.settle(intent.transaction().id(), answer);
         answer.ifPresent(CashOperationRecorder::reportRejection);
         return settled;
