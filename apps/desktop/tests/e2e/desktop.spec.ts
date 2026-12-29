@@ -47,6 +47,32 @@ test.describe.serial("desktop client against a fake gateway", () => {
   const section = (name: string) =>
     page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name });
 
+  /** Each section at the smallest window of the application and at a common one. */
+  const expectNoSidewaysScroll = async (sections: string[]) => {
+    for (const [width, height] of [
+      [800, 600],
+      [1280, 800],
+    ] as const) {
+      await app.evaluate(
+        ({ BrowserWindow }, size) => {
+          const window = BrowserWindow.getAllWindows()[0];
+          window?.unmaximize();
+          window?.setSize(size.width, size.height);
+        },
+        { width, height },
+      );
+      for (const name of sections) {
+        await section(name).click();
+        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+        await expect(page.locator("[aria-busy]")).toHaveCount(0);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow, `${name} at ${width}px`).toBeLessThanOrEqual(0);
+      }
+    }
+  };
+
   test.beforeAll(async () => {
     gateway = await startFakeGateway();
     userData = mkdtempSync(join(tmpdir(), "solidaria-e2e-"));
@@ -127,6 +153,28 @@ test.describe.serial("desktop client against a fake gateway", () => {
     await expect(page.getByRole("heading", { name: "Panel de ventanilla" })).toBeVisible();
   });
 
+  test("lets a teller collect dues at the window", async () => {
+    await section("Ventanilla").click();
+    await page.getByLabel("Número de socio").fill("7");
+    await page.getByRole("button", { name: "Buscar" }).click();
+    await expect(page.getByRole("checkbox", { name: /Cuota ordinaria/ })).toBeChecked();
+    await page.getByLabel("Efectivo recibido").fill("5,00");
+    await page.getByLabel("Efectivo recibido").press("Enter");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Cobrar/ })
+      .click();
+
+    await expect(page.getByRole("region", { name: "Comprobante 001-000008" })).toBeVisible();
+    const call = gateway.requests.find((request) => request.path.includes("/teller-transactions/"));
+    expect(call?.authorization).toMatch(/^Bearer /);
+  });
+
+  test("fits the teller screens in the window", async () => {
+    await expectNoSidewaysScroll(["Ventanilla", "Operaciones", "Comprobantes"]);
+    await section("Inicio").click();
+  });
+
   test("signs out and forgets the session", async () => {
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Cerrar sesión" }).click();
@@ -174,5 +222,26 @@ test.describe.serial("desktop client against a fake gateway", () => {
     await section("Conciliación").click();
 
     await expect(page.getByText("Cuadra", { exact: true })).toBeVisible();
+  });
+
+  test("lets a member take a withdrawal code and read a receipt", async () => {
+    await signInAs("MEMBER");
+    await section("Retirar").click();
+    await page.getByRole("button", { name: "Generar código de retiro" }).click();
+    await expect(page.getByText("481 027")).toBeVisible();
+
+    await expectNoSidewaysScroll(["Retirar", "Comprobantes"]);
+    await expect(page.getByRole("region", { name: "Comprobante 001-000008" })).toBeVisible();
+  });
+
+  test("lets the board authorize a reversal", async () => {
+    await signInAs("BOARD");
+    await section("Reversos").click();
+    await page.getByRole("button", { name: "Revisar" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "¿Autorizar el reverso?" });
+    await dialog.getByRole("button", { name: "Autorizar reverso" }).click();
+
+    await expect(dialog).toBeHidden();
+    await expectNoSidewaysScroll(["Reversos", "Operaciones"]);
   });
 });

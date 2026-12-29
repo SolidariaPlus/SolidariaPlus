@@ -68,21 +68,20 @@ describe("session service", () => {
 });
 
 describe("desktop configuration", () => {
-  it.each(["core-savings", "interest-and-contributions"])(
-    "sends the %s calls to the savings gateway when there is one",
-    (service) => {
-      const split = parseDesktopConfig({
-        ...config,
-        savingsApiEndpoint: "https://savings.test/api/",
-      });
+  it.each([
+    "savings/core-savings",
+    "savings/interest-and-contributions",
+    "cash/teller-transactions",
+  ])("sends the %s calls to the savings gateway when there is one", (service) => {
+    const split = parseDesktopConfig({
+      ...config,
+      savingsApiEndpoint: "https://savings.test/api/",
+    });
 
-      const own = `https://savings.test/api/savings/${service}/graphql`;
-      expect(isAllowedRequest(split, own, "POST")).toBe(true);
-      expect(
-        isAllowedRequest(split, `${split.apiEndpoint}/savings/${service}/graphql`, "POST"),
-      ).toBe(false);
-    },
-  );
+    const own = `https://savings.test/api/${service}/graphql`;
+    expect(isAllowedRequest(split, own, "POST")).toBe(true);
+    expect(isAllowedRequest(split, `${split.apiEndpoint}/${service}/graphql`, "POST")).toBe(false);
+  });
 
   it("rejects a savings endpoint that is not a URL", () => {
     expect(() => parseDesktopConfig({ ...config, savingsApiEndpoint: "savings" })).toThrow();

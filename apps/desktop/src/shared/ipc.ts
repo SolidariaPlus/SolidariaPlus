@@ -39,7 +39,7 @@ export interface ApiResponse {
 }
 
 export interface DesktopConfig extends AuthRuntimeConfig {
-  /** Base of the MS-03 and MS-04 APIs, which may live on another gateway. */
+  /** Base of the MS-03, MS-04 and MS-08 APIs, which may live on another gateway. */
   readonly savingsApiEndpoint: string;
 }
 

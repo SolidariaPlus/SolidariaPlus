@@ -153,6 +153,12 @@ importers:
       '@solidariaplus/savings-features':
         specifier: workspace:*
         version: link:../../packages/savings-features
+      '@solidariaplus/teller-api':
+        specifier: workspace:*
+        version: link:../../packages/teller-api
+      '@solidariaplus/teller-features':
+        specifier: workspace:*
+        version: link:../../packages/teller-features
       '@solidariaplus/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig
