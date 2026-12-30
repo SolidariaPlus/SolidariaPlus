@@ -128,6 +128,28 @@ class GraphQlAdapterTest extends InboundAdapterTest {
     }
 
     @Test
+    void theTellerListsAndResendsTheirUnansweredOperations() throws Exception {
+        Transaction unanswered = pending();
+        unanswered.markUnresolved();
+        when(listing.unresolvedOf(eq(new Subject("user-1")), any()))
+                .thenReturn(List.of(new ListTransactionsUseCase.Row(unanswered, "****3f3d", null)));
+        Transaction receipt = completed();
+        when(resend.resend(unanswered.id(), new Subject("user-1"))).thenReturn(receipt);
+        String mutation =
+                "mutation { resendOperation(transactionId: \"" + unanswered.id().value() + "\") { folio } }";
+
+        query("TELLER", "{ myUnresolvedOperations { memberReference receipt { status total } } }")
+                .andExpect(jsonPath("$.data.myUnresolvedOperations[0].receipt.status")
+                        .value("UNRESOLVED"));
+        query("TELLER", mutation)
+                .andExpect(jsonPath("$.data.resendOperation.folio").value("001-000001"));
+        query("BOARD", mutation)
+                .andExpect(jsonPath("$.errors[0].extensions.code").value("FORBIDDEN"));
+        query("MEMBER", "{ myUnresolvedOperations { memberReference } }")
+                .andExpect(jsonPath("$.errors[0].extensions.code").value("FORBIDDEN"));
+    }
+
+    @Test
     void anUnresolvedOperationIsAnErrorWithItsIdentifier() throws Exception {
         Transaction transaction = pending();
         transaction.markUnresolved();

@@ -327,6 +327,9 @@ class OutboundAdaptersIntegrationTest {
         SERVICES.savings = FakeServices.Savings.ANSWER_LATE;
         Transaction pending = collections.record(collection(member(), deposit(900)));
         assertThat(pending.status()).isEqualTo(TransactionStatus.UNRESOLVED);
+        assertThat(transactions.findUnresolvedOf(teller, 10))
+                .extracting(Transaction::id)
+                .containsExactly(pending.id());
 
         resolver.resolve();
 

@@ -80,14 +80,17 @@ final class Views {
     }
 
     static TransactionPage page(ListTransactionsUseCase.Page page) {
-        List<TellerTransaction> nodes = page.rows().stream()
+        return new TransactionPage(transactions(page.rows()), page.endCursor(), page.hasNextPage());
+    }
+
+    static List<TellerTransaction> transactions(List<ListTransactionsUseCase.Row> rows) {
+        return rows.stream()
                 .map(row -> new TellerTransaction(
                         receipt(row.transaction()),
                         row.transaction().origin().sessionId().value(),
                         row.memberReference(),
                         row.reversal() == null ? null : reversal(row.reversal())))
                 .toList();
-        return new TransactionPage(nodes, page.endCursor(), page.hasNextPage());
     }
 
     static OffsetDateTime time(Instant instant) {

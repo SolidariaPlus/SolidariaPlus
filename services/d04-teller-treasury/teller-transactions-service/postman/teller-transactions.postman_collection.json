@@ -93,7 +93,8 @@
                   "  pm.expect(result.verificationCode).to.be.a('string');",
                   "});",
                   "pm.collectionVariables.set('folio', result.folio);",
-                  "pm.collectionVariables.set('verificationCode', result.verificationCode);"
+                  "pm.collectionVariables.set('verificationCode', result.verificationCode);",
+                  "pm.collectionVariables.set('depositTransactionId', result.transactionId);"
                 ]
               }
             }
@@ -149,6 +150,72 @@
             "body": {
               "mode": "raw",
               "raw": "{\"query\": \"mutation($input: CashOperationInput!) { recordDeposit(input: $input) { transactionId folio status total verificationCode items { purpose amount } } }\", \"variables\": {\"input\": {\"idempotencyKey\": \"{{depositKey}}\", \"memberId\": \"{{memberId}}\", \"cashReceived\": 5000, \"items\": [{\"purpose\": \"SAVINGS_DEPOSIT\", \"amount\": 5000}]}}}"
+            }
+          }
+        },
+        {
+          "name": "No operation is left unresolved",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('an empty list without errors', () => { pm.expect(body.errors).to.be.undefined; pm.expect(body.data.myUnresolvedOperations).to.eql([]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"{ myUnresolvedOperations { receipt { transactionId status } } }\"}"
+            }
+          }
+        },
+        {
+          "name": "Resending a completed operation answers its receipt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const result = pm.response.json().data.resendOperation;",
+                  "pm.test('same folio', () => pm.expect(result.folio).to.eql(pm.collectionVariables.get('folio')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"mutation($id: UUID!) { resendOperation(transactionId: $id) { folio status } }\",\"variables\":{\"id\":\"{{depositTransactionId}}\"}}"
             }
           }
         },
@@ -468,6 +535,38 @@
             "body": {
               "mode": "raw",
               "raw": "{\"query\": \"query { transactions(filter: {sessionId: \\\"{{sessionId}}\\\"}) { hasNextPage } }\", \"variables\": {}}"
+            }
+          }
+        },
+        {
+          "name": "Cannot resend an operation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('forbidden', () => pm.expect(pm.response.json().errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/graphql",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"mutation($id: UUID!) { resendOperation(transactionId: $id) { folio status } }\",\"variables\":{\"id\":\"{{depositTransactionId}}\"}}"
             }
           }
         },

@@ -18,6 +18,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.DomainExceptio
 import com.solidariaplus.tellertreasury.tellertransactions.domain.MemberId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.MoneyCents;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.SessionId;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.Subject;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.member.Viewer;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.member.ViewerRole;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.receipt.Folio;
@@ -102,6 +103,20 @@ class SessionAndQueryTest {
                 .isInstanceOf(DomainException.class);
         assertThatThrownBy(() -> world.listing.list(filter, 0, null, teller)).isInstanceOf(DomainException.class);
         assertThatThrownBy(() -> world.summaries.summary(SessionId.random())).isInstanceOf(DomainException.class);
+    }
+
+    @Test
+    void listsOnlyTheUnansweredOperationsOfTheTeller() {
+        world.openSession(0);
+        world.collections.record(collection(item(SAVINGS_DEPOSIT, 100)));
+        world.answer = new SavingsAccountPort.Outcome.NoAnswer();
+        Transaction unanswered = world.collections.record(collection(item(SAVINGS_DEPOSIT, 50)));
+
+        var mine = world.listing.unresolvedOf(TellerWorld.TELLER, teller);
+
+        assertThat(mine).extracting(row -> row.transaction().id()).containsExactly(unanswered.id());
+        assertThat(mine.getFirst().memberReference()).startsWith("****");
+        assertThat(world.listing.unresolvedOf(new Subject("teller-2"), teller)).isEmpty();
     }
 
     @Test

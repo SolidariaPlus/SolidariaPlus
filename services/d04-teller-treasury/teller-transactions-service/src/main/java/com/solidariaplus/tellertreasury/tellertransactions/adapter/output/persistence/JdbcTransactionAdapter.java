@@ -95,6 +95,14 @@ public class JdbcTransactionAdapter implements TransactionPort {
     }
 
     @Override
+    public List<Transaction> findUnresolvedOf(Subject teller, int limit) {
+        return load(jdbc.sql(SELECT + """
+                        WHERE t.kind = 'OPERATION' AND t.status = 'UNRESOLVED' AND t.teller_sub = :teller
+                        ORDER BY t.created_at, t.transaction_id LIMIT :limit
+                        """).param("teller", teller.value()).param("limit", limit));
+    }
+
+    @Override
     public List<CashFlow> cashFlows(SessionId sessionId) {
         return jdbc.sql("""
                         SELECT reverses_transaction_id IS NOT NULL AS reversal, direction, status,

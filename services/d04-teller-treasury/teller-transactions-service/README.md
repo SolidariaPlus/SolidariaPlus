@@ -9,6 +9,14 @@ Unified transactional interface for teller operations: deposits, withdrawals, co
 - Contracts: `contracts/graphql/teller-transactions.graphql`, `contracts/asyncapi/teller-transactions.asyncapi.yaml`
 - Calls MS-03 (credit and debit) and MS-04 (outstanding installments) via gRPC; does not expose gRPC endpoints.
 
+## Unresolved operations
+
+An operation that MS-03 does not answer stays `UNRESOLVED` and no cash changes hands. The resolver asks
+MS-03 and closes it when the movement exists. A movement that never arrived needs the token of the
+teller: `myUnresolvedOperations` lists the caller's own ones, from any session, and
+`resendOperation(transactionId)` sends one again with the same idempotency key, without a new
+withdrawal code.
+
 ## Run locally
 
 Run every command from the repository root, in Git Bash on Windows.

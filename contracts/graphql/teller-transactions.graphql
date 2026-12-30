@@ -198,6 +198,8 @@ type Query {
   sessionCashSummary(sessionId: UUID!): SessionCashSummary!
   "Roles TELLER and BOARD. Filters by session or business date."
   transactions(filter: TransactionFilter!, first: Int = 20, after: String): TransactionPage!
+  "Role TELLER. Own operations without an answer of MS-03, from any session, oldest first, at most 100."
+  myUnresolvedOperations: [TellerTransaction!]!
   "Role TELLER. Null when the caller has no open session."
   myOpenSession: OpenSession
   "Role TELLER. Display only, read from MS-04."
@@ -211,6 +213,8 @@ type Mutation {
   recordCollection(input: CashOperationInput!): Receipt!
   "Role TELLER."
   recordWithdrawal(input: WithdrawalInput!): Receipt!
+  "Role TELLER. Sends an own unresolved operation again. A settled one is answered as it is."
+  resendOperation(transactionId: UUID!): Receipt!
   "Role TELLER."
   requestReversal(transactionId: UUID!, reason: String!): Reversal!
   "Role BOARD. The authorizer cannot be the requester."
