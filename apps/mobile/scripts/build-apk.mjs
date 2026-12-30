@@ -1,4 +1,5 @@
 // Builds a signed, standalone APK for one environment: node scripts/build-apk.mjs qa
+// `local` builds the development app instead: debug signed, its JavaScript comes from Metro.
 import { execFileSync, execSync } from "node:child_process";
 import {
   appendFileSync,
@@ -35,12 +36,12 @@ const environmentName = process.argv[2];
 // No URL is committed: the pipeline passes the PUBLIC_ORIGIN variable of its GitHub environment.
 const origin = process.env.SOLIDARIA_PUBLIC_ORIGIN?.replace(/\/+$/, "");
 if (!environmentName) throw new Error("Usage: build-apk.mjs <environment>");
-if (!origin) throw new Error(`The ${environmentName} build needs SOLIDARIA_PUBLIC_ORIGIN`);
-const environment = { issuer: `${origin}/auth`, apiEndpoint: `${origin}/api` };
-for (const key of ["issuer", "apiEndpoint"]) {
-  if (!environment[key]?.startsWith("https://")) throw new Error(`${key} must be an https URL`);
+const local = environmentName === "local";
+if (!local && !origin?.startsWith("https://")) {
+  throw new Error(`The ${environmentName} build needs SOLIDARIA_PUBLIC_ORIGIN, an https URL`);
 }
-const signing = signingEnvironment();
+const environment = local ? undefined : { issuer: `${origin}/auth`, apiEndpoint: `${origin}/api` };
+const signing = local ? {} : signingEnvironment();
 
 // The pipeline passes the released version; a local build uses the one of app.json.
 const version =
@@ -57,9 +58,12 @@ const childEnv = {
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(npm_|pnpm_)/i.test(key))),
   ...signing,
   CI: "true",
-  NODE_ENV: "production",
-  EXPO_PUBLIC_ISSUER: environment.issuer,
-  EXPO_PUBLIC_API_ENDPOINT: environment.apiEndpoint,
+  NODE_ENV: local ? "development" : "production",
+  // The development app reads its URLs from Metro, so none is compiled in.
+  ...(environment && {
+    EXPO_PUBLIC_ISSUER: environment.issuer,
+    EXPO_PUBLIC_API_ENDPOINT: environment.apiEndpoint,
+  }),
   ANDROID_HOME: process.env.ANDROID_HOME ?? join(process.env.LOCALAPPDATA ?? "", "Android", "Sdk"),
 };
 
@@ -123,18 +127,23 @@ function buildSharedPackages() {
 /** The ninja of CMake 3.22.1 cannot create paths over 260 characters. */
 function findNinja() {
   if (process.env.SOLIDARIA_NINJA) return process.env.SOLIDARIA_NINJA;
+  const packages = join(process.env.LOCALAPPDATA ?? "", "Microsoft/WinGet/Packages");
+  const winget = existsSync(packages)
+    ? readdirSync(packages)
+        .filter((name) => name.startsWith("Ninja-build.Ninja"))
+        .map((name) => join(packages, name, "ninja.exe"))
+    : [];
   const jetbrains = "C:/Program Files/JetBrains";
-  if (!existsSync(jetbrains)) return undefined;
-  return readdirSync(jetbrains)
-    .filter((name) => name.startsWith("CLion"))
-    .map((name) => join(jetbrains, name, "bin/ninja/win/x64/ninja.exe"))
-    .find((path) => existsSync(path));
+  const clion = existsSync(jetbrains)
+    ? readdirSync(jetbrains)
+        .filter((name) => name.startsWith("CLion"))
+        .map((name) => join(jetbrains, name, "bin/ninja/win/x64/ninja.exe"))
+    : [];
+  return [...winget, ...clion].find((path) => existsSync(path));
 }
 
 function configureGradle() {
-  const lines = [
-    "",
-    "// Added by apps/mobile/scripts/build-apk.mjs.",
+  const release = [
     "android {",
     "    signingConfigs {",
     "        solidaria {",
@@ -150,13 +159,12 @@ function configureGradle() {
     // A cached transform could keep the URLs of the previous environment.
     'react { extraPackagerArgs = ["--reset-cache"] }',
   ];
+  const lines = ["", "// Added by apps/mobile/scripts/build-apk.mjs.", ...(local ? [] : release)];
   const ninja = windows ? findNinja() : undefined;
   if (ninja) {
     lines.push(
       `android.defaultConfig.externalNativeBuild.cmake.arguments "-DCMAKE_MAKE_PROGRAM=${ninja.replaceAll("\\", "/")}"`,
     );
-  } else if (windows) {
-    console.warn("No recent ninja found: set SOLIDARIA_NINJA if the native build fails.");
   }
   appendFileSync(join(buildMobile, "android/app/build.gradle"), `${lines.join("\n")}\n`);
 }
@@ -172,6 +180,12 @@ function checkBundle() {
   }
 }
 
+// Fails now rather than minutes into the native build.
+if (windows && !findNinja()) {
+  throw new Error(
+    "ninja 1.12 or newer is needed: winget install Ninja-build.Ninja, or set SOLIDARIA_NINJA",
+  );
+}
 if (windows) copyRepository();
 buildSharedPackages();
 
@@ -190,14 +204,16 @@ remove(android);
 const expo = createRequire(join(buildMobile, "package.json")).resolve("expo/bin/cli");
 node(buildMobile, [expo, "prebuild", "--platform", "android", "--no-install"]);
 configureGradle();
-execSync(`${gradlew} app:assembleRelease --no-daemon`, {
+const variant = local ? "debug" : "release";
+execSync(`${gradlew} app:assemble${local ? "Debug" : "Release"} --no-daemon`, {
   cwd: android,
   env: childEnv,
   stdio: "inherit",
 });
-checkBundle();
+if (!local) checkBundle();
 
-const output = join(mobileDir, "dist", `solidariaplus-${environmentName}-v${version}.apk`);
+const name = local ? "local" : `${environmentName}-v${version}`;
+const output = join(mobileDir, "dist", `solidariaplus-${name}.apk`);
 mkdirSync(dirname(output), { recursive: true });
-copyFileSync(join(android, "app/build/outputs/apk/release/app-release.apk"), output);
+copyFileSync(join(android, `app/build/outputs/apk/${variant}/app-${variant}.apk`), output);
 console.log(`\nAPK ready: ${output}`);

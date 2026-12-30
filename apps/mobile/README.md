@@ -40,55 +40,115 @@ Shared packages: `@solidariaplus/auth`, `@solidariaplus/member-api`, `@solidaria
 ## Requirements
 
 Node and pnpm (`.tool-versions`), JDK 17, Android SDK, and a phone with USB debugging
-(Xiaomi: also "Install via USB").
+(Xiaomi: also "Install via USB"). On Windows also ninja 1.12 or newer:
+`winget install Ninja-build.Ninja`.
 
-Run all commands in PowerShell, from the repository root:
+## Run on your phone (local backend)
+
+Windows, PowerShell. Every block starts at the repository root and each step needs the previous one.
+Docker Desktop must be running and the phone connected with USB debugging.
+
+### 1. Build and install the app
+
+Needed the first time and after a change of native dependencies or `app.json`. Do it **before** starting
+the backend: the build stops the running Gradle daemons.
 
 ```powershell
 pnpm install
 $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
 $env:Path+=";$env:ANDROID_HOME\platform-tools"
-adb devices
+adb devices                                            # the phone must be listed as "device"
+pnpm --filter @solidariaplus/mobile apk:local          # 10 to 20 minutes the first time
+adb install -r apps\mobile\dist\solidariaplus-local.apk
 ```
 
-## Development (local backend)
+`INSTALL_FAILED_UPDATE_INCOMPATIBLE` means a release build is installed: run
+`adb uninstall com.solidariaplus.mobile` and install again.
 
-Start the backend and the web client first ([`apps/web/README.md`](../web/README.md)). The savings
-screens also need `core-savings-service` (8083) and the dues screens
-`interest-and-contributions-service` (8084). Receipts and withdrawal codes need
-`teller-transactions-service` (8088). All are reached through the same Vite proxy.
+### 2. Stores, brokers and libraries
 
-`adb reverse` connects over IPv4, so start the web client with:
+The first start takes about 5 minutes. Name the services: the whole `identity` profile also starts
+Prometheus on port 9090, the gRPC port of MS-03.
+
+```powershell
+docker compose --profile identity up -d --wait postgres postgres-provisioner valkey kafka kafka-provisioner rabbitmq rabbitmq-provisioner localstack
+pnpm turbo run build --filter=@solidariaplus/auth-portal... --filter=@solidariaplus/web^... --filter=@solidariaplus/mobile^...
+```
+
+### 3. Microservices
+
+One terminal each. Start MS-17 and wait until it answers, because the others validate its tokens.
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE="local"; .\gradlew.bat :identity-access-service:bootRun             # MS-17, 8097
+$env:SPRING_PROFILES_ACTIVE="local"; .\gradlew.bat :member-management-service:bootRun           # MS-01, 8081
+$env:SPRING_PROFILES_ACTIVE="local"; .\gradlew.bat :core-savings-service:bootRun                # MS-03, 8083
+$env:SPRING_PROFILES_ACTIVE="local"; .\gradlew.bat :interest-and-contributions-service:bootRun  # MS-04, 8084
+$env:SPRING_PROFILES_ACTIVE="local"; .\gradlew.bat :teller-transactions-service:bootRun         # MS-08, 8088
+```
+
+A `bootRun` stays at about 80 % while the service runs. Check that all five answer `UP`:
+
+```powershell
+"8097/auth","8081","8083","8084","8088" | ForEach-Object { "$_ " + (Invoke-RestMethod "http://localhost:$_/actuator/health/readiness").status }
+```
+
+### 4. Web client
+
+The app reaches the backend through its proxy, and the staff work in it. `adb reverse` connects over
+IPv4, so keep `--host`:
 
 ```powershell
 pnpm --filter @solidariaplus/web dev --host 127.0.0.1
 ```
 
-```powershell
-adb reverse tcp:5173 tcp:5173   # web, auth, APIs (Vite proxy)
-adb reverse tcp:4566 tcp:4566   # LocalStack (certificates)
-adb reverse tcp:8082 tcp:8082   # Metro (8081 is used by MS-01)
+### 5. Connect the phone and start Metro
 
-pnpm turbo run build --filter=@solidariaplus/mobile^...
+```powershell
+adb reverse tcp:5173 tcp:5173   # web, sign-in and APIs
+adb reverse tcp:4566 tcp:4566   # LocalStack (certificates)
+adb reverse tcp:8082 tcp:8082   # Metro (8081 is MS-01)
+
 cd apps\mobile
-pnpm exec expo run:android --port 8082          # first run or native changes
-pnpm exec expo start --dev-client --port 8082   # afterwards
+$env:EXPO_PUBLIC_ISSUER="http://localhost:5173/auth"
+$env:EXPO_PUBLIC_API_ENDPOINT="http://localhost:5173/api"
+pnpm exec expo start --dev-client --port 8082 --clear
 ```
 
-- Run `adb reverse` again after unplugging the phone.
-- Default URL is `http://localhost:5173`. To override it, copy `.env.example` to `.env.local` and set
-  `EXPO_PUBLIC_ISSUER` and `EXPO_PUBLIC_API_ENDPOINT`.
-- A `.env.local` that points to QA also applies here. To use the local backend without editing it,
-  set both variables in the shell and add `--clear`:
+Press `a`, or open SolidariaPlus on the phone and enter `http://localhost:8082`. The two variables win
+over a `.env.local` that points to QA. Run `adb reverse` again after unplugging the phone.
 
-  ```powershell
-  $env:EXPO_PUBLIC_ISSUER="http://localhost:5173/auth"
-  $env:EXPO_PUBLIC_API_ENDPOINT="http://localhost:5173/api"
-  pnpm exec expo start --dev-client --port 8082 --clear
-  ```
+### 6. Data to try it
 
-- Test account: a teller registers the candidate, the board admits them, a teller issues the
-  activation code. In the app: "Iniciar sesión" → "Activa tu cuenta con el código de ventanilla".
+Staff sign in at <http://localhost:5173> with `local-staff-password` (or `STAFF_LOCAL_PASSWORD` of
+`.env`) and enrol an authenticator the first time: teller `ana.prue01`, board `fernanda.prue19`. Use a
+private window for the second one.
+
+1. **Member:** the teller registers the candidate, the board admits them and the teller issues an
+   activation code. In the app: "Iniciar sesión" → "Activa tu cuenta con el código de ventanilla".
+2. **Till:** tellers need an open one and MS-09, which opens them, does not exist yet. Once a day:
+
+   ```powershell
+   @'
+   UPDATE session_replica SET status = 'CLOSED', closed_at = now()
+    WHERE teller_sub = '01930000-0000-7000-8000-000000000001' AND status = 'OPEN';
+   INSERT INTO session_replica (session_id, teller_sub, station_id, opening_cash_cents, business_date, status, opened_at)
+   VALUES (gen_random_uuid(), '01930000-0000-7000-8000-000000000001', 'ST-01', 200000,
+           (now() AT TIME ZONE 'America/Guayaquil')::date, 'OPEN', now());
+   '@ | docker compose --profile identity exec -T postgres psql -U postgres -d teller_transactions -v ON_ERROR_STOP=1
+   ```
+
+3. **Receipts and withdrawal:** the teller records a deposit for the member in the web window; it shows
+   in **Recibos**. For a withdrawal the member taps "Retirar en ventanilla" and the teller types the code.
+
+### Stop
+
+`Ctrl+C` in every terminal, then:
+
+```powershell
+adb reverse --remove-all
+docker compose --profile identity down   # add -v to also delete the data
+```
 
 ## Release APK
 
@@ -130,8 +190,7 @@ adb install -r apps\mobile\dist\solidariaplus-prod-v1.0.0.apk
 - All builds share one package name. To switch between a development and a release build, run
   `adb uninstall com.solidariaplus.mobile` first (different signature).
 - Android rejects installing a lower version over a higher one.
-- On Windows the script builds in `C:\spb` (`SOLIDARIA_BUILD_DIR`) and needs ninja ≥ 1.12
-  (bundled with CLion, or set `SOLIDARIA_NINJA`).
+- On Windows the script builds in `C:\spb` (`SOLIDARIA_BUILD_DIR`) and needs ninja ≥ 1.12.
 
 ## Tests and checks
 
@@ -194,20 +253,20 @@ aws s3 cp "s3://$bucket/mobile/solidariaplus-qa-latest.apk" . --profile solidari
 
 ## Troubleshooting
 
-**Windows "path too long" in the development build** (`CreateProcess error=2`, `ninja: error`).
-Build the native app once from a short copy; repeat only if native dependencies or `app.json` change.
+**Windows "path too long"** (`CreateProcess error=2`, `ninja: error`). Do not run `expo run:android` in
+the repository: `apk:local` builds in `C:\spb`. It needs ninja 1.12 or newer (`winget install Ninja-build.Ninja`,
+the one of CLion, or `SOLIDARIA_NINJA`) and Windows long paths enabled.
 
-1. Copy the repository without `node_modules` to a short folder, e.g. `C:\spb`.
-2. In the copy, add `nodeLinker: hoisted` to `pnpm-workspace.yaml`, then run
-   `pnpm install --frozen-lockfile --ignore-scripts` and
-   `pnpm turbo run build --filter=@solidariaplus/mobile^...`.
-3. In the copy's `apps\mobile`: `node ..\..\node_modules\expo\bin\cli prebuild --platform android`.
-4. Enable Windows long paths and append to `android\app\build.gradle` (ninja ≥ 1.12):
-   ```groovy
-   android.defaultConfig.externalNativeBuild.cmake.arguments "-DCMAKE_MAKE_PROGRAM=C:/path/to/ninja.exe"
-   ```
-5. In the copy's `apps\mobile`: `node ..\..\node_modules\expo\bin\cli run:android --no-bundler`.
-6. In the real repository: `pnpm exec expo start --dev-client --port 8082`.
+**`I/O error while hashing` from Turbo** (`os error 33`): a Gradle daemon locks a cache file. `turbo.json`
+leaves those caches out; if it shows up with another file, run `.\gradlew.bat --stop`.
+
+**A service does not start** because its port is taken: see [Local ports](../../README.md#local-ports).
+
+**MS-01 repeats `Screening failed`**: LocalStack restarted and lost the restricted lists that the
+database still names. It only retries the screening; the app and the admissions work.
+
+**`adb devices` says `offline` or `unauthorized`**: unplug the phone, run `adb kill-server`, plug it in
+and accept the USB debugging dialog.
 
 **Sign-out:** the browser tab stays open until closed, because `solidaria-mobile` has no post-logout
 redirect.
