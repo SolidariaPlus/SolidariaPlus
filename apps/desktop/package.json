@@ -33,6 +33,8 @@
     "@solidariaplus/members-features": "workspace:*",
     "@solidariaplus/savings-api": "workspace:*",
     "@solidariaplus/savings-features": "workspace:*",
+    "@solidariaplus/teller-api": "workspace:*",
+    "@solidariaplus/teller-features": "workspace:*",
     "@solidariaplus/tsconfig": "workspace:*",
     "@solidariaplus/ui": "workspace:*",
     "@testing-library/dom": "^10.4.2",

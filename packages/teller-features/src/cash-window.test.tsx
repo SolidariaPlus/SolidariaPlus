@@ -8,6 +8,7 @@ import { sessionFor } from "./testing";
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   sessionStorage.clear();
 });
 
@@ -223,7 +224,7 @@ describe("withdrawal at the window", () => {
       amount: 8_000,
       withdrawalCode: "481027",
     });
-    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
   });
 
   it("sends a statement of the teller when the member has no app", async () => {
@@ -271,7 +272,7 @@ describe("withdrawal at the window", () => {
     const field = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name }).value;
     expect(field("Código de retiro de la app del socio")).toBe("");
     expect(field("Valor a entregar")).toBe("80");
-    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
   });
 });
 
@@ -296,7 +297,7 @@ describe("unknown outcome", () => {
     await screen.findByRole("region", { name: /Comprobante/ });
     const [first, second] = tellerApi.recordWithdrawal.mock.calls;
     expect(second?.[0]).toEqual(first?.[0]);
-    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
   });
 
   it("is remembered before the answer arrives, without the code", async () => {
@@ -305,7 +306,7 @@ describe("unknown outcome", () => {
     await openWithdrawal(apis);
     await deliver();
 
-    const stored = sessionStorage.getItem(KEY) ?? "";
+    const stored = localStorage.getItem(KEY) ?? "";
     expect(stored).toContain('"amount":8000');
     expect(stored).not.toContain("withdrawalCode");
     expect(stored).not.toContain("481027");
@@ -319,7 +320,7 @@ describe("unknown outcome", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Sí, ya lo verifiqué" }));
 
     expect(await screen.findByRole("textbox", { name: "Número de socio" })).toBeTruthy();
-    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
   });
 
   it("can be asked again after a reload when it needs no code", async () => {
@@ -355,7 +356,7 @@ describe("unknown outcome", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Consultar de nuevo" }));
 
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(sessionStorage.getItem(KEY) !== null).toBe(kept);
+    expect(localStorage.getItem(KEY) !== null).toBe(kept);
     expect(screen.queryByText(NOTICE) !== null).toBe(kept);
   });
 
@@ -367,11 +368,55 @@ describe("unknown outcome", () => {
     await deliver();
 
     expect(await screen.findByText(NOTICE)).toBeTruthy();
-    expect(sessionStorage.getItem(KEY)).not.toBeNull();
+    expect(localStorage.getItem(KEY)).not.toBeNull();
+  });
+
+  it("is still there after the application is closed", async () => {
+    const apis = fakeApis();
+    apis.tellerApi.recordCollection.mockRejectedValueOnce(new TellerApiError("network_error"));
+    await atTheWindow(apis);
+    await findMember();
+    const dialog = await reviewCollection();
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Cobrar/ }));
+    await screen.findByText(NOTICE);
+    cleanup();
+    // Closing the window drops the session storage and keeps the local one.
+    sessionStorage.clear();
+
+    renderAs("TELLER", "/cash-window");
+
+    expect(await screen.findByText(NOTICE)).toBeTruthy();
+  });
+
+  it("is not replaced by an operation of a second window", async () => {
+    const { tellerApi } = await atTheWindow();
+    await findMember();
+    const dialog = await reviewCollection();
+    // Another tab of the same teller leaves an operation of its own unanswered.
+    const other = JSON.stringify({
+      memberNumber: "000009",
+      operation: {
+        kind: "deposit",
+        input: {
+          idempotencyKey: "other",
+          memberId: "m",
+          cashReceived: 100,
+          items: [{ purpose: "SAVINGS_DEPOSIT", amount: 100 }],
+        },
+      },
+    });
+    localStorage.setItem(KEY, other);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Cobrar/ }));
+
+    expect(await screen.findByText(NOTICE)).toBeTruthy();
+    expect(screen.getByText("Depósito · socio 000009")).toBeTruthy();
+    expect(tellerApi.recordCollection).not.toHaveBeenCalled();
+    expect(localStorage.getItem(KEY)).toBe(other);
   });
 
   it("belongs to the teller who sent it", async () => {
-    sessionStorage.setItem(
+    localStorage.setItem(
       "teller.pending:u-2",
       JSON.stringify({
         memberNumber: "000009",
