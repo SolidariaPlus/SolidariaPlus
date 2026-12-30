@@ -155,6 +155,8 @@ test.describe.serial("desktop client against a fake gateway", () => {
 
   test("lets a teller collect dues at the window", async () => {
     await section("Ventanilla").click();
+    // The home of the teller has the same field: wait for the window before typing.
+    await expect(page.getByRole("heading", { level: 1, name: "Ventanilla" })).toBeVisible();
     await page.getByLabel("Número de socio").fill("7");
     await page.getByRole("button", { name: "Buscar" }).click();
     await expect(page.getByRole("checkbox", { name: /Cuota ordinaria/ })).toBeChecked();
