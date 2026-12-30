@@ -14,6 +14,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.application.command.U
 import com.solidariaplus.tellertreasury.tellertransactions.application.command.WithdrawalCodeService;
 import com.solidariaplus.tellertreasury.tellertransactions.application.command.WithdrawalService;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordCollectionUseCase;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ResendOperationUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.AuditPort;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.ContributionDuesPort;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.FolioPort;
@@ -185,6 +186,16 @@ public final class TellerWorld {
             return transactions.values().stream()
                     .filter(t -> t.folio().filter(folio::equals).isPresent())
                     .findFirst();
+        }
+
+        @Override
+        public List<Transaction> findUnresolvedOf(Subject teller, int limit) {
+            return transactions.values().stream()
+                    .filter(t -> t.kind() == TransactionKind.OPERATION)
+                    .filter(t -> t.status() == TransactionStatus.UNRESOLVED)
+                    .filter(t -> t.origin().teller().equals(teller))
+                    .limit(limit)
+                    .toList();
         }
 
         @Override
@@ -397,6 +408,7 @@ public final class TellerWorld {
     private final ReversalSaga saga =
             new ReversalSaga(unitOfWork, transactionPort, reversalPort, savings, issuer, outbox, settings, clock);
 
+    public final ResendOperationUseCase resend = recorder;
     public final CollectionService collections = new CollectionService(recorder);
     public final WithdrawalCodeService withdrawalCodes =
             new WithdrawalCodeService(unitOfWork, codePort, hmac, auditPort, settings, random, clock);

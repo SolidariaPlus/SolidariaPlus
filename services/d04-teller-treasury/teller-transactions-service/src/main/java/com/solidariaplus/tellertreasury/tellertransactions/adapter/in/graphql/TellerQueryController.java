@@ -122,6 +122,12 @@ public class TellerQueryController {
         return Views.page(listing.list(criteria, first, after, Caller.viewer(jwt)));
     }
 
+    @QueryMapping
+    @PreAuthorize("hasRole('TELLER')")
+    public List<Views.TellerTransaction> myUnresolvedOperations(@AuthenticationPrincipal Jwt jwt) {
+        return Views.transactions(listing.unresolvedOf(Caller.subject(jwt), Caller.viewer(jwt)));
+    }
+
     /** Only the member of the token: no argument selects another one. */
     @QueryMapping
     @PreAuthorize("hasRole('MEMBER')")

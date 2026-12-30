@@ -2,6 +2,7 @@ package com.solidariaplus.tellertreasury.tellertransactions.application.port.out
 
 import com.solidariaplus.tellertreasury.tellertransactions.domain.MemberId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.SessionId;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.Subject;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.TransactionId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.receipt.Folio;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.reversal.ReversalStatus;
@@ -36,6 +37,9 @@ public interface TransactionPort {
     Optional<Transaction> findByIdempotencyKey(UUID idempotencyKey);
 
     Optional<Transaction> findByFolio(Folio folio);
+
+    /** Operations of the teller that MS-03 has not answered, oldest first. */
+    List<Transaction> findUnresolvedOf(Subject teller, int limit);
 
     /** Aggregated by the store: the cost of an operation must not grow with the session. */
     List<CashFlow> cashFlows(SessionId sessionId);
