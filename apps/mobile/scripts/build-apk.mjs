@@ -190,12 +190,17 @@ if (windows) copyRepository();
 buildSharedPackages();
 
 const android = join(buildMobile, "android");
-// Absolute: Windows does not always search the current directory for programs.
-const gradlew = `"${join(android, windows ? "gradlew.bat" : "gradlew")}"`;
+// The folder is only the working directory, never part of a command line that a shell parses.
+function gradle(args, stdio = "inherit") {
+  const options = { cwd: android, env: childEnv, stdio };
+  // A .bat needs cmd.exe; the explicit .\ works where the current directory is not searched.
+  if (windows) execFileSync("cmd.exe", ["/d", "/c", ".\\gradlew.bat", ...args], options);
+  else execFileSync("./gradlew", args, options);
+}
 if (existsSync(android)) {
   try {
     // A daemon left by an earlier build can hold files that are about to be deleted.
-    execSync(`${gradlew} --stop`, { cwd: android, env: childEnv, stdio: "ignore" });
+    gradle(["--stop"], "ignore");
   } catch {
     // Nothing to stop.
   }
@@ -205,11 +210,7 @@ const expo = createRequire(join(buildMobile, "package.json")).resolve("expo/bin/
 node(buildMobile, [expo, "prebuild", "--platform", "android", "--no-install"]);
 configureGradle();
 const variant = local ? "debug" : "release";
-execSync(`${gradlew} app:assemble${local ? "Debug" : "Release"} --no-daemon`, {
-  cwd: android,
-  env: childEnv,
-  stdio: "inherit",
-});
+gradle([local ? "app:assembleDebug" : "app:assembleRelease", "--no-daemon"]);
 if (!local) checkBundle();
 
 const name = local ? "local" : `${environmentName}-v${version}`;
