@@ -39,6 +39,8 @@ test("a teller collects the dues of a member with the keyboard", async ({ page }
 test("a teller pays a withdrawal with the code of the member", async ({ page }) => {
   await signIn(page, "Entrar");
   await page.getByRole("link", { name: "Ventanilla", exact: true }).click();
+  // The home of the teller has the same field: wait for the window before typing.
+  await expect(page.getByRole("heading", { level: 1, name: "Ventanilla" })).toBeVisible();
   await page.getByLabel("Número de socio").fill("7");
   await page.getByRole("button", { name: "Buscar" }).click();
   await page.getByRole("tab", { name: "Retiro" }).click();

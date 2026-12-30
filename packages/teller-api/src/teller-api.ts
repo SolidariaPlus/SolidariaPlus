@@ -29,6 +29,7 @@ import {
   parseReversal,
   parseSummary,
   parseTransactionPage,
+  parseTransactions,
   parseWithdrawalCode,
 } from "./response-parsing.js";
 
@@ -40,6 +41,9 @@ export interface TellerApi {
   recordCollection(input: CashInput): Promise<Receipt>;
   recordWithdrawal(input: WithdrawalInput): Promise<Receipt>;
   listTransactions(filter: TransactionFilter, after?: string): Promise<Page<TellerTransaction>>;
+  /** Own operations that MS-03 has not answered, from any till, oldest first. */
+  listMyUnresolvedOperations(): Promise<readonly TellerTransaction[]>;
+  resendOperation(transactionId: string): Promise<Receipt>;
   getSessionCashSummary(sessionId: string): Promise<SessionCashSummary>;
   requestReversal(transactionId: string, reason: string): Promise<Reversal>;
   authorizeReversal(reversalId: string): Promise<Reversal>;
@@ -60,6 +64,7 @@ export interface TellerApiOptions {
 const RECEIPT =
   "transactionId folio kind status total items { purpose amount } verificationCode recordedAt";
 const REVERSAL = "reversalId transactionId status reason failedStep requestedAt";
+const TRANSACTION = `receipt { ${RECEIPT} } sessionId memberReference reversal { ${REVERSAL} }`;
 
 export function tellerEndpoint(apiEndpoint: string): string {
   return `${trimTrailingSlash(apiEndpoint)}/cash/teller-transactions/graphql`;
@@ -119,13 +124,28 @@ export function createTellerApi(options: TellerApiOptions): TellerApi {
       const data = await run(
         `query Transactions($filter: TransactionFilter!, $after: String) {
           transactions(filter: $filter, first: 100, after: $after) {
-            nodes { receipt { ${RECEIPT} } sessionId memberReference reversal { ${REVERSAL} } }
+            nodes { ${TRANSACTION} }
             endCursor hasNextPage
           }
         }`,
         { filter, after },
       );
       return parseTransactionPage(data["transactions"]);
+    },
+
+    async listMyUnresolvedOperations() {
+      const data = await run(`query MyUnresolved { myUnresolvedOperations { ${TRANSACTION} } }`);
+      return parseTransactions(data["myUnresolvedOperations"]);
+    },
+
+    async resendOperation(transactionId) {
+      const data = await run(
+        `mutation Resend($transactionId: UUID!) {
+          resendOperation(transactionId: $transactionId) { ${RECEIPT} }
+        }`,
+        { transactionId },
+      );
+      return parseReceipt(data["resendOperation"]);
     },
 
     async getSessionCashSummary(sessionId) {

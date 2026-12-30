@@ -26,6 +26,7 @@ import {
 import { PendingNotice } from "./PendingNotice";
 import { ReceiptResult } from "./ReceiptResult";
 import { TillPanel } from "./TillPanel";
+import { UnresolvedList } from "./UnresolvedList";
 import { usePendingOperation, type Pending } from "./usePendingOperation";
 import { WithdrawalForm } from "./WithdrawalForm";
 
@@ -100,6 +101,9 @@ function Counter({
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<unknown>();
   const [receipt, setReceipt] = useState<Receipt>();
+  const loadUnresolved = useCallback(() => tellerApi.listMyUnresolvedOperations(), [tellerApi]);
+  const unresolved = useRemote(loadUnresolved);
+  const [resending, setResending] = useState<string>();
 
   if (receipt) return <ReceiptResult receipt={receipt} onNext={onNext} />;
 
@@ -125,6 +129,7 @@ function Counter({
         hold(sent);
         if (repeated) setFailure(error);
         onRecorded();
+        unresolved.reload();
       } else {
         clear();
         setFailure(error);
@@ -134,6 +139,35 @@ function Counter({
       setOperation(undefined);
     }
   };
+
+  const resend = async (transactionId: string) => {
+    setFailure(undefined);
+    setResending(transactionId);
+    try {
+      setReceipt(await tellerApi.resendOperation(transactionId));
+    } catch (error) {
+      setFailure(error);
+      unresolved.reload();
+    } finally {
+      setResending(undefined);
+      onRecorded();
+    }
+  };
+
+  const others = (
+    <>
+      {unresolved.error !== undefined && (
+        <ErrorNotice error={unresolved.error} onRetry={unresolved.reload} />
+      )}
+      {unresolved.data && unresolved.data.length > 0 && (
+        <UnresolvedList
+          operations={unresolved.data}
+          sendingId={resending}
+          onResend={(transactionId) => void resend(transactionId)}
+        />
+      )}
+    </>
+  );
 
   const notice = failure !== undefined && (
     <NoticeBanner tone="error">{tellerErrorMessage(failure)}</NoticeBanner>
@@ -157,6 +191,7 @@ function Counter({
     return (
       <Stack spacing={2}>
         {notice}
+        {others}
         <NoticeBanner tone="info" title="No tienes una caja abierta.">
           Pide la apertura de tu caja antes de atender operaciones.
         </NoticeBanner>
@@ -181,6 +216,7 @@ function Counter({
   return (
     <Stack spacing={2}>
       {notice}
+      {others}
       <Box
         sx={{
           display: "grid",

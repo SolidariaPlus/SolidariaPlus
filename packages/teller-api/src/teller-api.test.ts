@@ -322,3 +322,27 @@ describe("teller API", () => {
     ).toBe(label);
   });
 });
+
+describe("unresolved operations", () => {
+  const unanswered = { ...receipt, folio: null, status: "UNRESOLVED", verificationCode: null };
+
+  it("lists those of the teller", async () => {
+    const node = { receipt: unanswered, sessionId: "s-1", memberReference: "****0001" };
+    const { api, sent } = apiAnswering({
+      data: { myUnresolvedOperations: [{ ...node, reversal: null }] },
+    });
+
+    const [first] = await api.listMyUnresolvedOperations();
+
+    expect(first?.receipt.status).toBe("UNRESOLVED");
+    expect(first?.memberReference).toBe("****0001");
+    expect(String(sent()["query"])).toContain("myUnresolvedOperations");
+  });
+
+  it("sends one again by its identifier", async () => {
+    const { api, sent } = apiAnswering({ data: { resendOperation: receipt } });
+
+    await expect(api.resendOperation("t-1")).resolves.toMatchObject({ folio: "001-000001" });
+    expect(sent()["variables"]).toEqual({ transactionId: "t-1" });
+  });
+});

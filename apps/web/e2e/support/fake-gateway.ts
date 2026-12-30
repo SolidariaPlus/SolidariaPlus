@@ -144,6 +144,7 @@ const businessToday = () =>
 function tellerData(query: string, variables: Variables, role: string | undefined): object {
   const page = (nodes: object[]) => ({ nodes, endCursor: null, hasNextPage: false });
   if (query.includes("MyOpenSession")) return { myOpenSession: tillSession };
+  if (query.includes("MyUnresolved")) return { myUnresolvedOperations: [] };
   if (query.includes("query Dues")) return { outstandingDues: dues };
   if (query.includes("mutation Record")) {
     const name = /record(Deposit|Collection|Withdrawal)/.exec(query)?.[0] ?? "recordDeposit";

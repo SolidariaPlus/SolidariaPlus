@@ -131,6 +131,7 @@ function tellerData(query: string): object {
     reversal,
   };
   if (query.includes("MyOpenSession")) return { myOpenSession: tillSession };
+  if (query.includes("MyUnresolved")) return { myUnresolvedOperations: [] };
   if (query.includes("query Dues")) return { outstandingDues: dues };
   if (query.includes("mutation Record")) {
     const name = /record(Deposit|Collection|Withdrawal)/.exec(query)?.[0] ?? "recordDeposit";
