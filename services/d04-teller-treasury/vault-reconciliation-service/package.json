@@ -1,0 +1,11 @@
+{
+  "name": "@solidariaplus/vault-reconciliation-service",
+  "private": true,
+  "scripts": {
+    "build": "node ../../../scripts/gradle-task.mjs :vault-reconciliation-service:build",
+    "lint": "node ../../../scripts/gradle-task.mjs :vault-reconciliation-service:checkstyleMain :vault-reconciliation-service:checkstyleTest :vault-reconciliation-service:spotlessCheck",
+    "typecheck": "node ../../../scripts/gradle-task.mjs :vault-reconciliation-service:compileJava :vault-reconciliation-service:compileTestJava",
+    "test": "node ../../../scripts/gradle-task.mjs :vault-reconciliation-service:test",
+    "clean": "node ../../../scripts/gradle-task.mjs :vault-reconciliation-service:clean"
+  }
+}

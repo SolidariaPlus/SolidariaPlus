@@ -8,6 +8,7 @@ COPY gradlew settings.gradle.kts gradle.properties ./
 COPY gradle gradle
 COPY build-logic build-logic
 COPY libs libs
+COPY contracts/graphql contracts/graphql
 COPY services/d04-teller-treasury/vault-reconciliation-service services/d04-teller-treasury/vault-reconciliation-service
 RUN chmod +x gradlew && ./gradlew :vault-reconciliation-service:bootJar --no-daemon
 

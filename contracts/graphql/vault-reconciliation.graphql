@@ -1,0 +1,132 @@
+# MS-09 vault-reconciliation-service: client-facing GraphQL schema (KAN-166).
+# Errors: the GraphQL errors array, with extensions.code.
+# Public path: /api/cash/vault-reconciliation/graphql
+
+"""UUIDv7 in canonical text form."""
+scalar UUID
+"""Instant in UTC, ISO-8601 (2026-11-13T15:04:05Z)."""
+scalar DateTime
+"""Business date, ISO-8601 (2026-11-13), America/Guayaquil."""
+scalar Date
+"""Amount in US dollar cents, 64-bit integer; never a float."""
+scalar Cents
+
+enum SessionStatus { OPEN RECONCILED DIFFERENCE_PENDING_ACKNOWLEDGEMENT ACKNOWLEDGED }
+enum DifferenceType { SHORTAGE OVERAGE }
+enum MovementReason { SESSION_OPENED SESSION_CLOSED ADJUSTMENT_IN ADJUSTMENT_OUT }
+enum AdjustmentDirection { IN OUT }
+enum AdjustmentStatus { REQUESTED AUTHORIZED }
+enum AlarmType { VAULT_OPENED_OUTSIDE_OPERATION PANIC_BUTTON }
+
+input DenominationCountInput { valueCents: Cents! quantity: Int! }
+
+type TillSession {
+  sessionId: UUID!
+  stationId: String!
+  tellerSub: String!
+  status: SessionStatus!
+  businessDate: Date!
+  openingCash: Cents!
+  expectedCash: Cents!
+  countedCash: Cents
+  "Counted minus expected."
+  difference: Cents
+  openedAt: DateTime!
+  closedAt: DateTime
+}
+
+type SessionDifference {
+  differenceId: UUID!
+  sessionId: UUID!
+  type: DifferenceType!
+  amount: Cents!
+  justification: String!
+  acknowledgedAt: DateTime
+  note: String
+}
+
+type OpeningAuthorization {
+  authorizationId: UUID!
+  tellerSub: String!
+  reason: String!
+  authorizedAt: DateTime!
+}
+
+type VaultMovement {
+  movementId: UUID!
+  change: Cents!
+  balanceAfter: Cents!
+  reason: MovementReason!
+  referenceId: UUID!
+  businessDate: Date!
+  recordedAt: DateTime!
+}
+
+type VaultAdjustment {
+  adjustmentId: UUID!
+  direction: AdjustmentDirection!
+  amount: Cents!
+  reason: String!
+  status: AdjustmentStatus!
+  requestedBySub: String!
+  authorizedBySub: String
+  businessDate: Date!
+}
+
+type Reconciliation {
+  businessDate: Date!
+  vault: Cents!
+  tills: Cents!
+  "Accounting cash balance entered by hand."
+  ledgerCash: Cents!
+  difference: Cents!
+  reconciled: Boolean!
+  explanation: String
+  performedAt: DateTime!
+}
+
+type Alarm {
+  alarmId: UUID!
+  type: AlarmType!
+  deviceId: String!
+  stationId: String
+  raisedAt: DateTime!
+}
+
+type Query {
+  "Roles TELLER."
+  currentSession: TillSession
+  "Roles BOARD and ACCOUNTANT."
+  vaultBalance: Cents!
+  "Roles BOARD and ACCOUNTANT."
+  vaultMovements(from: Date!, to: Date!): [VaultMovement!]!
+  "Roles BOARD and ACCOUNTANT."
+  sessions(from: Date!, to: Date!): [TillSession!]!
+  "Roles BOARD and ACCOUNTANT."
+  differences(from: Date!, to: Date!): [SessionDifference!]!
+  "Roles BOARD and ACCOUNTANT."
+  reconciliations(from: Date!, to: Date!): [Reconciliation!]!
+  "Role BOARD."
+  pendingVaultAdjustments: [VaultAdjustment!]!
+  "Role BOARD."
+  alarms(from: Date!, to: Date!): [Alarm!]!
+}
+
+type Mutation {
+  "Role TELLER."
+  openSession(stationId: String!, count: [DenominationCountInput!]!): TillSession!
+  "Role TELLER. A difference requires a justification."
+  closeSession(sessionId: UUID!, count: [DenominationCountInput!]!, justification: String): TillSession!
+  "Role TELLER."
+  requestVaultAdjustment(direction: AdjustmentDirection!, amount: Cents!, reason: String!): VaultAdjustment!
+  "Role BOARD. Another person than the requester."
+  authorizeVaultAdjustment(adjustmentId: UUID!): VaultAdjustment!
+  "Role BOARD."
+  acknowledgeDifference(differenceId: UUID!, note: String!): SessionDifference!
+  "Role BOARD. Lets the teller open once while a difference is pending."
+  authorizeOpening(tellerSub: String!, reason: String!): OpeningAuthorization!
+  "Roles BOARD and ACCOUNTANT."
+  performReconciliation(businessDate: Date!, ledgerCash: Cents!): Reconciliation!
+  "Roles BOARD and ACCOUNTANT."
+  explainReconciliation(businessDate: Date!, explanation: String!): Reconciliation!
+}

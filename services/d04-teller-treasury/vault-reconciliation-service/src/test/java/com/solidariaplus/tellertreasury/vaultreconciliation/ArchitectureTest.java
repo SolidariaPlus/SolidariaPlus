@@ -1,5 +1,6 @@
 package com.solidariaplus.tellertreasury.vaultreconciliation;
 
+import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
@@ -36,4 +37,32 @@ class ArchitectureTest {
             .should()
             .beFreeOfCycles()
             .allowEmptyShould(true);
+
+    /** web|messaging -> service -> repository|client -> model; config wires everything. */
+    @ArchTest
+    static final ArchRule LAYERS = layeredArchitecture()
+            .consideringOnlyDependenciesInLayers()
+            .withOptionalLayers(true)
+            .layer("Config")
+            .definedBy("..vaultreconciliation.config..")
+            .layer("Web")
+            .definedBy("..vaultreconciliation.web..")
+            .layer("Messaging")
+            .definedBy("..vaultreconciliation.messaging..")
+            .layer("Service")
+            .definedBy("..vaultreconciliation.service..")
+            .layer("Client")
+            .definedBy("..vaultreconciliation.client..")
+            .layer("Repository")
+            .definedBy("..vaultreconciliation.repository..")
+            .whereLayer("Web")
+            .mayNotBeAccessedByAnyLayer()
+            .whereLayer("Messaging")
+            .mayOnlyBeAccessedByLayers("Config")
+            .whereLayer("Service")
+            .mayOnlyBeAccessedByLayers("Web", "Messaging", "Config")
+            .whereLayer("Client")
+            .mayOnlyBeAccessedByLayers("Service", "Config")
+            .whereLayer("Repository")
+            .mayOnlyBeAccessedByLayers("Service", "Config");
 }

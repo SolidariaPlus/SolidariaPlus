@@ -1,0 +1,264 @@
+# MS-09 events, trimmed from the KAN-15 specification to the reduced scope (KAN-166).
+asyncapi: 3.1.0
+info:
+  title: vault-reconciliation-service events
+  version: 1.0.0
+  description: Events published by MS-09 vault-reconciliation-service (D-04).
+servers:
+  kafka:
+    host: ${KAFKA_BOOTSTRAP_SERVERS}
+    protocol: kafka
+    description: Kafka broker of account A1.
+    security:
+      - $ref: "#/components/securitySchemes/scram"
+defaultContentType: application/cloudevents+json
+channels:
+  vault_reconciliation_events:
+    address: vault-reconciliation.events
+    description: Topic of vault-reconciliation-service
+    messages:
+      SessionOpened:
+        $ref: "#/components/messages/SessionOpened"
+      SessionClosed:
+        $ref: "#/components/messages/SessionClosed"
+    bindings:
+      kafka:
+        topic: vault-reconciliation.events
+        partitions: 3
+        topicConfiguration:
+          retention.ms: 604800000
+          cleanup.policy:
+            - delete
+        bindingVersion: 0.5.0
+operations:
+  sendSessionOpened:
+    action: send
+    channel:
+      $ref: "#/channels/vault_reconciliation_events"
+    summary: "Publish SessionOpened through the transactional outbox; consumers: MS-08"
+    messages:
+      - $ref: "#/channels/vault_reconciliation_events/messages/SessionOpened"
+  sendSessionClosed:
+    action: send
+    channel:
+      $ref: "#/channels/vault_reconciliation_events"
+    summary: "Publish SessionClosed through the transactional outbox; consumers: MS-08"
+    messages:
+      - $ref: "#/channels/vault_reconciliation_events/messages/SessionClosed"
+components:
+  messages:
+    SessionOpened:
+      name: SessionOpened
+      title: SessionOpened
+      summary: A till session was opened with cash from the vault.
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/CloudEvent"
+          - type: object
+            properties:
+              type:
+                const: ec.solidariaplus.cash.SessionOpened.v1
+              source:
+                const: /services/vault-reconciliation-service
+              dataschema:
+                const: urn:solidariaplus:schema:cash:SessionOpened:v1
+              data:
+                $ref: "#/components/schemas/SessionOpenedV1Data"
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: sessionId
+          bindingVersion: 0.5.0
+      examples:
+        - name: SessionOpened-example
+          payload:
+            specversion: "1.0"
+            id: 019393ba-3b66-779f-8df6-e7c180d4edc0
+            source: /services/vault-reconciliation-service
+            type: ec.solidariaplus.cash.SessionOpened.v1
+            subject: 01934fc2-88a4-7da0-859a-f0741a010a19
+            time: "2026-11-13T15:04:05Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:cash:SessionOpened:v1
+            correlationid: 01930817-b552-7b9b-8f25-7087128c1f33
+            data:
+              sessionId: 01934fc2-88a4-7da0-859a-f0741a010a19
+              tellerSub: s-7f3c9a1e
+              stationId: ST-01
+              openingCashCents: 10000
+              businessDate: "2026-11-13"
+              openedAt: "2026-11-13T15:04:05Z"
+    SessionClosed:
+      name: SessionClosed
+      title: SessionClosed
+      summary: A till session was closed with a count by denomination.
+      contentType: application/cloudevents+json
+      payload:
+        allOf:
+          - $ref: "#/components/schemas/CloudEvent"
+          - type: object
+            properties:
+              type:
+                const: ec.solidariaplus.cash.SessionClosed.v1
+              source:
+                const: /services/vault-reconciliation-service
+              dataschema:
+                const: urn:solidariaplus:schema:cash:SessionClosed:v1
+              data:
+                $ref: "#/components/schemas/SessionClosedV1Data"
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: sessionId
+          bindingVersion: 0.5.0
+      examples:
+        - name: SessionClosed-example
+          payload:
+            specversion: "1.0"
+            id: 0193dbfa-d300-7e91-8969-c7790093b7c9
+            source: /services/vault-reconciliation-service
+            type: ec.solidariaplus.cash.SessionClosed.v1
+            subject: 0193d6cd-1209-761a-8202-e10ef86b468c
+            time: "2026-11-13T15:04:05Z"
+            datacontenttype: application/json
+            dataschema: urn:solidariaplus:schema:cash:SessionClosed:v1
+            correlationid: 0193dab4-a2f7-7c53-8c4d-c5dc2a2e1efb
+            data:
+              sessionId: 0193d6cd-1209-761a-8202-e10ef86b468c
+              countedCashCents: 10000
+              expectedCashCents: 10000
+              differenceCents: 0
+              status: RECONCILED
+              closedAt: "2026-11-13T15:04:05Z"
+  schemas:
+    CloudEvent:
+      type: object
+      description: CloudEvents 1.0, structured mode, JSON. Consumers ignore unknown attributes and data fields.
+      required:
+        - specversion
+        - id
+        - source
+        - type
+        - subject
+        - time
+        - datacontenttype
+        - dataschema
+        - correlationid
+        - data
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+        id:
+          type: string
+          format: uuid
+          description: UUIDv7; the idempotency key of every consumer
+        source:
+          type: string
+          description: /services/<service-name>
+        type:
+          type: string
+          description: ec.solidariaplus.<context>.<Event>.v<major>
+        subject:
+          type: string
+          description: Aggregate identifier; equals the Kafka message key
+        time:
+          type: string
+          format: date-time
+          description: When the fact happened (UTC)
+        datacontenttype:
+          type: string
+          const: application/json
+        dataschema:
+          type: string
+          format: uri
+          description: urn:solidariaplus:schema:<context>:<Event>:v<major>
+        correlationid:
+          type: string
+          description: Correlation identifier propagated from the originating request
+        causationid:
+          type: string
+          description: id of the event or command that caused this one
+        traceparent:
+          type: string
+          description: W3C trace context, propagated to AWS X-Ray
+        data:
+          type: object
+    SessionOpenedV1Data:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+          description: Till session
+        tellerSub:
+          type: string
+          description: Opaque subject of the teller. Opaque subject issued by MS-17; not personal data
+        stationId:
+          type: string
+          description: Teller station
+        openingCashCents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Cash taken from the vault
+        businessDate:
+          type: string
+          format: date
+          description: Business date
+        openedAt:
+          type: string
+          format: date-time
+          description: When it was opened
+      required:
+        - sessionId
+        - tellerSub
+        - stationId
+        - openingCashCents
+        - businessDate
+        - openedAt
+    SessionClosedV1Data:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+          description: Till session
+        countedCashCents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Cash counted
+        expectedCashCents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Cash expected by MS-09
+        differenceCents:
+          type: integer
+          format: int64
+          description: Counted minus expected
+        status:
+          type: string
+          enum:
+            - RECONCILED
+            - DIFFERENCE_PENDING_ACKNOWLEDGEMENT
+          description: Reconciliation status (RF-09-05)
+        closedAt:
+          type: string
+          format: date-time
+          description: When it was closed
+      required:
+        - sessionId
+        - countedCashCents
+        - expectedCashCents
+        - differenceCents
+        - status
+        - closedAt
+  securitySchemes:
+    scram:
+      type: scramSha512
+      description: One SASL/SCRAM user per service; ACLs per KAN-2 §4.4
