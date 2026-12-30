@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   RequireAuth,
   ROLES,
@@ -18,8 +19,9 @@ import { SavingsProvider, type SavingsApis } from "./SavingsContext";
 
 export { MemberSavingsPanel } from "./MemberSavingsPanel";
 
-function SavingsSections({ shownRoles }: HomeContext) {
-  return shownRoles.includes(ROLES.member) ? <MySavingsSection /> : null;
+export interface SavingsModuleOptions {
+  /** A second action of the balance on the member home, offered by another domain. */
+  readonly balanceAction?: ReactNode;
 }
 
 function SavingsCards({ claims, shownRoles }: HomeContext) {
@@ -38,7 +40,10 @@ function SavingsCards({ claims, shownRoles }: HomeContext) {
 }
 
 /** Balances and statements of the savings accounts, and their rebuild (MS-03). */
-export function createSavingsModule(apis: SavingsApis): AppModule {
+export function createSavingsModule(
+  apis: SavingsApis,
+  { balanceAction }: SavingsModuleOptions = {},
+): AppModule {
   return {
     id: "savings",
     Provider: ({ children }) => <SavingsProvider apis={apis}>{children}</SavingsProvider>,
@@ -70,7 +75,8 @@ export function createSavingsModule(apis: SavingsApis): AppModule {
         />
       </>
     ),
-    HomeSections: SavingsSections,
+    HomeSections: ({ shownRoles }) =>
+      shownRoles.includes(ROLES.member) ? <MySavingsSection balanceAction={balanceAction} /> : null,
     HomeCards: SavingsCards,
     navItems: (claims) => [
       ...(satisfies(claims, CAN_VIEW_OWN_ACCOUNT) ? [{ label: "Mi cuenta", to: "/savings" }] : []),

@@ -87,6 +87,74 @@ const contributions = {
   },
 };
 
+const receipt = {
+  transactionId: "0193a1b2-0000-7000-8000-0000000000d1",
+  folio: "001-000008",
+  kind: "OPERATION",
+  status: "COMPLETED",
+  total: 500,
+  items: [{ purpose: "ORDINARY_CONTRIBUTION", amount: 500 }],
+  verificationCode: "9f3a5c1e07bd44a29f3a5c1e07bd44a29f3a5c1e07bd44a29f3a5c1e07bde81c",
+  recordedAt: "2026-12-29T15:00:00Z",
+};
+
+const tillSession = {
+  sessionId: "0193a1b2-0000-7000-8000-0000000000d2",
+  stationId: "ST-01",
+  businessDate: "2026-12-29",
+  openedAt: "2026-12-29T13:00:00Z",
+  openingCash: 200_000,
+  received: 41_000,
+  paidOut: 8_000,
+  reversed: 0,
+  cashOnHand: 233_000,
+  unresolved: 0,
+  singleOperationLimit: 200_000,
+};
+
+const reversal = {
+  reversalId: "0193a1b2-0000-7000-8000-0000000000d3",
+  transactionId: receipt.transactionId,
+  status: "REQUESTED",
+  reason: "El valor se digitó mal en la ventanilla",
+  failedStep: null,
+  requestedAt: "2026-12-29T16:00:00Z",
+};
+
+/** Answers one MS-08 operation, chosen by its name in the document. */
+function tellerData(query: string): object {
+  const page = (nodes: object[]) => ({ nodes, endCursor: null, hasNextPage: false });
+  const row = {
+    receipt,
+    sessionId: tillSession.sessionId,
+    memberReference: member.memberId,
+    reversal,
+  };
+  if (query.includes("MyOpenSession")) return { myOpenSession: tillSession };
+  if (query.includes("MyUnresolved")) return { myUnresolvedOperations: [] };
+  if (query.includes("query Dues")) return { outstandingDues: dues };
+  if (query.includes("mutation Record")) {
+    const name = /record(Deposit|Collection|Withdrawal)/.exec(query)?.[0] ?? "recordDeposit";
+    return { [name]: receipt };
+  }
+  if (query.includes("query Transactions")) return { transactions: page([row]) };
+  if (query.includes("query Summary")) {
+    const { sessionId, received, paidOut, reversed, unresolved } = tillSession;
+    const totals = { sessionId, received, paidOut, reversed, unresolved };
+    return { sessionCashSummary: { ...totals, net: received - paidOut, transactions: 7 } };
+  }
+  if (query.includes("AuthorizeReversal")) {
+    return { authorizeReversal: { ...reversal, status: "COMPLETED" } };
+  }
+  if (query.includes("MyReceipts")) return { myReceipts: page([receipt]) };
+  if (query.includes("query Verify")) return { verifyReceipt: true };
+  if (query.includes("IssueCode")) {
+    const expiresAt = new Date(Date.now() + 120_000).toISOString();
+    return { issueWithdrawalCode: { code: "481027", expiresAt } };
+  }
+  return { receipt };
+}
+
 async function readBody(request: IncomingMessage) {
   let body = "";
   for await (const chunk of request) body += chunk;
@@ -133,6 +201,7 @@ export async function startFakeGateway() {
         access_token: jwt({
           sub: "teller-1",
           roles: [role],
+          ...(role === "MEMBER" ? { mid: member.memberId } : {}),
           auth_time: now,
           exp: now + 600,
           sid: "s-1",
@@ -167,6 +236,11 @@ export async function startFakeGateway() {
           new RegExp(`\\b${field}\\b\\s*[({]`).test(query),
         );
         reply(response, 200, { data: Object.fromEntries(data ? [data] : []) });
+      });
+    } else if (url.pathname === "/api/cash/teller-transactions/graphql") {
+      void readBody(request).then((body) => {
+        const { query } = JSON.parse(body) as { query: string };
+        reply(response, 200, { data: tellerData(query) });
       });
     } else {
       reply(response, 404);

@@ -9,6 +9,14 @@ Unified transactional interface for teller operations: deposits, withdrawals, co
 - Contracts: `contracts/graphql/teller-transactions.graphql`, `contracts/asyncapi/teller-transactions.asyncapi.yaml`
 - Calls MS-03 (credit and debit) and MS-04 (outstanding installments) via gRPC; does not expose gRPC endpoints.
 
+## Unresolved operations
+
+An operation that MS-03 does not answer stays `UNRESOLVED` and no cash changes hands. The resolver asks
+MS-03 and closes it when the movement exists. A movement that never arrived needs the token of the
+teller: `myUnresolvedOperations` lists the caller's own ones, from any session, and
+`resendOperation(transactionId)` sends one again with the same idempotency key, without a new
+withdrawal code.
+
 ## Run locally
 
 Run every command from the repository root, in Git Bash on Windows.
@@ -109,6 +117,21 @@ curl -s http://localhost:8088/graphql -H "Authorization: Bearer $TELLER" -H 'Con
 ```
 
 The other operations are in `postman/teller-transactions.postman_collection.json`.
+
+### Web client
+
+With the services running and a till open (§4), start the web client and sign in at `http://localhost:5173`:
+
+```bash
+pnpm --filter @solidariaplus/web dev
+```
+
+- Run MS-01 without `IDENTITY_ISSUER`: the browser gets its tokens through the dev server.
+- The dev server sends `/api/cash/teller-transactions` to `TELLER_TRANSACTIONS_URL`, by default `http://localhost:8088`.
+- Staff enrol their authenticator on the first sign-in: tellers `ana.prue01`, board `daniela.prue13`.
+- The till of §4 must belong to the teller who signs in.
+
+The screens are listed in [`packages/teller-features`](../../../packages/teller-features/README.md).
 
 ### Stop
 

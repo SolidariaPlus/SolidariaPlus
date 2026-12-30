@@ -1,5 +1,6 @@
 package com.solidariaplus.tellertreasury.tellertransactions.application.command;
 
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ResendOperationUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.SavingsAccountPort;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.SessionReplicaPort;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.TransactionPort;
@@ -12,14 +13,17 @@ import com.solidariaplus.tellertreasury.tellertransactions.domain.session.Sessio
 import com.solidariaplus.tellertreasury.tellertransactions.domain.session.TillSession;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionItems;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionKind;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionOrigin;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionStatus;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /** Intent first: PENDING is committed before MS-03 is called (ADR-023). */
-public final class CashOperationRecorder {
+public final class CashOperationRecorder implements ResendOperationUseCase {
 
     record Request(
             UUID idempotencyKey, Subject teller, MemberId memberId, TransactionItems items, String authorizationNote) {}
@@ -50,12 +54,31 @@ public final class CashOperationRecorder {
 
     Transaction record(Request request, Consumer<TillSession> guard) {
         Intent intent = unitOfWork.execute(() -> intend(request, guard));
-        if (!intent.created()) {
-            return intent.transaction();
-        }
+        return intent.created() ? send(intent.transaction(), savings::record) : resend(intent.transaction());
+    }
+
+    @Override
+    public Transaction resend(TransactionId id, Subject teller) {
+        Transaction transaction = transactions
+                .findById(id)
+                .filter(t -> t.kind() == TransactionKind.OPERATION)
+                .filter(t -> t.origin().teller().equals(teller))
+                .orElseThrow(() -> new DomainException(DomainException.Code.NOT_FOUND, "No such operation"));
+        return resend(transaction);
+    }
+
+    /** Only an unanswered operation is sent again: the request carries the user token the resolver lacks. */
+    private Transaction resend(Transaction transaction) {
+        return transaction.status() == TransactionStatus.UNRESOLVED
+                ? send(transaction, movement -> SavingsMovements.resolve(savings, movement))
+                : transaction;
+    }
+
+    private Transaction send(
+            Transaction transaction, Function<SavingsAccountPort.Movement, SavingsAccountPort.Outcome> call) {
         Optional<SavingsAccountPort.Outcome> answer =
-                SavingsMovements.of(intent.transaction()).map(savings::record);
-        Transaction settled = settlement.settle(intent.transaction().id(), answer);
+                SavingsMovements.of(transaction).map(call);
+        Transaction settled = settlement.settle(transaction.id(), answer);
         answer.ifPresent(CashOperationRecorder::reportRejection);
         return settled;
     }

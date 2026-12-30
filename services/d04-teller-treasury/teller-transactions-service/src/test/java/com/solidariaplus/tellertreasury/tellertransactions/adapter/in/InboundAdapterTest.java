@@ -2,16 +2,19 @@ package com.solidariaplus.tellertreasury.tellertransactions.adapter.in;
 
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ApplyReversalReplyUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.AuthorizeReversalUseCase;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetOpenSessionUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetOutstandingDuesUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetReceiptUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.GetSessionCashSummaryUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.IssueWithdrawalCodeUseCase;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ListMyReceiptsUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ListTransactionsUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordCollectionUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordDepositUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordWithdrawalUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ReplicateSessionUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RequestReversalUseCase;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ResendOperationUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ResolveUncertainUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RevokeSessionUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.VerifyReceiptUseCase;
@@ -36,6 +39,9 @@ public abstract class InboundAdapterTest {
     public static final String TRACEPARENT = "00-" + TRACE_ID + "-00f067aa0ba902b7-01";
 
     @MockitoBean
+    protected ResendOperationUseCase resend;
+
+    @MockitoBean
     protected ResolveUncertainUseCase resolver;
 
     @MockitoBean
@@ -43,6 +49,12 @@ public abstract class InboundAdapterTest {
 
     @MockitoBean
     protected AuthorizeReversalUseCase authorizations;
+
+    @MockitoBean
+    protected ListMyReceiptsUseCase myReceipts;
+
+    @MockitoBean
+    protected GetOpenSessionUseCase openSessions;
 
     @MockitoBean
     protected GetOutstandingDuesUseCase outstanding;

@@ -18,11 +18,12 @@ import { MovementSheet } from "../savings/MovementSheet";
 import { PeriodSelector, type SelectedPeriod } from "../savings/PeriodSelector";
 import { useAccount, useStatement } from "../savings/useAccount";
 import { useRemote } from "../shared/useRemote";
+import { WithdrawButton } from "../teller/WithdrawButton";
 import { AppText } from "../ui/AppText";
 import { Notice } from "../ui/Notice";
 import { ScreenHeader } from "../ui/ScreenHeader";
 import { Skeleton } from "../ui/Skeleton";
-import { colors, fonts, space } from "../ui/theme";
+import { column, colors, fonts, space } from "../ui/theme";
 
 /** Newest first, grouped by business day. */
 function byDay(rows: readonly StatementRow[]) {
@@ -81,6 +82,7 @@ export function SavingsScreen() {
       <ScreenHeader title="Ahorros" />
       <SectionList
         testID="savings-list"
+        contentContainerStyle={column}
         sections={sections}
         keyExtractor={(row) => row.movement.movementId}
         stickySectionHeadersEnabled={false}
@@ -114,6 +116,7 @@ export function SavingsScreen() {
             {account.data && (
               <>
                 <BalanceCard account={account.data} detailed />
+                <WithdrawButton />
                 <AppText variant="title">Estado de cuenta</AppText>
                 <PeriodSelector period={period} onChange={setPeriod} />
                 <AppText variant="caption" accessibilityLiveRegion="polite">

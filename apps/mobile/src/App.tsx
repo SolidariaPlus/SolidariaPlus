@@ -6,6 +6,7 @@ import { PlusJakartaSans_700Bold } from "@expo-google-fonts/plus-jakarta-sans/70
 import { createContributionsApi, type ContributionsApi } from "@solidariaplus/contributions-api";
 import { createMemberManagementApi } from "@solidariaplus/member-api";
 import { createSavingsApi, type SavingsApi } from "@solidariaplus/savings-api";
+import { createTellerApi, type TellerApi } from "@solidariaplus/teller-api";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
@@ -20,6 +21,7 @@ import { MemberApiContext } from "./member/MemberApiContext";
 import { BalanceVisibilityProvider } from "./savings/BalanceVisibility";
 import { SavingsApiContext } from "./savings/SavingsApiContext";
 import { RootScreen } from "./screens/RootScreen";
+import { TellerApiContext } from "./teller/TellerApiContext";
 import { colors } from "./ui/theme";
 
 function createServices() {
@@ -39,6 +41,10 @@ function createServices() {
       apiEndpoint: config.apiEndpoint,
       fetch: session.client.fetch,
     }),
+    tellerApi: createTellerApi({
+      apiEndpoint: config.apiEndpoint,
+      fetch: session.client.fetch,
+    }),
   };
 }
 
@@ -47,11 +53,13 @@ export function AppProviders({
   memberApi,
   savingsApi,
   contributionsApi,
+  tellerApi,
 }: {
   readonly session: MobileSession;
   readonly memberApi: ReturnType<typeof createMemberManagementApi>;
   readonly savingsApi: SavingsApi;
   readonly contributionsApi: ContributionsApi;
+  readonly tellerApi: TellerApi;
 }) {
   return (
     <SafeAreaProvider>
@@ -59,12 +67,14 @@ export function AppProviders({
         <MemberApiContext value={memberApi}>
           <SavingsApiContext value={savingsApi}>
             <DuesApiContext value={contributionsApi}>
-              <BalanceVisibilityProvider store={balanceHiddenStore}>
-                <View style={styles.frame}>
-                  <StatusBar style="dark" />
-                  <RootScreen />
-                </View>
-              </BalanceVisibilityProvider>
+              <TellerApiContext value={tellerApi}>
+                <BalanceVisibilityProvider store={balanceHiddenStore}>
+                  <View style={styles.frame}>
+                    <StatusBar style="dark" />
+                    <RootScreen />
+                  </View>
+                </BalanceVisibilityProvider>
+              </TellerApiContext>
             </DuesApiContext>
           </SavingsApiContext>
         </MemberApiContext>

@@ -11,7 +11,7 @@ import { Notice } from "../ui/Notice";
 import { ScreenHeader } from "../ui/ScreenHeader";
 import { SignOutSheet } from "../ui/SignOutSheet";
 import { Skeleton } from "../ui/Skeleton";
-import { colors, space } from "../ui/theme";
+import { column, colors, space } from "../ui/theme";
 import { PRIVACY_NOTICE } from "./StatusScreen";
 
 export function ProfileScreen() {
@@ -67,7 +67,7 @@ export function ProfileScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: space.md, gap: space.md },
+  content: { ...column, padding: space.md, gap: space.md },
   error: { gap: space.sm },
   privacy: { textAlign: "center" },
 });

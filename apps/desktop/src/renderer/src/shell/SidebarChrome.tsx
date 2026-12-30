@@ -18,6 +18,8 @@ export function SidebarChrome({ items, roleLabels, onSignOut, children }: ShellC
         display: "grid",
         gridTemplateColumns: { xs: "208px minmax(0, 1fr)", md: "240px minmax(0, 1fr)" },
         alignItems: "start",
+        // A printed receipt carries the screen, not the menu.
+        "@media print": { display: "block" },
       }}
     >
       <Stack
@@ -32,6 +34,7 @@ export function SidebarChrome({ items, roleLabels, onSignOut, children }: ShellC
           p: 1.5,
           bgcolor: colors.surface,
           borderRight: `1px solid ${colors.borderSubtle}`,
+          "@media print": { display: "none" },
         }}
       >
         <Box sx={{ px: 1, pt: 0.5 }}>

@@ -153,6 +153,12 @@ importers:
       '@solidariaplus/savings-features':
         specifier: workspace:*
         version: link:../../packages/savings-features
+      '@solidariaplus/teller-api':
+        specifier: workspace:*
+        version: link:../../packages/teller-api
+      '@solidariaplus/teller-features':
+        specifier: workspace:*
+        version: link:../../packages/teller-features
       '@solidariaplus/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig
@@ -249,6 +255,9 @@ importers:
       '@solidariaplus/savings-api':
         specifier: workspace:*
         version: link:../../packages/savings-api
+      '@solidariaplus/teller-api':
+        specifier: workspace:*
+        version: link:../../packages/teller-api
       '@solidariaplus/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -370,6 +379,12 @@ importers:
       '@solidariaplus/savings-features':
         specifier: workspace:*
         version: link:../../packages/savings-features
+      '@solidariaplus/teller-api':
+        specifier: workspace:*
+        version: link:../../packages/teller-api
+      '@solidariaplus/teller-features':
+        specifier: workspace:*
+        version: link:../../packages/teller-features
       '@solidariaplus/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -808,6 +823,122 @@ importers:
       '@solidariaplus/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
+      '@solidariaplus/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@testing-library/dom':
+        specifier: ^10.4.2
+        version: 10.4.2
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      '@vitest/coverage-v8':
+        specifier: ^5.1.1
+        version: 5.1.1(vitest@5.1.1)
+      eslint:
+        specifier: ^10.15.0
+        version: 10.15.0(jiti@2.6.1)(supports-color@8.1.1)
+      jsdom:
+        specifier: ^31.0.1
+        version: 31.0.1
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      react-router:
+        specifier: ^8.5.3
+        version: 8.5.3(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.6)(@vitest/coverage-v8@5.1.1)(jsdom@31.0.1)(vite@8.3.8(@types/node@26.6.6)(jiti@2.6.1)(terser@5.51.4))
+
+  packages/teller-api:
+    dependencies:
+      '@solidariaplus/auth':
+        specifier: workspace:*
+        version: link:../auth
+    devDependencies:
+      '@solidariaplus/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@solidariaplus/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@vitest/coverage-v8':
+        specifier: ^5.1.1
+        version: 5.1.1(vitest@5.1.1)
+      dependency-cruiser:
+        specifier: ^18.9.0
+        version: 18.9.0
+      eslint:
+        specifier: ^10.15.0
+        version: 10.15.0(jiti@2.6.1)(supports-color@8.1.1)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.6)(@vitest/coverage-v8@5.1.1)(jsdom@31.0.1)(vite@8.3.8(@types/node@26.6.6)(jiti@2.6.1)(terser@5.51.4))
+
+  packages/teller-features:
+    dependencies:
+      '@solidariaplus/app-features':
+        specifier: workspace:*
+        version: link:../app-features
+      '@solidariaplus/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@solidariaplus/contributions-api':
+        specifier: workspace:*
+        version: link:../contributions-api
+      '@solidariaplus/member-api':
+        specifier: workspace:*
+        version: link:../member-api
+      '@solidariaplus/members-features':
+        specifier: workspace:*
+        version: link:../members-features
+      '@solidariaplus/savings-api':
+        specifier: workspace:*
+        version: link:../savings-api
+      '@solidariaplus/teller-api':
+        specifier: workspace:*
+        version: link:../teller-api
+      '@solidariaplus/ui':
+        specifier: workspace:*
+        version: link:../ui
+    devDependencies:
+      '@emotion/react':
+        specifier: ^11.14.0
+        version: 11.14.0(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1)
+      '@emotion/styled':
+        specifier: ^11.14.1
+        version: 11.14.1(@emotion/react@11.14.0(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1)
+      '@mui/material':
+        specifier: ^9.6.0
+        version: 9.6.0(@emotion/react@11.14.0(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@playwright/test':
+        specifier: ^1.48.0
+        version: 1.65.1
+      '@solidariaplus/contributions-features':
+        specifier: workspace:*
+        version: link:../contributions-features
+      '@solidariaplus/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@solidariaplus/savings-features':
+        specifier: workspace:*
+        version: link:../savings-features
       '@solidariaplus/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig

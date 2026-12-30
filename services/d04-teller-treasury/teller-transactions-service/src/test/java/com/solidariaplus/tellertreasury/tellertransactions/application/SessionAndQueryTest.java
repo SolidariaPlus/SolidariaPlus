@@ -1,5 +1,6 @@
 package com.solidariaplus.tellertreasury.tellertransactions.application;
 
+import static com.solidariaplus.tellertreasury.tellertransactions.application.TellerWorld.BOARD;
 import static com.solidariaplus.tellertreasury.tellertransactions.application.TellerWorld.MEMBER;
 import static com.solidariaplus.tellertreasury.tellertransactions.application.TellerWorld.TELLER;
 import static com.solidariaplus.tellertreasury.tellertransactions.application.TellerWorld.collection;
@@ -8,18 +9,25 @@ import static com.solidariaplus.tellertreasury.tellertransactions.domain.transac
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordCollectionUseCase;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordWithdrawalUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RevokeSessionUseCase.Command;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.SavingsAccountPort;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.TransactionPort.Filter;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.DomainException;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.MemberId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.MoneyCents;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.SessionId;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.Subject;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.member.Viewer;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.member.ViewerRole;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.receipt.Folio;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.session.TillSession;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.TransactionKind;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.withdrawal.WithdrawalAuthorization;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -95,6 +103,91 @@ class SessionAndQueryTest {
                 .isInstanceOf(DomainException.class);
         assertThatThrownBy(() -> world.listing.list(filter, 0, null, teller)).isInstanceOf(DomainException.class);
         assertThatThrownBy(() -> world.summaries.summary(SessionId.random())).isInstanceOf(DomainException.class);
+    }
+
+    @Test
+    void listsOnlyTheUnansweredOperationsOfTheTeller() {
+        world.openSession(0);
+        world.collections.record(collection(item(SAVINGS_DEPOSIT, 100)));
+        world.answer = new SavingsAccountPort.Outcome.NoAnswer();
+        Transaction unanswered = world.collections.record(collection(item(SAVINGS_DEPOSIT, 50)));
+
+        var mine = world.listing.unresolvedOf(TellerWorld.TELLER, teller);
+
+        assertThat(mine).extracting(row -> row.transaction().id()).containsExactly(unanswered.id());
+        assertThat(mine.getFirst().memberReference()).startsWith("****");
+        assertThat(world.listing.unresolvedOf(new Subject("teller-2"), teller)).isEmpty();
+    }
+
+    @Test
+    void theOpenSessionReportsTheCashOnHand() {
+        TillSession session = world.openSession(10_000);
+        world.collections.record(collection(item(SAVINGS_DEPOSIT, 5_000)));
+        world.withdrawals.record(withdrawal(2_000));
+        world.answer = new SavingsAccountPort.Outcome.NoAnswer();
+        world.withdrawals.record(withdrawal(1_000));
+
+        var open = world.summaries.open(TELLER).orElseThrow();
+
+        assertThat(open.session().id()).isEqualTo(session.id());
+        assertThat(open.cashOnHand()).isEqualTo(new MoneyCents(12_000));
+        assertThat(open.summary().unresolved()).isEqualTo(1);
+        assertThat(open.singleOperationLimit()).isEqualTo(new MoneyCents(50_000));
+    }
+
+    @Test
+    void aTellerWithoutAnOpenSessionHasNone() {
+        assertThat(world.summaries.open(TELLER)).isEmpty();
+    }
+
+    @Test
+    void aMemberSeesOnlyTheirOwnReceiptsNewestFirst() {
+        world.openSession(10_000);
+        Transaction first = world.collections.record(collection(item(SAVINGS_DEPOSIT, 100)));
+        var other = new MemberId(UUID.randomUUID());
+        world.collections.record(new RecordCollectionUseCase.Command(
+                UUID.randomUUID(), TELLER, other, new MoneyCents(10), List.of(item(SAVINGS_DEPOSIT, 10))));
+        var reversal = world.requestReversal.request(first.id(), "Wrong amount", TELLER);
+        world.authorizeReversal.authorize(reversal.id(), BOARD);
+        world.answer = new SavingsAccountPort.Outcome.NoAnswer();
+        world.collections.record(collection(item(SAVINGS_DEPOSIT, 5)));
+
+        var mine = world.receipts.receipts(MEMBER, 20, null);
+
+        assertThat(mine.rows())
+                .extracting(Transaction::kind)
+                .containsExactly(TransactionKind.REVERSAL, TransactionKind.OPERATION);
+        assertThat(mine.rows().getLast().id()).isEqualTo(first.id());
+        assertThat(mine.hasNextPage()).isFalse();
+    }
+
+    @Test
+    void receiptPagesFollowTheCursor() {
+        world.openSession(0);
+        Transaction older = world.collections.record(collection(item(SAVINGS_DEPOSIT, 100)));
+        Transaction newer = world.collections.record(collection(item(SAVINGS_DEPOSIT, 50)));
+
+        var first = world.receipts.receipts(MEMBER, 1, null);
+        var second = world.receipts.receipts(MEMBER, 1, first.endCursor());
+
+        assertThat(first.rows()).extracting(Transaction::id).containsExactly(newer.id());
+        assertThat(first.hasNextPage()).isTrue();
+        assertThat(second.rows()).extracting(Transaction::id).containsExactly(older.id());
+        assertThat(second.hasNextPage()).isFalse();
+        for (int size : new int[] {0, 101}) {
+            assertThatThrownBy(() -> world.receipts.receipts(MEMBER, size, null))
+                    .extracting("code")
+                    .isEqualTo(DomainException.Code.VALIDATION_FAILED);
+        }
+    }
+
+    private static RecordWithdrawalUseCase.Command withdrawal(long amount) {
+        return new RecordWithdrawalUseCase.Command(
+                UUID.randomUUID(),
+                TELLER,
+                MEMBER,
+                new MoneyCents(amount),
+                WithdrawalAuthorization.of(null, "The member has no app"));
     }
 
     @Test

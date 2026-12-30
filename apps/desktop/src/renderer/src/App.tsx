@@ -14,6 +14,8 @@ import { createMemberManagementApi } from "@solidariaplus/member-api";
 import { combineMemberPanels, createMembersModule } from "@solidariaplus/members-features";
 import { createSavingsApi } from "@solidariaplus/savings-api";
 import { createSavingsModule, MemberSavingsPanel } from "@solidariaplus/savings-features";
+import { createTellerApi } from "@solidariaplus/teller-api";
+import { createTellerModule, WithdrawBalanceButton } from "@solidariaplus/teller-features";
 import { SESSION_DURATION_ASIDE, StatusScreen } from "@solidariaplus/ui";
 import type { DesktopBridge, DesktopConfig } from "@shared/ipc";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -103,9 +105,12 @@ function Session({
       apiEndpoint: savingsApiEndpoint,
       fetch: client.fetch,
     });
+    // So does MS-08.
+    const tellerApi = createTellerApi({ apiEndpoint: savingsApiEndpoint, fetch: client.fetch });
     return [
-      createSavingsModule({ savingsApi, memberApi }),
+      createSavingsModule({ savingsApi, memberApi }, { balanceAction: <WithdrawBalanceButton /> }),
       createContributionsModule({ contributionsApi, memberApi }),
+      createTellerModule({ tellerApi, memberApi, savingsApi }),
       createMembersModule(memberApi, { MemberPanel: MemberPanels }),
       createIdentityModule(
         createIdentityAccessApi({ baseUrl: client.config.issuer, fetch: client.fetch }),

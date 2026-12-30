@@ -62,10 +62,18 @@ public class JdbcSessionReplicaAdapter implements SessionReplicaPort {
     }
 
     @Override
+    public Optional<TillSession> findOpenByTeller(Subject teller) {
+        return openByTeller(teller, "");
+    }
+
+    @Override
     public Optional<TillSession> lockOpenByTeller(Subject teller) {
-        return jdbc.sql(SELECT + """
-                        WHERE teller_sub = :teller AND status = 'OPEN' ORDER BY opened_at DESC LIMIT 1 FOR UPDATE
-                        """)
+        return openByTeller(teller, " FOR UPDATE");
+    }
+
+    private Optional<TillSession> openByTeller(Subject teller, String lock) {
+        return jdbc.sql(SELECT + "WHERE teller_sub = :teller AND status = 'OPEN' ORDER BY opened_at DESC LIMIT 1"
+                        + lock)
                 .param("teller", teller.value())
                 .query(JdbcSessionReplicaAdapter::session)
                 .optional();

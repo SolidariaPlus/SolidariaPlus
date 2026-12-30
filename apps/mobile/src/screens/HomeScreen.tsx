@@ -18,6 +18,8 @@ import { MovementRow } from "../savings/MovementRow";
 import { MovementSheet } from "../savings/MovementSheet";
 import { useAccount, useStatement } from "../savings/useAccount";
 import { useRemote } from "../shared/useRemote";
+import { LastReceipt, useLastReceipt } from "../teller/LastReceipt";
+import { WithdrawButton } from "../teller/WithdrawButton";
 import { AppText } from "../ui/AppText";
 import { BrandLogo } from "../ui/BrandLogo";
 import { Button } from "../ui/Button";
@@ -26,7 +28,7 @@ import { Icon } from "../ui/Icon";
 import { Notice } from "../ui/Notice";
 import { ScreenHeader } from "../ui/ScreenHeader";
 import { Skeleton } from "../ui/Skeleton";
-import { colors, radii, space, TOUCH_TARGET } from "../ui/theme";
+import { column, colors, radii, space, TOUCH_TARGET } from "../ui/theme";
 import type { TabNavigation } from "./tabs";
 
 const RECENT = 3;
@@ -114,12 +116,14 @@ export function HomeScreen() {
   const [month] = useState(() => presetPeriods()[0]);
   const statement = useStatement(account.data?.accountId, month);
   const dues = useMyDues();
+  const lastReceipt = useLastReceipt();
 
   const refresh = () => {
     member.reload();
     account.reload();
     statement.reload();
     dues.reload();
+    lastReceipt.reload();
   };
 
   return (
@@ -145,7 +149,9 @@ export function HomeScreen() {
         {account.data ? (
           <>
             <BalanceCard account={account.data} />
+            <WithdrawButton />
             <DuesSummaryCard dues={dues} />
+            <LastReceipt last={lastReceipt} />
             <RecentMovements
               account={account.data}
               statement={statement}
@@ -175,7 +181,7 @@ export function HomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: space.md, gap: space.lg },
+  content: { ...column, padding: space.md, gap: space.lg },
   section: { gap: space.sm },
   list: {
     backgroundColor: colors.surface,

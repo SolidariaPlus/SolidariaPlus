@@ -4,6 +4,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.L
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.ReversalPort;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.output.TransactionPort;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.DomainException;
+import com.solidariaplus.tellertreasury.tellertransactions.domain.Subject;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.member.Viewer;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.transaction.Transaction;
 import java.util.List;
@@ -34,6 +35,13 @@ public final class ListTransactionsService implements ListTransactionsUseCase {
                 ? null
                 : rows.getLast().transaction().id().value().toString();
         return new Page(rows, endCursor, found.size() > first);
+    }
+
+    @Override
+    public List<Row> unresolvedOf(Subject teller, Viewer viewer) {
+        return transactions.findUnresolvedOf(teller, MAX_PAGE_SIZE).stream()
+                .map(t -> row(t, viewer))
+                .toList();
     }
 
     private Row row(Transaction transaction, Viewer viewer) {

@@ -7,6 +7,7 @@ import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.R
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordDepositUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RecordWithdrawalUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.RequestReversalUseCase;
+import com.solidariaplus.tellertreasury.tellertransactions.application.port.in.ResendOperationUseCase;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.MemberId;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.MoneyCents;
 import com.solidariaplus.tellertreasury.tellertransactions.domain.ReversalId;
@@ -41,6 +42,7 @@ public class TellerMutationController {
     private final RecordDepositUseCase deposits;
     private final RecordCollectionUseCase collections;
     private final RecordWithdrawalUseCase withdrawals;
+    private final ResendOperationUseCase resend;
     private final IssueWithdrawalCodeUseCase codes;
     private final RequestReversalUseCase requests;
     private final AuthorizeReversalUseCase authorizations;
@@ -49,12 +51,14 @@ public class TellerMutationController {
             RecordDepositUseCase deposits,
             RecordCollectionUseCase collections,
             RecordWithdrawalUseCase withdrawals,
+            ResendOperationUseCase resend,
             IssueWithdrawalCodeUseCase codes,
             RequestReversalUseCase requests,
             AuthorizeReversalUseCase authorizations) {
         this.deposits = deposits;
         this.collections = collections;
         this.withdrawals = withdrawals;
+        this.resend = resend;
         this.codes = codes;
         this.requests = requests;
         this.authorizations = authorizations;
@@ -81,6 +85,12 @@ public class TellerMutationController {
                 new MemberId(input.memberId()),
                 new MoneyCents(input.amount()),
                 WithdrawalAuthorization.of(input.withdrawalCode(), input.attestation()))));
+    }
+
+    @MutationMapping
+    @PreAuthorize("hasRole('TELLER')")
+    public Views.Receipt resendOperation(@Argument UUID transactionId, @AuthenticationPrincipal Jwt jwt) {
+        return Views.settled(resend.resend(new TransactionId(transactionId), Caller.subject(jwt)));
     }
 
     @MutationMapping

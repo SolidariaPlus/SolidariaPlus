@@ -2,7 +2,8 @@
 
 Electron client for Windows with the same screens as the web client (KAN-78). It signs in inside the
 application and reaches MS-17 (identity access), MS-01 (member management), MS-03 (core
-savings) and MS-04 (interest and contributions) through the API Gateways of each environment. The only release artifact is a Windows x64 installer (`.exe`).
+savings), MS-04 (interest and contributions) and MS-08 (teller transactions) through the API Gateways
+of each environment. The only release artifact is a Windows x64 installer (`.exe`).
 
 ## Structure
 
@@ -26,6 +27,11 @@ reads their balance and statement, staff look up any account and the board rebui
 Dues and interest come from [`packages/contributions-features`](../../packages/contributions-features/README.md),
 the same screens as the web: a member reads their dues, the teller and the board look up any member, the board
 sets the rate and issues extraordinary dues, and the accountant reconciles the interest of a month.
+
+The teller window comes from [`packages/teller-features`](../../packages/teller-features/README.md):
+the teller takes deposits, collects dues, pays withdrawals and asks for reversals, the board authorizes
+them, and a member takes a withdrawal code and reads their receipts. Receipts print through the
+Windows dialog, without the side menu.
 
 ## Desktop layout
 
@@ -57,9 +63,10 @@ No qa or prod URL is committed, because it belongs to the AWS account. The pipel
 `PUBLIC_ORIGIN` variable of the `qa` or `production` GitHub environment (`gh variable set PUBLIC_ORIGIN
 --env qa --body <invoke URL>`); a local build sets `SOLIDARIA_PUBLIC_ORIGIN` itself.
 
-MS-03 and MS-04 run in account slot A2 behind its own HTTP API. Set `SAVINGS_ORIGIN` in the same GitHub
+MS-03, MS-04 and MS-08 run in account slot A2 behind its own HTTP API. Set `SAVINGS_ORIGIN` in the same GitHub
 environment to that invoke URL (`SOLIDARIA_SAVINGS_ORIGIN` in a local build) to call it directly. Without
-it the calls go to `PUBLIC_ORIGIN`, which works only where its HTTP API forwards `/api/savings` to A2
+it the calls go to `PUBLIC_ORIGIN`, which works only where its HTTP API forwards `/api/savings` and
+`/api/cash` to A2
 (`remote_apis` in `infra/terraform/envs/<env>/a1`): set in QA, not yet in Production.
 
 ## Development
@@ -71,7 +78,8 @@ pnpm --filter @solidariaplus/desktop exec install-electron   # once
 pnpm --filter @solidariaplus/desktop dev
 ```
 
-`dev` needs the local environment: MS-17, MS-01, MS-03 (for savings), MS-04 (for dues and interest) and `pnpm --filter @solidariaplus/web dev`, whose
+`dev` needs the local environment: MS-17, MS-01, MS-03 (for savings), MS-04 (for dues and interest),
+MS-08 (for the teller window) and `pnpm --filter @solidariaplus/web dev`, whose
 proxy plays the role of the gateway (MS-01 only accepts tokens issued by `localhost:5173/auth`).
 
 To develop against QA instead, without any local service:
@@ -113,7 +121,7 @@ B only changes `src/main/auth/`.
 - **Tokens stay in the main process.** The renderer only receives the claims. The refresh token is
   encrypted with `safeStorage` (Windows DPAPI) in the user data folder; the access token is in memory.
 - **API calls** go through one IPC channel with an allow-list (`api-forwarder.ts`): the GraphQL
-  endpoints of MS-01, MS-03 and MS-04 and the two staff operations of MS-17. A new endpoint must be added there.
+  endpoints of MS-01, MS-03, MS-04 and MS-08 and the two staff operations of MS-17. A new endpoint must be added there.
 - **Renderer:** `contextIsolation`, `sandbox`, no Node integration, CSP `connect-src 'self'`, no
   navigation away; external links open in the system browser over HTTPS.
 - **One instance only**, because two would rotate the same refresh token and MS-17 would revoke it.

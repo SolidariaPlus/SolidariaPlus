@@ -1,7 +1,14 @@
 import { ContributionsApiError } from "@solidariaplus/contributions-api";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AppProviders } from "./App";
-import { fakeDuesApi, fakeMemberApi, fakeSavingsApi, fakeSession, memberDues } from "./test/fakes";
+import {
+  fakeDuesApi,
+  fakeMemberApi,
+  fakeSavingsApi,
+  fakeSession,
+  fakeTellerApi,
+  memberDues,
+} from "./test/fakes";
 
 jest.mock(
   "react-native-safe-area-context",
@@ -27,6 +34,7 @@ async function renderApp(contributionsApi = fakeDuesApi()) {
       memberApi={fakeMemberApi()}
       savingsApi={fakeSavingsApi()}
       contributionsApi={contributionsApi}
+      tellerApi={fakeTellerApi()}
     />,
   );
   return contributionsApi;
