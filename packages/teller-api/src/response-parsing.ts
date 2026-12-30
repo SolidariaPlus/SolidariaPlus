@@ -108,6 +108,8 @@ function parsePage<T>(value: unknown, item: (entry: Json) => T): Page<T> {
 
 export const parseTransactionPage = (value: unknown) => parsePage(value, parseTransaction);
 
+export const parseTransactions = (value: unknown) => list(value, parseTransaction);
+
 export const parseReceiptPage = (value: unknown) => parsePage(value, parseReceipt);
 
 export function parseOpenSession(value: unknown): OpenSession {

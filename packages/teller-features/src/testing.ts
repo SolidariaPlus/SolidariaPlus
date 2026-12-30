@@ -81,6 +81,8 @@ export function createFakeTellerApi() {
     recordCollection: vi.fn<TellerApi["recordCollection"]>(async () => receiptFor()),
     recordWithdrawal: vi.fn<TellerApi["recordWithdrawal"]>(async () => receiptFor()),
     listTransactions: vi.fn<TellerApi["listTransactions"]>(async () => pageOf([transactionFor()])),
+    listMyUnresolvedOperations: vi.fn<TellerApi["listMyUnresolvedOperations"]>(async () => []),
+    resendOperation: vi.fn<TellerApi["resendOperation"]>(async () => receiptFor()),
     getSessionCashSummary: vi.fn<TellerApi["getSessionCashSummary"]>(async (sessionId) => ({
       sessionId,
       received: 41_000,

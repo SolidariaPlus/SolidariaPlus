@@ -4,7 +4,7 @@ import { TellerApiError } from "@solidariaplus/teller-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeApis, plain, renderAs } from "./test-render";
-import { sessionFor } from "./testing";
+import { receiptFor, sessionFor, transactionFor } from "./testing";
 
 afterEach(() => {
   cleanup();
@@ -427,5 +427,66 @@ describe("unknown outcome", () => {
     await atTheWindow();
 
     expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+});
+
+describe("unresolved operations of the teller", () => {
+  const unanswered = transactionFor({
+    receipt: receiptFor({ folio: undefined, status: "UNRESOLVED", verificationCode: undefined }),
+  });
+
+  function withUnanswered() {
+    const apis = fakeApis();
+    apis.tellerApi.listMyUnresolvedOperations.mockResolvedValue([unanswered]);
+    return apis;
+  }
+
+  const panel = () => screen.findByRole("region", { name: "Operaciones sin resolver" });
+
+  it("are listed with their member and total", async () => {
+    await atTheWindow(withUnanswered());
+
+    const text = plain((await panel()).textContent);
+    expect(text).toContain("Cobro de cuotas · socio ****0001");
+    expect(text).toContain("$35,00");
+  });
+
+  it("are not shown when there is none", async () => {
+    const { tellerApi } = await atTheWindow();
+
+    await waitFor(() => expect(tellerApi.listMyUnresolvedOperations).toHaveBeenCalled());
+    expect(screen.queryByRole("region", { name: "Operaciones sin resolver" })).toBeNull();
+  });
+
+  it("give their receipt when they are sent again", async () => {
+    const { tellerApi } = await atTheWindow(withUnanswered());
+    await panel();
+
+    click("Consultar de nuevo");
+
+    expect(await screen.findByRole("region", { name: "Comprobante 001-000008" })).toBeTruthy();
+    expect(tellerApi.resendOperation).toHaveBeenCalledWith(unanswered.receipt.transactionId);
+  });
+
+  it("say why and are read again when the resend fails", async () => {
+    const apis = withUnanswered();
+    apis.tellerApi.resendOperation.mockRejectedValue(
+      new TellerApiError("TELLER_OPERATION_UNRESOLVED"),
+    );
+    await atTheWindow(apis);
+    await panel();
+
+    click("Consultar de nuevo");
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    await waitFor(() => expect(apis.tellerApi.listMyUnresolvedOperations).toHaveBeenCalledTimes(2));
+  });
+
+  it("can be sent again after the till was closed", async () => {
+    const apis = withUnanswered();
+    apis.tellerApi.getMyOpenSession.mockResolvedValue(undefined);
+    renderAs("TELLER", "/cash-window", apis);
+
+    expect(await panel()).toBeTruthy();
   });
 });
