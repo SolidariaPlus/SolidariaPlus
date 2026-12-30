@@ -3,6 +3,8 @@
   "globalDependencies": [
     "contracts/**",
     "build-logic/**",
+    "!build-logic/**/.gradle/**",
+    "!build-logic/**/.kotlin/**",
     "config/checkstyle/**",
     "gradle/**",
     "libs/**",

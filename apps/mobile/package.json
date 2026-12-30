@@ -9,6 +9,7 @@
     "ios": "expo run:ios",
     "lint": "eslint .",
     "apk:key": "node scripts/create-signing-key.mjs",
+    "apk:local": "node scripts/build-apk.mjs local",
     "apk:prod": "node scripts/build-apk.mjs prod",
     "apk:qa": "node scripts/build-apk.mjs qa",
     "typecheck": "tsc --noEmit",
