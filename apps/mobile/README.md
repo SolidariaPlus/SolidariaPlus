@@ -2,10 +2,11 @@
 
 Android app for members, built with Expo and React Native. Staff accounts get "access denied".
 
-Four tabs: **Inicio** (available balance, dues to pay, latest movements), **Ahorros** (account
-statement by period, movement detail), **Cuotas** (unpaid dues, arrears, due detail) and **Perfil**
-(membership, certificate, sign-out). Savings and dues are read-only: deposits, withdrawals and due
-payments happen at the teller window. Amounts can be hidden.
+Five tabs: **Inicio** (available balance, withdrawal code, dues to pay, last receipt, latest movements), **Ahorros** (account
+statement by period, movement detail), **Cuotas** (unpaid dues, arrears, due detail), **Recibos** (receipts
+of the window, checked against the association) and **Perfil** (membership, certificate, sign-out).
+Money moves only at the teller window: for a withdrawal the member shows a 6-digit code that lasts
+2 minutes and is never stored. Amounts can be hidden. From 600 dp wide the tabs become a side rail.
 
 - **Auth:** OAuth 2.0 Authorization Code + PKCE against MS-17, in a browser tab.
   Client `solidaria-mobile`, redirect `ec.solidariaplus.mobile:/oauth2/callback`.
@@ -28,12 +29,13 @@ apps/mobile/
     ├── savings/      # balance, statement and movement detail (MS-03)
     ├── screens/      # app screens and tabs
     ├── shared/       # data loading
+    ├── teller/       # receipts and withdrawal code (MS-08)
     ├── test/         # test fakes
     └── ui/           # shared components and theme
 ```
 
 Shared packages: `@solidariaplus/auth`, `@solidariaplus/member-api`, `@solidariaplus/savings-api`,
-`@solidariaplus/contributions-api`.
+`@solidariaplus/contributions-api`, `@solidariaplus/teller-api`.
 
 ## Requirements
 
@@ -53,7 +55,8 @@ adb devices
 
 Start the backend and the web client first ([`apps/web/README.md`](../web/README.md)). The savings
 screens also need `core-savings-service` (8083) and the dues screens
-`interest-and-contributions-service` (8084), reached through the same Vite proxy.
+`interest-and-contributions-service` (8084). Receipts and withdrawal codes need
+`teller-transactions-service` (8088). All are reached through the same Vite proxy.
 
 `adb reverse` connects over IPv4, so start the web client with:
 

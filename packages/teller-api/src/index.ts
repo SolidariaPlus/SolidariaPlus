@@ -4,6 +4,9 @@ export { outcomeUnknown, TellerApiError, tellerErrorMessage } from "./errors.js"
 export type * from "./models.js";
 export {
   operationLabel,
+  paysOut,
+  secondsUntil,
+  WITHDRAWAL_CODE_SECONDS,
   PURPOSE_LABELS,
   REVERSAL_STATUS_LABELS,
   TRANSACTION_STATUS_LABELS,

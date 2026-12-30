@@ -1,7 +1,8 @@
 import { AuthError, type FetchLike } from "@solidariaplus/auth";
 import { describe, expect, it, vi } from "vitest";
+import type { Receipt } from "./models.js";
 import { outcomeUnknown, TellerApiError, tellerErrorMessage } from "./errors.js";
-import { operationLabel } from "./presentation.js";
+import { operationLabel, paysOut, secondsUntil, WITHDRAWAL_CODE_SECONDS } from "./presentation.js";
 import { createTellerApi } from "./teller-api.js";
 
 const receipt = {
@@ -344,5 +345,32 @@ describe("unresolved operations", () => {
 
     await expect(api.resendOperation("t-1")).resolves.toMatchObject({ folio: "001-000001" });
     expect(sent()["variables"]).toEqual({ transactionId: "t-1" });
+  });
+});
+
+describe("shared presentation", () => {
+  const withdrawal: Receipt = {
+    transactionId: "t-2",
+    folio: "001-000002",
+    kind: "OPERATION",
+    status: "COMPLETED",
+    total: 500,
+    items: [{ purpose: "SAVINGS_WITHDRAWAL", amount: 500 }],
+    verificationCode: "abc",
+    recordedAt: new Date(),
+  };
+
+  it("knows which receipts take money out", () => {
+    expect(paysOut(withdrawal)).toBe(true);
+    expect(paysOut({ ...withdrawal, kind: "REVERSAL" })).toBe(false);
+  });
+
+  it("counts the seconds of a code between zero and its life", () => {
+    const now = Date.parse("2026-12-29T15:00:00Z");
+
+    expect(secondsUntil(new Date(now + 30_400), now)).toBe(31);
+    expect(secondsUntil(new Date(now + 900_000), now)).toBe(WITHDRAWAL_CODE_SECONDS);
+    expect(secondsUntil(new Date(now - 1), now)).toBe(0);
+    expect(secondsUntil(undefined, now)).toBe(0);
   });
 });

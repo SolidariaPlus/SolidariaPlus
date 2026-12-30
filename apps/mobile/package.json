@@ -26,6 +26,7 @@
     "@solidariaplus/contributions-api": "workspace:*",
     "@solidariaplus/member-api": "workspace:*",
     "@solidariaplus/savings-api": "workspace:*",
+    "@solidariaplus/teller-api": "workspace:*",
     "@solidariaplus/ui": "workspace:*",
     "expo": "~58.1.1",
     "expo-build-properties": "~58.0.12",

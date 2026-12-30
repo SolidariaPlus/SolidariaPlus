@@ -33,3 +33,18 @@ export function operationLabel({ kind, items }: Receipt): string {
   if (deposit && items.length === 1) return "Depósito";
   return deposit ? "Cobro y depósito" : "Cobro de cuotas";
 }
+
+/** A withdrawal leaves the account of the member; its reversal returns the money. */
+export function paysOut({ kind, items }: Receipt): boolean {
+  return kind !== "REVERSAL" && items.some((item) => item.purpose === "SAVINGS_WITHDRAWAL");
+}
+
+/** How long a withdrawal code lives (RF-08-03). */
+export const WITHDRAWAL_CODE_SECONDS = 120;
+
+/** Whole seconds left of a code, never more than its life: the clocks may differ. */
+export function secondsUntil(expiresAt: Date | undefined, now: number): number {
+  if (!expiresAt) return 0;
+  const left = Math.ceil((expiresAt.getTime() - now) / 1000);
+  return Math.min(WITHDRAWAL_CODE_SECONDS, Math.max(0, left));
+}

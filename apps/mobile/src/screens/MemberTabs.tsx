@@ -1,12 +1,13 @@
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { DefaultTheme, NavigationContainer } from "@react-navigation/native";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../ui/Icon";
-import { colors, fonts, space } from "../ui/theme";
+import { colors, EXPANDED_WIDTH, fonts, space } from "../ui/theme";
 import { DuesScreen } from "./DuesScreen";
 import { HomeScreen } from "./HomeScreen";
 import { ProfileScreen } from "./ProfileScreen";
+import { ReceiptsScreen } from "./ReceiptsScreen";
 import { SavingsScreen } from "./SavingsScreen";
 import type { TabList } from "./tabs";
 
@@ -36,6 +37,8 @@ const tabIcon =
 /** The back button of Android returns to the first tab before leaving the app. */
 export function MemberTabs() {
   const insets = useSafeAreaInsets();
+  // Tablets and unfolded phones get a rail; phones keep the bar at the bottom.
+  const rail = useWindowDimensions().width >= EXPANDED_WIDTH;
   return (
     <NavigationContainer theme={THEME}>
       <Tab.Navigator
@@ -44,7 +47,12 @@ export function MemberTabs() {
           tabBarActiveTintColor: colors.info,
           tabBarInactiveTintColor: colors.textMuted,
           tabBarLabelStyle: styles.label,
-          tabBarStyle: { height: 72 + insets.bottom, paddingTop: space.sm },
+          tabBarPosition: rail ? "left" : "bottom",
+          tabBarVariant: rail ? "material" : "uikit",
+          tabBarLabelPosition: "below-icon",
+          tabBarStyle: rail
+            ? { paddingTop: insets.top + space.sm }
+            : { height: 72 + insets.bottom, paddingTop: space.sm },
           tabBarIconStyle: styles.icon,
         }}
       >
@@ -70,6 +78,17 @@ export function MemberTabs() {
           options={{
             tabBarIcon: tabIcon("receipt-text", "receipt-text-outline"),
             tabBarButtonTestID: "tab-cuotas",
+          }}
+        />
+        <Tab.Screen
+          name="Comprobantes"
+          component={ReceiptsScreen}
+          options={{
+            tabBarIcon: tabIcon("file-document", "file-document-outline"),
+            // Five destinations share a narrow bar.
+            tabBarLabel: "Recibos",
+            tabBarAccessibilityLabel: "Comprobantes",
+            tabBarButtonTestID: "tab-comprobantes",
           }}
         />
         <Tab.Screen

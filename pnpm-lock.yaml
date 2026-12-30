@@ -255,6 +255,9 @@ importers:
       '@solidariaplus/savings-api':
         specifier: workspace:*
         version: link:../../packages/savings-api
+      '@solidariaplus/teller-api':
+        specifier: workspace:*
+        version: link:../../packages/teller-api
       '@solidariaplus/ui':
         specifier: workspace:*
         version: link:../../packages/ui

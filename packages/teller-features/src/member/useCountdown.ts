@@ -1,7 +1,8 @@
+import { secondsUntil } from "@solidariaplus/teller-api";
 import { useCallback, useSyncExternalStore } from "react";
 
-/** Seconds left until {@code expiresAt}, never more than {@code totalSeconds}. */
-export function useCountdown(expiresAt: Date | undefined, totalSeconds = 120): number {
+/** Seconds left of a withdrawal code, updated while the page is open. */
+export function useCountdown(expiresAt: Date | undefined): number {
   const subscribe = useCallback(
     (tick: () => void) => {
       if (!expiresAt) return () => {};
@@ -10,9 +11,5 @@ export function useCountdown(expiresAt: Date | undefined, totalSeconds = 120): n
     },
     [expiresAt],
   );
-  return useSyncExternalStore(subscribe, () => {
-    if (!expiresAt) return 0;
-    const left = Math.ceil((expiresAt.getTime() - Date.now()) / 1000);
-    return Math.min(totalSeconds, Math.max(0, left));
-  });
+  return useSyncExternalStore(subscribe, () => secondsUntil(expiresAt, Date.now()));
 }

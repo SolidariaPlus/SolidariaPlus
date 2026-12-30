@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, radii, space } from "./theme";
+import { colors, CONTENT_WIDTH, radii, space } from "./theme";
 
 /** Modal sheet that the back button and a tap outside both close. */
 export function BottomSheet({
@@ -30,6 +30,9 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: "flex-end" },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(15, 23, 42, 0.5)" },
   sheet: {
+    width: "100%",
+    maxWidth: CONTENT_WIDTH,
+    alignSelf: "center",
     maxHeight: "90%",
     backgroundColor: colors.surface,
     borderTopLeftRadius: radii.card,

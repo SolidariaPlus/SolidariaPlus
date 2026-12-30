@@ -11,7 +11,7 @@ import { Card } from "../ui/Card";
 import { Icon } from "../ui/Icon";
 import { ScreenHeader } from "../ui/ScreenHeader";
 import { Skeleton } from "../ui/Skeleton";
-import { colors, fonts, space, TOUCH_TARGET } from "../ui/theme";
+import { column, colors, fonts, space, TOUCH_TARGET } from "../ui/theme";
 
 function Total({ cents }: { readonly cents: number }) {
   const { hidden, toggle, amount } = useBalanceVisibility();
@@ -54,6 +54,7 @@ export function DuesScreen() {
       <ScreenHeader title="Cuotas" />
       <FlatList
         testID="dues-list"
+        contentContainerStyle={column}
         data={data?.dues ?? []}
         keyExtractor={(due) => due.dueId}
         refreshControl={
