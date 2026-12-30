@@ -1,5 +1,6 @@
 import { AuthError, type FetchLike } from "@solidariaplus/auth";
 import { describe, expect, it, vi } from "vitest";
+import type { Receipt } from "./models.js";
 import { outcomeUnknown, TellerApiError, tellerErrorMessage } from "./errors.js";
 import { operationLabel, paysOut, secondsUntil, WITHDRAWAL_CODE_SECONDS } from "./presentation.js";
 import { createTellerApi } from "./teller-api.js";
@@ -348,12 +349,20 @@ describe("unresolved operations", () => {
 });
 
 describe("shared presentation", () => {
-  const items = [{ purpose: "SAVINGS_WITHDRAWAL", amount: 500 }] as const;
-  const base = { ...receipt, items, recordedAt: new Date(), verificationCode: "abc" } as const;
+  const withdrawal: Receipt = {
+    transactionId: "t-2",
+    folio: "001-000002",
+    kind: "OPERATION",
+    status: "COMPLETED",
+    total: 500,
+    items: [{ purpose: "SAVINGS_WITHDRAWAL", amount: 500 }],
+    verificationCode: "abc",
+    recordedAt: new Date(),
+  };
 
   it("knows which receipts take money out", () => {
-    expect(paysOut({ ...base, kind: "OPERATION" })).toBe(true);
-    expect(paysOut({ ...base, kind: "REVERSAL" })).toBe(false);
+    expect(paysOut(withdrawal)).toBe(true);
+    expect(paysOut({ ...withdrawal, kind: "REVERSAL" })).toBe(false);
   });
 
   it("counts the seconds of a code between zero and its life", () => {
