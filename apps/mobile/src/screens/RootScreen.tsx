@@ -99,7 +99,7 @@ export function RootScreen() {
         <StatusScreen
           tone="info"
           title="Tu caja en el teléfono"
-          description="Consulta tu saldo, tus movimientos, tus cuotas, tu membresía y tu certificado."
+          description="Consulta tu saldo, tus movimientos, tus cuotas, tus comprobantes, tu membresía y tu certificado."
           actionLabel="Iniciar sesión"
           onAction={start}
           hint={FIRST_TIME}

@@ -1,14 +1,17 @@
 import { Box, Button, LinearProgress, Stack, Typography } from "@mui/material";
 import { PageTitle, useRemote } from "@solidariaplus/app-features";
 import { formatCents } from "@solidariaplus/savings-api";
-import { TellerApiError, tellerErrorMessage, type WithdrawalCode } from "@solidariaplus/teller-api";
+import {
+  TellerApiError,
+  tellerErrorMessage,
+  WITHDRAWAL_CODE_SECONDS,
+  type WithdrawalCode,
+} from "@solidariaplus/teller-api";
 import { NoticeBanner, SurfaceCard } from "@solidariaplus/ui";
 import { colors, fontFamilies, radii } from "@solidariaplus/ui/tokens";
 import { useCallback, useState, type ReactNode } from "react";
 import { useTellerApis } from "../TellerContext";
 import { useCountdown } from "./useCountdown";
-
-const CODE_SECONDS = 120;
 
 const STEPS = [
   "Cuando estés frente al cajero, genera el código.",
@@ -22,7 +25,7 @@ export function WithdrawPage() {
   const [code, setCode] = useState<WithdrawalCode>();
   const [error, setError] = useState<unknown>();
   const [pending, setPending] = useState(false);
-  const secondsLeft = useCountdown(code?.expiresAt, CODE_SECONDS);
+  const secondsLeft = useCountdown(code?.expiresAt);
 
   const generate = () => {
     setPending(true);
@@ -180,7 +183,7 @@ function ActiveCode({
         </Typography>
         <LinearProgress
           variant="determinate"
-          value={(secondsLeft / CODE_SECONDS) * 100}
+          value={(secondsLeft / WITHDRAWAL_CODE_SECONDS) * 100}
           aria-label="Tiempo restante del código"
           sx={{ alignSelf: "stretch" }}
         />

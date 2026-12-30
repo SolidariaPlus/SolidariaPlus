@@ -6,6 +6,15 @@ export { colors, radii };
 /** 4/8 dp rhythm. */
 export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 } as const;
 
+/** Widest a column of content gets on tablets and unfolded phones. */
+export const CONTENT_WIDTH = 640;
+
+/** Spread into the scroll content of a screen. */
+export const column = { width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center" } as const;
+
+/** From this width Material 3 moves the navigation to the side. */
+export const EXPANDED_WIDTH = 600;
+
 /** Minimum Android touch target. */
 export const TOUCH_TARGET = 48;
 

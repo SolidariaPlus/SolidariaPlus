@@ -4,6 +4,7 @@ export type TabList = {
   Inicio: undefined;
   Ahorros: undefined;
   Cuotas: undefined;
+  Comprobantes: undefined;
   Perfil: undefined;
 };
 

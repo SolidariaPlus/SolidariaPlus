@@ -10,6 +10,7 @@ import {
   fakeMemberApi,
   fakeSavingsApi,
   fakeSession,
+  fakeTellerApi,
   member,
   offline,
   savingsAccount,
@@ -44,6 +45,7 @@ async function renderApp(
       memberApi={memberApi}
       savingsApi={savingsApi}
       contributionsApi={contributionsApi}
+      tellerApi={fakeTellerApi()}
     />,
   );
   return { session, memberApi, savingsApi, contributionsApi };

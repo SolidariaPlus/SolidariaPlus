@@ -2,6 +2,7 @@ import { AuthError, type AuthClaims, type AuthClient } from "@solidariaplus/auth
 import type { ContributionsApi, MemberDues } from "@solidariaplus/contributions-api";
 import type { Member, MemberManagementApi } from "@solidariaplus/member-api";
 import type { Movement, SavingsAccount, SavingsApi } from "@solidariaplus/savings-api";
+import type { Receipt, TellerApi } from "@solidariaplus/teller-api";
 import type { MobileSession } from "../auth/create-session";
 
 export function claims(roles: string[] = ["MEMBER"]): AuthClaims {
@@ -149,4 +150,41 @@ export function fakeDuesApi(api: Partial<ContributionsApi> = {}) {
     getMyDues: jest.fn(async () => memberDues()),
     ...api,
   } as unknown as jest.Mocked<ContributionsApi>;
+}
+
+export function receipt(overrides: Partial<Receipt> = {}): Receipt {
+  return {
+    transactionId: "transaction-1",
+    folio: "001-000008",
+    kind: "OPERATION",
+    status: "COMPLETED",
+    total: 3500,
+    items: [{ purpose: "ORDINARY_CONTRIBUTION", amount: 3500 }],
+    verificationCode: "9f3a5c1e",
+    recordedAt: new Date("2026-03-12T15:00:00Z"),
+    ...overrides,
+  };
+}
+
+const WITHDRAWAL = receipt({
+  transactionId: "transaction-2",
+  folio: "001-000009",
+  total: 8000,
+  items: [{ purpose: "SAVINGS_WITHDRAWAL", amount: 8000 }],
+});
+
+export function fakeTellerApi(api: Partial<TellerApi> = {}) {
+  return {
+    listMyReceipts: jest.fn(async () => ({
+      nodes: [WITHDRAWAL, receipt()],
+      endCursor: undefined,
+      hasNextPage: false,
+    })),
+    verifyReceipt: jest.fn(async () => true),
+    issueWithdrawalCode: jest.fn(async () => ({
+      code: "481027",
+      expiresAt: new Date(Date.now() + 120_000),
+    })),
+    ...api,
+  } as unknown as jest.Mocked<TellerApi>;
 }
