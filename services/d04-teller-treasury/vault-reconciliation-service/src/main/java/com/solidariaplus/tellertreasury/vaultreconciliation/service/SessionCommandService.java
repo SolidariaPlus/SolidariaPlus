@@ -6,6 +6,7 @@ import com.solidariaplus.tellertreasury.vaultreconciliation.model.MovementReason
 import com.solidariaplus.tellertreasury.vaultreconciliation.model.SessionStatus;
 import com.solidariaplus.tellertreasury.vaultreconciliation.model.TillSession;
 import com.solidariaplus.tellertreasury.vaultreconciliation.model.Vault;
+import com.solidariaplus.tellertreasury.vaultreconciliation.repository.OpeningAuthorizationRepository;
 import com.solidariaplus.tellertreasury.vaultreconciliation.repository.SessionDifferenceRepository;
 import com.solidariaplus.tellertreasury.vaultreconciliation.repository.TillSessionRepository;
 import com.solidariaplus.tellertreasury.vaultreconciliation.repository.VaultMovementRepository;
@@ -30,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SessionCommandService {
 
     private static final Logger LOG = LoggerFactory.getLogger(SessionCommandService.class);
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Guayaquil");
+    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Guayaquil");
     private static final int MAX_STATION_LENGTH = 20;
 
     private final VaultRepository vaults;
@@ -38,6 +39,7 @@ public class SessionCommandService {
     private final TillSessionRepository sessions;
     private final SessionDifferenceRepository differences;
     private final OutboxService outbox;
+    private final OpeningAuthorizationRepository authorizations;
     private final Clock clock;
     private final ApplicationEventPublisher notices;
 
@@ -47,6 +49,7 @@ public class SessionCommandService {
             TillSessionRepository sessions,
             SessionDifferenceRepository differences,
             OutboxService outbox,
+            OpeningAuthorizationRepository authorizations,
             Clock clock,
             ApplicationEventPublisher notices) {
         this.vaults = vaults;
@@ -54,6 +57,7 @@ public class SessionCommandService {
         this.sessions = sessions;
         this.differences = differences;
         this.outbox = outbox;
+        this.authorizations = authorizations;
         this.clock = clock;
         this.notices = notices;
     }
@@ -68,11 +72,13 @@ public class SessionCommandService {
             throw new BusinessRuleException(
                     BusinessRuleException.Code.SESSION_ALREADY_OPEN, "The teller already has an open session");
         }
+        UUID authorization = authorizationToOpen(teller);
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, BUSINESS_ZONE);
         TillSession session = TillSession.open(teller, stationId.strip(), count, today, now);
         movements.save(vault.move(
                 -session.openingCashCents(), MovementReason.SESSION_OPENED, session.sessionId(), today, now));
+        session.authorizedBy(authorization);
         sessions.save(session);
 
         Map<String, Object> data = new LinkedHashMap<>();
@@ -97,7 +103,9 @@ public class SessionCommandService {
         session.close(count, justification, now).ifPresent(difference -> {
             differences.save(difference);
             notices.publishEvent(SessionNotice.toBoard(
-                    "sessionDifference", sessionId, Map.of("difference", session.differenceCents())));
+                    "sessionDifference",
+                    sessionId,
+                    Map.of("differenceId", difference.differenceId(), "difference", session.differenceCents())));
         });
         movements.save(lockVault()
                 .move(
@@ -116,6 +124,19 @@ public class SessionCommandService {
         data.put("closedAt", now.toString());
         outbox.append("SessionClosed", sessionId, data);
         return session;
+    }
+
+    /** Null when nothing is pending; otherwise an authorization given after the difference (RF-09-10). */
+    private UUID authorizationToOpen(String teller) {
+        return sessions.findFirstByTellerSubAndStatusOrderByClosedAtDesc(
+                        teller, SessionStatus.DIFFERENCE_PENDING_ACKNOWLEDGEMENT)
+                .map(pending -> authorizations
+                        .findUnused(teller, pending.closedAt())
+                        .orElseThrow(() -> new BusinessRuleException(
+                                BusinessRuleException.Code.OPENING_AUTHORIZATION_REQUIRED,
+                                "A difference is pending: the Board must authorize the opening"))
+                        .authorizationId())
+                .orElse(null);
     }
 
     private void reconcile(TillSession session, long tellerWindowNet) {
