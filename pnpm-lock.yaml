@@ -1038,6 +1038,8 @@ importers:
 
   services/d04-teller-treasury/teller-transactions-service: {}
 
+  services/d04-teller-treasury/vault-reconciliation-service: {}
+
 packages:
 
   2g@1.0.1:

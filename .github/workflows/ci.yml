@@ -78,7 +78,6 @@ jobs:
               - *shared
               - contracts/**
             load:
-              - *shared
               - tests/load/**
             backend:
               - *shared
@@ -172,7 +171,8 @@ jobs:
             all+=("$dir")
           done
           changed=$(git diff --name-only "$BASE" HEAD)
-          shared='^(\.github/workflows/ci\.yml|\.tool-versions|build-logic/|gradle/|libs/|scripts/|config/checkstyle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradlew)'
+          # A change to this file alone runs no service tests.
+          shared='^(\.tool-versions|build-logic/|gradle/|libs/|scripts/|config/checkstyle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradlew)'
           affected=()
           if grep -Eq "$shared" <<< "$changed"; then
             affected=("${all[@]}")
@@ -200,6 +200,12 @@ jobs:
           if grep -Eq '^services/d04-teller-treasury/teller-transactions-service/|^contracts/(graphql/teller-transactions\.graphql|asyncapi/teller-transactions\.asyncapi\.yaml|proto/core_savings\.proto|proto/solidariaplus/(deposits/contributions|loans/portfolio)/)' <<< "$changed"; then
             if [[ " $projects " != *" :teller-transactions-service "* ]]; then
               projects="${projects:+$projects }:teller-transactions-service"
+            fi
+          fi
+          # MS-09 is tested while its chart is still disabled.
+          if grep -Eq '^services/d04-teller-treasury/vault-reconciliation-service/|^contracts/(graphql/vault-reconciliation\.graphql|asyncapi/vault-reconciliation\.asyncapi\.yaml)' <<< "$changed"; then
+            if [[ " $projects " != *" :vault-reconciliation-service "* ]]; then
+              projects="${projects:+$projects }:vault-reconciliation-service"
             fi
           fi
           echo "services=$services" >> "$GITHUB_OUTPUT"
@@ -252,9 +258,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The Gradle services have their own backend jobs; their thin package.json must not run here.
       - name: Lint, typecheck and build
-        run: pnpm exec turbo run lint typecheck build --affected --filter='!@solidariaplus/desktop' --filter='!@solidariaplus/core-savings-service' --filter='!@solidariaplus/interest-and-contributions-service' --filter='!@solidariaplus/teller-transactions-service'
+        run: pnpm exec turbo run lint typecheck build --affected --filter='!@solidariaplus/desktop' --filter='!@solidariaplus/core-savings-service' --filter='!@solidariaplus/interest-and-contributions-service' --filter='!@solidariaplus/teller-transactions-service' --filter='!@solidariaplus/vault-reconciliation-service'
       - name: Unit tests with coverage
-        run: pnpm exec turbo run test --affected --filter='!@solidariaplus/desktop' --filter='!@solidariaplus/core-savings-service' --filter='!@solidariaplus/interest-and-contributions-service' --filter='!@solidariaplus/teller-transactions-service' -- --coverage
+        run: pnpm exec turbo run test --affected --filter='!@solidariaplus/desktop' --filter='!@solidariaplus/core-savings-service' --filter='!@solidariaplus/interest-and-contributions-service' --filter='!@solidariaplus/teller-transactions-service' --filter='!@solidariaplus/vault-reconciliation-service' -- --coverage
       # The desktop client has its own Windows workflow (desktop-ci.yml). The web end-to-end tests run
       # only when the web or one of its dependencies changed.
       - name: Web end-to-end tests (fake gateway)
@@ -490,7 +496,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build affected savings Turbo packages
         # One Gradle build at a time: two of them on the same workspace collide while generating the gRPC code.
-        run: pnpm exec turbo run build --affected --concurrency=1 --filter=@solidariaplus/core-savings-service --filter=@solidariaplus/interest-and-contributions-service --filter=@solidariaplus/teller-transactions-service
+        run: pnpm exec turbo run build --affected --concurrency=1 --filter=@solidariaplus/core-savings-service --filter=@solidariaplus/interest-and-contributions-service --filter=@solidariaplus/teller-transactions-service --filter=@solidariaplus/vault-reconciliation-service
 
   # Run by name in every project that has them; unit-tests is skipped when only contracts/ changed.
   contract-tests:

@@ -8,7 +8,7 @@
 ## Desarrollo local
 
 ```bash
-./gradlew :vault-reconciliation-service:bootRun   # levantar el servicio
+./gradlew :vault-reconciliation-service:bootRun --args='--spring.profiles.active=local'   # con compose.yaml arriba
 ./gradlew :vault-reconciliation-service:test      # tests + reporte JaCoCo
 ./gradlew :vault-reconciliation-service:bootJar   # build/libs/app.jar
 ```

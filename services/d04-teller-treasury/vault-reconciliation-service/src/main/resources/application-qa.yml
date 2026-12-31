@@ -1,0 +1,14 @@
+# QA, account A2 (profile group: qa -> aws).
+spring:
+  config:
+    import:
+      - aws-secretsmanager:/solidaria/qa/vault-reconciliation-service/db?prefix=db.
+      - aws-secretsmanager:/solidaria/qa/vault-reconciliation-service/cache?prefix=cache.
+      - aws-parameterstore:/solidaria/qa/vault-reconciliation-service/cache/?prefix=cache.
+      - aws-secretsmanager:/solidaria/qa/kafka/users/vault-reconciliation-service?prefix=kafka.
+      - aws-parameterstore:/solidaria/qa/vault-reconciliation-service/kafka/?prefix=kafka.
+      - aws-parameterstore:/solidaria/qa/vault-reconciliation-service/identity/?prefix=identity.
+      - aws-parameterstore:/solidaria/qa/pki/?prefix=pki.
+  flyway:
+    # QA also loads the synthetic data
+    locations: classpath:db/migration,classpath:db/seed
