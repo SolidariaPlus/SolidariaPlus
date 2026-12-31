@@ -24,31 +24,22 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.kafka.KafkaContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("integration")
 @SpringBootTest
 @AutoConfigureMockMvc
-class SessionApiIntegrationTest extends IntegrationTest {
+class SessionApiIntegrationTest extends KafkaIntegrationTest {
 
     private static final String FIELDS =
             "sessionId status openingCash expectedCash countedCash difference stationId tellerSub";
-
-    @ServiceConnection
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.0");
-
-    static {
-        KAFKA.start();
-    }
 
     @Autowired
     private MockMvc mockMvc;

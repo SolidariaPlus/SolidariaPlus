@@ -11,6 +11,28 @@ import org.junit.jupiter.api.Test;
 
 class SessionRulesTest {
 
+    @Test
+    void addsTheCashReceivedAndSubtractsTheCashPaidOut() {
+        TillSession session =
+                TillSession.open("teller", "ST-01", count(100, 10), LocalDate.of(2026, 11, 13), Instant.EPOCH);
+
+        session.apply(500);
+        session.apply(-200);
+
+        assertThat(session.expectedCashCents()).isEqualTo(1_300);
+    }
+
+    @Test
+    void takesTheFigureOfTheTellerWindowOnlyWhenItDiverges() {
+        TillSession session =
+                TillSession.open("teller", "ST-01", count(100, 10), LocalDate.of(2026, 11, 13), Instant.EPOCH);
+        session.apply(500);
+
+        assertThat(session.reconcileWith(500)).isFalse();
+        assertThat(session.reconcileWith(700)).isTrue();
+        assertThat(session.expectedCashCents()).isEqualTo(1_700);
+    }
+
     private static final Instant NOW = Instant.parse("2026-12-31T15:00:00Z");
     private static final LocalDate TODAY = LocalDate.parse("2026-12-31");
 

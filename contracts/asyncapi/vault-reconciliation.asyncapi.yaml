@@ -3,7 +3,12 @@ asyncapi: 3.1.0
 info:
   title: vault-reconciliation-service events
   version: 1.0.0
-  description: Events published by MS-09 vault-reconciliation-service (D-04).
+  description: |
+    Events published and consumed by MS-09 vault-reconciliation-service (D-04).
+
+    Live messages are not Kafka events: clients open a WebSocket on /api/cash/vault-reconciliation/ws, send
+    {"type":"authenticate","token":"<access token>"} and receive JSON messages: expectedCash (teller),
+    cashDivergence and sessionDifference (Board), each with its sessionId.
 servers:
   kafka:
     host: ${KAFKA_BOOTSTRAP_SERVERS}
@@ -30,7 +35,20 @@ channels:
           cleanup.policy:
             - delete
         bindingVersion: 0.5.0
+  teller_transactions_events:
+    address: teller-transactions.events
+    description: Topic of teller-transactions-service (MS-08), which owns the contract
+    messages:
+      CashTransactionRecorded:
+        $ref: "#/components/messages/CashTransactionRecorded"
 operations:
+  receiveCashTransactionRecorded:
+    action: receive
+    channel:
+      $ref: "#/channels/teller_transactions_events"
+    summary: "Updates the expected cash of the open session; other event types of the topic are ignored"
+    messages:
+      - $ref: "#/channels/teller_transactions_events/messages/CashTransactionRecorded"
   sendSessionOpened:
     action: send
     channel:
@@ -47,6 +65,32 @@ operations:
       - $ref: "#/channels/vault_reconciliation_events/messages/SessionClosed"
 components:
   messages:
+    CashTransactionRecorded:
+      name: CashTransactionRecorded
+      title: CashTransactionRecorded
+      summary: Cash received or paid out at the window. Only the fields MS-09 reads.
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [specversion, id, source, type, data]
+        properties:
+          type:
+            const: ec.solidariaplus.cash.CashTransactionRecorded.v1
+          data:
+            type: object
+            required: [sessionId, direction, totalCents]
+            properties:
+              sessionId:
+                type: string
+                format: uuid
+              direction:
+                type: string
+                enum: [IN, OUT]
+                description: A reversal arrives with the direction already inverted
+              totalCents:
+                type: integer
+                format: int64
+                minimum: 0
     SessionOpened:
       name: SessionOpened
       title: SessionOpened

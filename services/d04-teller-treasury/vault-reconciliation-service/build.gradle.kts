@@ -16,6 +16,7 @@ dependencies {
     implementation(libs.flyway.database.postgresql)
     implementation(libs.postgresql)
     implementation(libs.spring.boot.starter.kafka)
+    implementation("org.springframework.boot:spring-boot-starter-websocket")
     implementation(libs.spring.boot.starter.data.redis)
     implementation(libs.spring.cloud.aws.starter.secrets.manager)
     implementation(libs.spring.cloud.aws.starter.parameter.store)

@@ -33,3 +33,9 @@ spring:
   graphql:
     graphiql:
       enabled: true
+
+solidaria:
+  vault:
+    websocket:
+      # The web app reaches the service through the Vite proxy
+      allowed-origins: http://localhost:*

@@ -14,4 +14,7 @@ public interface TillSessionRepository extends JpaRepository<TillSession, UUID> 
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<TillSession> findBySessionIdAndTellerSub(UUID sessionId, String tellerSub);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<TillSession> findBySessionId(UUID sessionId);
 }

@@ -3,6 +3,7 @@ package com.solidariaplus.tellertreasury.vaultreconciliation.web;
 import com.solidariaplus.tellertreasury.vaultreconciliation.model.CashCount;
 import com.solidariaplus.tellertreasury.vaultreconciliation.model.SessionStatus;
 import com.solidariaplus.tellertreasury.vaultreconciliation.model.TillSession;
+import com.solidariaplus.tellertreasury.vaultreconciliation.service.SessionClosingService;
 import com.solidariaplus.tellertreasury.vaultreconciliation.service.SessionCommandService;
 import com.solidariaplus.tellertreasury.vaultreconciliation.service.SessionQueryService;
 import java.security.Principal;
@@ -16,6 +17,8 @@ import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Controller;
 
 /** Till of the teller who signs the request. */
@@ -24,10 +27,13 @@ import org.springframework.stereotype.Controller;
 public class SessionController {
 
     private final SessionCommandService commands;
+    private final SessionClosingService closing;
     private final SessionQueryService queries;
 
-    public SessionController(SessionCommandService commands, SessionQueryService queries) {
+    public SessionController(
+            SessionCommandService commands, SessionClosingService closing, SessionQueryService queries) {
         this.commands = commands;
+        this.closing = closing;
         this.queries = queries;
     }
 
@@ -81,7 +87,8 @@ public class SessionController {
             @Argument UUID sessionId,
             @Argument List<CashCount.Line> count,
             @Argument String justification,
-            Principal principal) {
-        return TillSessionView.of(commands.close(principal.getName(), sessionId, CashCount.of(count), justification));
+            @AuthenticationPrincipal Jwt jwt) {
+        return TillSessionView.of(
+                closing.close(jwt.getSubject(), sessionId, CashCount.of(count), justification, jwt.getTokenValue()));
     }
 }

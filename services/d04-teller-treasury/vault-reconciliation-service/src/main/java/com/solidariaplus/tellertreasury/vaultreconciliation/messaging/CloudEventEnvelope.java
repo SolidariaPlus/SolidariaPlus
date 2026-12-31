@@ -38,6 +38,14 @@ record CloudEventEnvelope(UUID id, String type, JsonNode data) {
         return UUID.fromString(requiredText(field));
     }
 
+    long requiredCents(String field) {
+        JsonNode value = data.path(field);
+        if (!value.isIntegralNumber() || value.asLong() < 0) {
+            throw new IllegalArgumentException("Not an amount in cents: " + field);
+        }
+        return value.asLong();
+    }
+
     Instant requiredInstant(String field) {
         try {
             return OffsetDateTime.parse(requiredText(field)).toInstant();

@@ -8,7 +8,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @TestPropertySource(
         properties = {
             "spring.flyway.locations=classpath:db/migration,classpath:db/seed",
-            "spring.kafka.listener.auto-startup=false"
+            "spring.kafka.listener.auto-startup=false",
+            // Nothing listens there: a test that needs MS-08 starts its own fake
+            "solidaria.vault.teller-transactions.url=http://localhost:1/graphql"
         })
 abstract class IntegrationTest {
 

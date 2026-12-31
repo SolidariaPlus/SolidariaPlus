@@ -83,6 +83,10 @@ solidaria:
     jwk-set-uri: ${SOLIDARIA_SECURITY_JWK_SET_URI:http://localhost:8097/auth/oauth2/jwks}
     audience: solidaria-api
   vault:
+    websocket:
+      path: /ws
+    teller-transactions:
+      url: ${TELLER_TRANSACTIONS_URL:http://localhost:8088/graphql}
     cache:
       # The only keys that the Valkey user of the service may touch
       key-prefix: ${cache.keyPrefix:vr:}
