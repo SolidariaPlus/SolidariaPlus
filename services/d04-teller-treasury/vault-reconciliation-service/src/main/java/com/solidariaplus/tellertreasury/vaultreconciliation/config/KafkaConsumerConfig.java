@@ -29,7 +29,13 @@ public class KafkaConsumerConfig {
     }
 
     /** One retry after each interval, then stop. */
-    record IntervalsBackOff(long[] intervalsMs) implements BackOff {
+    static final class IntervalsBackOff implements BackOff {
+
+        private final long[] intervalsMs;
+
+        IntervalsBackOff(long[] intervalsMs) {
+            this.intervalsMs = intervalsMs.clone();
+        }
 
         @Override
         public BackOffExecution start() {
