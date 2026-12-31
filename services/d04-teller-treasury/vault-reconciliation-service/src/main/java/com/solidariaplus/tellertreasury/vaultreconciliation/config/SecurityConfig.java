@@ -2,6 +2,7 @@ package com.solidariaplus.tellertreasury.vaultreconciliation.config;
 
 import com.solidariaplus.security.SolidariaJwtAuthenticationConverter;
 import com.solidariaplus.tellertreasury.vaultreconciliation.service.RevokedSessions;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -9,6 +10,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CsrfFilter;
 
 @Configuration
 @EnableMethodSecurity
@@ -19,8 +21,7 @@ public class SecurityConfig {
             HttpSecurity http, SolidariaJwtAuthenticationConverter converter, RevokedSessions revokedSessions)
             throws Exception {
         http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                // bearer tokens only, no cookies
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf.requireCsrfProtectionMatcher(SecurityConfig::isUnsafeCookieRequest))
                 .authorizeHttpRequests(requests -> requests.requestMatchers(
                                 "/actuator/health/**", "/actuator/info", "/actuator/prometheus")
                         .permitAll()
@@ -30,5 +31,9 @@ public class SecurityConfig {
                         resourceServer -> resourceServer.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                 .addFilterAfter(new SessionRevocationFilter(revokedSessions), BearerTokenAuthenticationFilter.class);
         return http.build();
+    }
+
+    private static boolean isUnsafeCookieRequest(HttpServletRequest request) {
+        return CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request) && request.getCookies() != null;
     }
 }

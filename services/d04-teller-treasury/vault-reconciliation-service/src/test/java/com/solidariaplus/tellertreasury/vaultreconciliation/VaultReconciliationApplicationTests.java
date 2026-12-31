@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,5 +35,15 @@ class VaultReconciliationApplicationTests {
     void rejectsAnonymousApiCalls() throws Exception {
         mockMvc.perform(post("/graphql").contentType("application/json").content("{\"query\":\"{__typename}\"}"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    /** A browser attaches cookies by itself, so such a request needs a CSRF token. */
+    @Test
+    void rejectsACookieRequestWithoutCsrfToken() throws Exception {
+        mockMvc.perform(post("/graphql")
+                        .cookie(new Cookie("session", "forged"))
+                        .contentType("application/json")
+                        .content("{\"query\":\"{__typename}\"}"))
+                .andExpect(status().isForbidden());
     }
 }
