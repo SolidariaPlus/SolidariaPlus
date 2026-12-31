@@ -2,14 +2,8 @@ package com.solidariaplus.tellertreasury.vaultreconciliation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-import com.solidariaplus.tellertreasury.vaultreconciliation.service.RevokedSessions;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -19,58 +13,10 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
-@Tag("integration")
-@SpringBootTest
-@AutoConfigureMockMvc
-class SessionApiIntegrationTest extends KafkaIntegrationTest {
-
-    private static final String FIELDS =
-            "sessionId status openingCash expectedCash countedCash difference stationId tellerSub";
-
-    @Autowired
-    private MockMvc mockMvc;
-
-    @Autowired
-    private JdbcClient jdbc;
-
-    @Autowired
-    private JsonMapper mapper;
-
-    @MockitoBean
-    private JwtDecoder jwtDecoder;
-
-    @MockitoBean
-    private RevokedSessions revokedSessions;
-
-    /** A token is "subject.ROLE". */
-    @BeforeEach
-    void stubs() {
-        when(jwtDecoder.decode(any())).thenAnswer(call -> {
-            String[] parts = call.<String>getArgument(0).split("[.]");
-            return Jwt.withTokenValue(call.getArgument(0))
-                    .header("alg", "none")
-                    .subject(parts[0])
-                    .claim("roles", List.of(parts[1]))
-                    .claim("sid", "session-" + parts[0])
-                    .issuedAt(Instant.now())
-                    .expiresAt(Instant.now().plusSeconds(600))
-                    .build();
-        });
-    }
+class SessionApiIntegrationTest extends GraphQlApiTest {
 
     @Test
     void opensASessionWithCashFromTheVault() throws Exception {
@@ -214,50 +160,6 @@ class SessionApiIntegrationTest extends KafkaIntegrationTest {
             });
         }
         return found;
-    }
-
-    private JsonNode open(String teller, String count) throws Exception {
-        return graphql(
-                teller + ".TELLER",
-                "mutation { openSession(stationId: \"ST-01\", count: [" + count + "]) { " + FIELDS + " } }");
-    }
-
-    private JsonNode close(String teller, JsonNode session, String count, String justification) throws Exception {
-        String reason = justification == null ? "" : ", justification: \"" + justification + "\"";
-        return graphql(
-                teller + ".TELLER",
-                "mutation { closeSession(sessionId: \"" + id(session) + "\", count: [" + count + "]" + reason + ") { "
-                        + FIELDS + " } }");
-    }
-
-    private JsonNode current(String teller) throws Exception {
-        return graphql(teller + ".TELLER", "{ currentSession { " + FIELDS + " } }")
-                .path("data")
-                .path("currentSession");
-    }
-
-    private JsonNode graphql(String token, String query) throws Exception {
-        var started = mockMvc.perform(post("/graphql")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType("application/json")
-                        .content(mapper.writeValueAsString(Map.of("query", query))))
-                .andReturn();
-        var finished = started.getRequest().isAsyncStarted()
-                ? mockMvc.perform(asyncDispatch(started)).andReturn()
-                : started;
-        return mapper.readTree(finished.getResponse().getContentAsString());
-    }
-
-    private static String code(JsonNode answer) {
-        return answer.path("errors").path(0).path("extensions").path("code").asString();
-    }
-
-    private static UUID id(JsonNode session) {
-        return UUID.fromString(session.path("sessionId").asString());
-    }
-
-    private long vaultBalance() {
-        return jdbc.sql("SELECT balance_cents FROM vaults").query(Long.class).single();
     }
 
     private List<Long> movements(JsonNode session, String reason) {

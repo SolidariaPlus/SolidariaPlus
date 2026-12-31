@@ -25,6 +25,9 @@ public class SessionDifference {
 
     private long amountCents;
     private String justification;
+    private String acknowledgedBySub;
+    private Instant acknowledgedAt;
+    private String note;
 
     protected SessionDifference() {}
 
@@ -34,6 +37,41 @@ public class SessionDifference {
         this.type = differenceCents < 0 ? DifferenceType.SHORTAGE : DifferenceType.OVERAGE;
         this.amountCents = Math.abs(differenceCents);
         this.justification = justification;
+    }
+
+    /** By the Board, and never by the teller of the session (RF-09-05). */
+    public void acknowledge(String boardSub, String tellerSub, String note, Instant now) {
+        if (acknowledgedAt != null) {
+            throw new BusinessRuleException(
+                    BusinessRuleException.Code.ALREADY_RESOLVED, "The difference is already acknowledged");
+        }
+        if (boardSub.equals(tellerSub)) {
+            throw new BusinessRuleException(
+                    BusinessRuleException.Code.SAME_PERSON_NOT_ALLOWED, "Another person must acknowledge it");
+        }
+        acknowledgedBySub = boardSub;
+        acknowledgedAt = now;
+        this.note = note;
+    }
+
+    public UUID differenceId() {
+        return differenceId;
+    }
+
+    public UUID sessionId() {
+        return sessionId;
+    }
+
+    public String justification() {
+        return justification;
+    }
+
+    public Instant acknowledgedAt() {
+        return acknowledgedAt;
+    }
+
+    public String note() {
+        return note;
     }
 
     public DifferenceType type() {

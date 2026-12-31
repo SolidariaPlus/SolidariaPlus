@@ -10,6 +10,9 @@ public class BusinessRuleException extends RuntimeException {
         SESSION_NOT_OPEN,
         JUSTIFICATION_REQUIRED,
         NOT_FOUND,
+        SAME_PERSON_NOT_ALLOWED,
+        ALREADY_RESOLVED,
+        OPENING_AUTHORIZATION_REQUIRED,
         VALIDATION_FAILED
     }
 

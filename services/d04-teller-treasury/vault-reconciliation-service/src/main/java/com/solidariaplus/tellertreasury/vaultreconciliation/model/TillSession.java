@@ -35,6 +35,7 @@ public class TillSession {
     private Long countedCashCents;
     private Long tellerWindowSummaryCents;
     private boolean divergence;
+    private UUID openingAuthorizationId;
     private Long differenceCents;
     private Instant openedAt;
     private Instant closedAt;
@@ -58,6 +59,15 @@ public class TillSession {
         session.openedAt = now;
         session.record(CountPhase.OPENING, count);
         return session;
+    }
+
+    /** The authorization of the Board that let the teller open with a pending difference. */
+    public void authorizedBy(UUID authorizationId) {
+        openingAuthorizationId = authorizationId;
+    }
+
+    public void acknowledgeDifference() {
+        status = SessionStatus.ACKNOWLEDGED;
     }
 
     /** Cash received (positive) or paid out (negative) at the window. */
