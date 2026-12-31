@@ -2,23 +2,56 @@
 # Errors: the GraphQL errors array, with extensions.code.
 # Public path: /api/cash/vault-reconciliation/graphql
 
-"""UUIDv7 in canonical text form."""
+"""
+UUIDv7 in canonical text form.
+"""
 scalar UUID
-"""Instant in UTC, ISO-8601 (2026-11-13T15:04:05Z)."""
+"""
+Instant in UTC, ISO-8601 (2026-11-13T15:04:05Z).
+"""
 scalar DateTime
-"""Business date, ISO-8601 (2026-11-13), America/Guayaquil."""
+"""
+Business date, ISO-8601 (2026-11-13), America/Guayaquil.
+"""
 scalar Date
-"""Amount in US dollar cents, 64-bit integer; never a float."""
+"""
+Amount in US dollar cents, 64-bit integer; never a float.
+"""
 scalar Cents
 
-enum SessionStatus { OPEN RECONCILED DIFFERENCE_PENDING_ACKNOWLEDGEMENT ACKNOWLEDGED }
-enum DifferenceType { SHORTAGE OVERAGE }
-enum MovementReason { SESSION_OPENED SESSION_CLOSED ADJUSTMENT_IN ADJUSTMENT_OUT }
-enum AdjustmentDirection { IN OUT }
-enum AdjustmentStatus { REQUESTED AUTHORIZED }
-enum AlarmType { VAULT_OPENED_OUTSIDE_OPERATION PANIC_BUTTON }
+enum SessionStatus {
+  OPEN
+  RECONCILED
+  DIFFERENCE_PENDING_ACKNOWLEDGEMENT
+  ACKNOWLEDGED
+}
+enum DifferenceType {
+  SHORTAGE
+  OVERAGE
+}
+enum MovementReason {
+  SESSION_OPENED
+  SESSION_CLOSED
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+}
+enum AdjustmentDirection {
+  IN
+  OUT
+}
+enum AdjustmentStatus {
+  REQUESTED
+  AUTHORIZED
+}
+enum AlarmType {
+  VAULT_OPENED_OUTSIDE_OPERATION
+  PANIC_BUTTON
+}
 
-input DenominationCountInput { valueCents: Cents! quantity: Int! }
+input DenominationCountInput {
+  valueCents: Cents!
+  quantity: Int!
+}
 
 type TillSession {
   sessionId: UUID!
@@ -116,9 +149,17 @@ type Mutation {
   "Role TELLER."
   openSession(stationId: String!, count: [DenominationCountInput!]!): TillSession!
   "Role TELLER. A difference requires a justification."
-  closeSession(sessionId: UUID!, count: [DenominationCountInput!]!, justification: String): TillSession!
+  closeSession(
+    sessionId: UUID!
+    count: [DenominationCountInput!]!
+    justification: String
+  ): TillSession!
   "Role TELLER."
-  requestVaultAdjustment(direction: AdjustmentDirection!, amount: Cents!, reason: String!): VaultAdjustment!
+  requestVaultAdjustment(
+    direction: AdjustmentDirection!
+    amount: Cents!
+    reason: String!
+  ): VaultAdjustment!
   "Role BOARD. Another person than the requester."
   authorizeVaultAdjustment(adjustmentId: UUID!): VaultAdjustment!
   "Role BOARD."
