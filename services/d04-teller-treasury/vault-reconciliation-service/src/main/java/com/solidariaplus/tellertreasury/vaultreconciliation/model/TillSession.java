@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Till session of a teller. The expected cash is the opening cash until transactions update it (KAN-168). */
+/** Till session of a teller. The expected cash follows the transactions of MS-08 while it is open. */
 @Entity
 @Table(name = "till_sessions")
 public class TillSession {
@@ -33,6 +33,8 @@ public class TillSession {
     private long openingCashCents;
     private long expectedCashCents;
     private Long countedCashCents;
+    private Long tellerWindowSummaryCents;
+    private boolean divergence;
     private Long differenceCents;
     private Instant openedAt;
     private Instant closedAt;
@@ -56,6 +58,19 @@ public class TillSession {
         session.openedAt = now;
         session.record(CountPhase.OPENING, count);
         return session;
+    }
+
+    /** Cash received (positive) or paid out (negative) at the window. */
+    public void apply(long changeCents) {
+        expectedCashCents += changeCents;
+    }
+
+    /** Takes the figure of MS-08 when it differs from the own one (RF-09-06). */
+    public boolean reconcileWith(long tellerWindowNetCents) {
+        tellerWindowSummaryCents = openingCashCents + tellerWindowNetCents;
+        divergence = tellerWindowSummaryCents != expectedCashCents;
+        expectedCashCents = tellerWindowSummaryCents;
+        return divergence;
     }
 
     /** Returns the shortage or overage, if any. */

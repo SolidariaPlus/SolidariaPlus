@@ -3,8 +3,10 @@ package com.solidariaplus.tellertreasury.vaultreconciliation.config;
 import com.solidariaplus.security.SolidariaJwtAuthenticationConverter;
 import com.solidariaplus.tellertreasury.vaultreconciliation.service.RevokedSessions;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -18,12 +20,18 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(
-            HttpSecurity http, SolidariaJwtAuthenticationConverter converter, RevokedSessions revokedSessions)
+            HttpSecurity http,
+            SolidariaJwtAuthenticationConverter converter,
+            RevokedSessions revokedSessions,
+            @Value("${solidaria.vault.websocket.path}") String webSocketPath)
             throws Exception {
         http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.requireCsrfProtectionMatcher(SecurityConfig::isUnsafeCookieRequest))
                 .authorizeHttpRequests(requests -> requests.requestMatchers(
                                 "/actuator/health/**", "/actuator/info", "/actuator/prometheus")
+                        .permitAll()
+                        // The handshake carries no token; the socket authenticates with its first message
+                        .requestMatchers(HttpMethod.GET, webSocketPath)
                         .permitAll()
                         .anyRequest()
                         .authenticated())

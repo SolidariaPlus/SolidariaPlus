@@ -37,6 +37,11 @@ server:
     include-stacktrace: never
 
 solidaria:
+  vault:
+    websocket:
+      path: /api/cash/vault-reconciliation/ws
+    teller-transactions:
+      url: ${TELLER_TRANSACTIONS_URL:http://teller-transactions-service/api/cash/teller-transactions/graphql}
   security:
     issuer-uri: ${identity.origin}/auth
     jwk-set-uri: ${identity.origin}/auth/oauth2/jwks

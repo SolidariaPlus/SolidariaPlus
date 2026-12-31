@@ -16,7 +16,11 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class SessionCommandService {
 
+    private static final Logger LOG = LoggerFactory.getLogger(SessionCommandService.class);
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Guayaquil");
     private static final int MAX_STATION_LENGTH = 20;
 
@@ -34,6 +39,7 @@ public class SessionCommandService {
     private final SessionDifferenceRepository differences;
     private final OutboxService outbox;
     private final Clock clock;
+    private final ApplicationEventPublisher notices;
 
     public SessionCommandService(
             VaultRepository vaults,
@@ -41,13 +47,15 @@ public class SessionCommandService {
             TillSessionRepository sessions,
             SessionDifferenceRepository differences,
             OutboxService outbox,
-            Clock clock) {
+            Clock clock,
+            ApplicationEventPublisher notices) {
         this.vaults = vaults;
         this.movements = movements;
         this.sessions = sessions;
         this.differences = differences;
         this.outbox = outbox;
         this.clock = clock;
+        this.notices = notices;
     }
 
     public TillSession open(String teller, String stationId, CashCount count) {
@@ -78,11 +86,19 @@ public class SessionCommandService {
         return session;
     }
 
-    public TillSession close(String teller, UUID sessionId, CashCount count, String justification) {
+    public TillSession close(
+            String teller, UUID sessionId, CashCount count, String justification, OptionalLong tellerWindowNet) {
         TillSession session = sessions.findBySessionIdAndTellerSub(sessionId, teller)
                 .orElseThrow(() -> new BusinessRuleException(BusinessRuleException.Code.NOT_FOUND, "Unknown session"));
         Instant now = clock.instant();
-        session.close(count, justification, now).ifPresent(differences::save);
+        if (tellerWindowNet.isPresent() && session.status() == SessionStatus.OPEN) {
+            reconcile(session, tellerWindowNet.getAsLong());
+        }
+        session.close(count, justification, now).ifPresent(difference -> {
+            differences.save(difference);
+            notices.publishEvent(SessionNotice.toBoard(
+                    "sessionDifference", sessionId, Map.of("difference", session.differenceCents())));
+        });
         movements.save(lockVault()
                 .move(
                         count.total(),
@@ -100,6 +116,17 @@ public class SessionCommandService {
         data.put("closedAt", now.toString());
         outbox.append("SessionClosed", sessionId, data);
         return session;
+    }
+
+    private void reconcile(TillSession session, long tellerWindowNet) {
+        long ownFigure = session.expectedCashCents();
+        if (session.reconcileWith(tellerWindowNet)) {
+            LOG.warn("Expected cash of session {} diverges from MS-08", session.sessionId());
+            notices.publishEvent(SessionNotice.toBoard(
+                    "cashDivergence",
+                    session.sessionId(),
+                    Map.of("ownFigure", ownFigure, "tellerWindowFigure", session.expectedCashCents())));
+        }
     }
 
     private Vault lockVault() {
