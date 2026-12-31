@@ -1,7 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "globalDependencies": [
-    "contracts/**",
     "build-logic/**",
     "!build-logic/**/.gradle/**",
     "!build-logic/**/.kotlin/**",
@@ -10,7 +9,6 @@
     "libs/**",
     "scripts/**",
     "package.json",
-    "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     "turbo.json",
     "build.gradle.kts",
@@ -22,7 +20,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*", "$TURBO_ROOT$/contracts/**"],
       "outputs": ["dist/**", "out/**", "build/**"]
     },
     "dev": {

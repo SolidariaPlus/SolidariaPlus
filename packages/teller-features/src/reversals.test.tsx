@@ -153,7 +153,7 @@ describe("reversals of the board", () => {
     const second = await screen.findByRole("region", { name: "Sesión …2222" });
 
     expect(screen.getByRole("region", { name: "Sesión …1111" })).toBeTruthy();
-    expect(plain(second.textContent)).toContain("$410,00");
+    await waitFor(() => expect(plain(second.textContent)).toContain("$410,00"));
     expect(second.textContent).toContain("2 operaciones sin resolver");
   });
 

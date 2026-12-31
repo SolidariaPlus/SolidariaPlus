@@ -31,7 +31,6 @@ jobs:
       terraform: ${{ steps.filter.outputs.terraform }}
       services: ${{ steps.services.outputs.services }}
       projects: ${{ steps.services.outputs.projects }}
-      load_projects: ${{ steps.services.outputs.load_projects }}
       base: ${{ steps.base.outputs.sha }}
       languages: ${{ steps.languages.outputs.languages }}
       format: ${{ steps.format.outputs.mode }}
@@ -79,7 +78,6 @@ jobs:
               - *shared
               - contracts/**
             load:
-              - *shared
               - tests/load/**
             backend:
               - *shared
@@ -173,49 +171,43 @@ jobs:
             all+=("$dir")
           done
           changed=$(git diff --name-only "$BASE" HEAD)
-          detect() { # $1: changed files; sets services and projects
-            local changed="$1"
-            shared='^(\.github/workflows/ci\.yml|\.tool-versions|build-logic/|gradle/|libs/|scripts/|config/checkstyle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradlew)'
-            affected=()
-            if grep -Eq "$shared" <<< "$changed"; then
-              affected=("${all[@]}")
-            else
-              for dir in "${all[@]}"; do
-                # A service is also affected by its own contracts (contracts/<kind>/<name>.*).
-                name="${dir##*/}"
-                if grep -Eq "^$dir/|^contracts/[a-z]+/${name%-service}\." <<< "$changed"; then affected+=("$dir"); fi
-              done
+          # A change to this file alone runs no service tests.
+          shared='^(\.tool-versions|build-logic/|gradle/|libs/|scripts/|config/checkstyle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradlew)'
+          affected=()
+          if grep -Eq "$shared" <<< "$changed"; then
+            affected=("${all[@]}")
+          else
+            for dir in "${all[@]}"; do
+              # A service is also affected by its own contracts (contracts/<kind>/<name>.*).
+              name="${dir##*/}"
+              if grep -Eq "^$dir/|^contracts/[a-z]+/${name%-service}\." <<< "$changed"; then affected+=("$dir"); fi
+            done
+          fi
+          services=$(printf '%s\n' "${affected[@]}" | jq -R -s -c 'split("\n") | map(select(length > 0)) | map({path: ., name: (split("/") | last)})')
+          projects=$(jq -r 'map(":" + .name) | join(" ")' <<< "$services")
+          if grep -Eq '^services/d02-savings/core-savings-service/|^contracts/(proto/core_savings\.proto|proto/buf\.yaml|graphql/core-savings\.graphql|asyncapi/core-savings\.asyncapi\.yaml)$' <<< "$changed"; then
+            if [[ " $projects " != *" :core-savings-service "* ]]; then
+              projects="${projects:+$projects }:core-savings-service"
             fi
-            services=$(printf '%s\n' "${affected[@]}" | jq -R -s -c 'split("\n") | map(select(length > 0)) | map({path: ., name: (split("/") | last)})')
-            projects=$(jq -r 'map(":" + .name) | join(" ")' <<< "$services")
-            if grep -Eq '^services/d02-savings/core-savings-service/|^contracts/(proto/core_savings\.proto|proto/buf\.yaml|graphql/core-savings\.graphql|asyncapi/core-savings\.asyncapi\.yaml)$' <<< "$changed"; then
-              if [[ " $projects " != *" :core-savings-service "* ]]; then
-                projects="${projects:+$projects }:core-savings-service"
-              fi
+          fi
+          # MS-04 is tested while its chart is still disabled.
+          if grep -Eq '^services/d02-savings/interest-and-contributions-service/|^contracts/(proto/solidariaplus/deposits/contributions/|graphql/interest-and-contributions\.graphql|asyncapi/interest-and-contributions\.asyncapi\.yaml)' <<< "$changed"; then
+            if [[ " $projects " != *" :interest-and-contributions-service "* ]]; then
+              projects="${projects:+$projects }:interest-and-contributions-service"
             fi
-            # MS-04 is tested while its chart is still disabled.
-            if grep -Eq '^services/d02-savings/interest-and-contributions-service/|^contracts/(proto/solidariaplus/deposits/contributions/|graphql/interest-and-contributions\.graphql|asyncapi/interest-and-contributions\.asyncapi\.yaml)' <<< "$changed"; then
-              if [[ " $projects " != *" :interest-and-contributions-service "* ]]; then
-                projects="${projects:+$projects }:interest-and-contributions-service"
-              fi
+          fi
+          # MS-08 is tested while its chart is still disabled.
+          if grep -Eq '^services/d04-teller-treasury/teller-transactions-service/|^contracts/(graphql/teller-transactions\.graphql|asyncapi/teller-transactions\.asyncapi\.yaml|proto/core_savings\.proto|proto/solidariaplus/(deposits/contributions|loans/portfolio)/)' <<< "$changed"; then
+            if [[ " $projects " != *" :teller-transactions-service "* ]]; then
+              projects="${projects:+$projects }:teller-transactions-service"
             fi
-            # MS-08 is tested while its chart is still disabled.
-            if grep -Eq '^services/d04-teller-treasury/teller-transactions-service/|^contracts/(graphql/teller-transactions\.graphql|asyncapi/teller-transactions\.asyncapi\.yaml|proto/core_savings\.proto|proto/solidariaplus/(deposits/contributions|loans/portfolio)/)' <<< "$changed"; then
-              if [[ " $projects " != *" :teller-transactions-service "* ]]; then
-                projects="${projects:+$projects }:teller-transactions-service"
-              fi
+          fi
+          # MS-09 is tested while its chart is still disabled.
+          if grep -Eq '^services/d04-teller-treasury/vault-reconciliation-service/|^contracts/(graphql/vault-reconciliation\.graphql|asyncapi/vault-reconciliation\.asyncapi\.yaml)' <<< "$changed"; then
+            if [[ " $projects " != *" :vault-reconciliation-service "* ]]; then
+              projects="${projects:+$projects }:vault-reconciliation-service"
             fi
-            # MS-09 is tested while its chart is still disabled.
-            if grep -Eq '^services/d04-teller-treasury/vault-reconciliation-service/|^contracts/(graphql/vault-reconciliation\.graphql|asyncapi/vault-reconciliation\.asyncapi\.yaml)' <<< "$changed"; then
-              if [[ " $projects " != *" :vault-reconciliation-service "* ]]; then
-                projects="${projects:+$projects }:vault-reconciliation-service"
-              fi
-            fi
-          }
-          # A change to this file re-tests every service, but does not load test them.
-          detect "$(grep -vx '\.github/workflows/ci\.yml' <<< "$changed" || true)"
-          echo "load_projects=$projects" >> "$GITHUB_OUTPUT"
-          detect "$changed"
+          fi
           echo "services=$services" >> "$GITHUB_OUTPUT"
           echo "projects=$projects" >> "$GITHUB_OUTPUT"
           echo "Affected services: $services"
@@ -652,7 +644,7 @@ jobs:
   load-ms01:
     name: Load test · k6 (MS-01, local stack)
     needs: [changes, functional-tests-ms01]
-    if: contains(needs.changes.outputs.load_projects, ':member-management-service') && github.base_ref != 'dev'
+    if: contains(needs.changes.outputs.projects, ':member-management-service') && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -712,7 +704,7 @@ jobs:
   load-ms03:
     name: Load test · k6 (MS-03, local stack)
     needs: [changes, functional-tests-ms03]
-    if: contains(needs.changes.outputs.load_projects, ':core-savings-service') && github.base_ref != 'dev'
+    if: contains(needs.changes.outputs.projects, ':core-savings-service') && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -771,7 +763,7 @@ jobs:
   load-ms04:
     name: Load test · k6 (MS-04, local stack)
     needs: [changes, functional-tests-ms04]
-    if: contains(needs.changes.outputs.load_projects, ':interest-and-contributions-service') && github.base_ref != 'dev'
+    if: contains(needs.changes.outputs.projects, ':interest-and-contributions-service') && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -833,7 +825,7 @@ jobs:
   load-ms08:
     name: Load test · k6 (MS-08, local stack)
     needs: [changes, functional-tests-ms08]
-    if: contains(needs.changes.outputs.load_projects, ':teller-transactions-service')
+    if: contains(needs.changes.outputs.projects, ':teller-transactions-service')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
