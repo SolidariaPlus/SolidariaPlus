@@ -10,6 +10,7 @@ val npx = if (windows) listOf("cmd", "/c", "npx") else listOf("npx")
 
 dependencies {
     implementation(project(":security"))
+    implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.boot.starter.graphql)
     implementation(libs.spring.boot.starter.flyway)
     implementation(libs.flyway.database.postgresql)
@@ -21,7 +22,10 @@ dependencies {
     implementation(libs.sentry.spring.boot.starter)
     implementation(libs.graphql.java.extended.scalars)
 
+    testImplementation(libs.json.schema.validator)
+    testImplementation(libs.testcontainers.kafka)
     testImplementation(libs.testcontainers.postgresql)
+    testImplementation("org.awaitility:awaitility")
 }
 
 // The published GraphQL contract is the schema the service serves. Spring for GraphQL loads *.graphqls files.
